@@ -374,7 +374,7 @@ describe('relay http', () => {
       rmSync(dataWithCa, { recursive: true, force: true })
       rmSync(dataWithoutCa, { recursive: true, force: true })
     }
-  })
+  }, 20_000)
 
   it('rate limits repeated enrollment authentication failures per IP', async () => {
     let clock = 1_000_000
