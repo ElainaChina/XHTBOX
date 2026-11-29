@@ -11,6 +11,9 @@ class DdThemeContrastTest {
         val palettes = listOf(
             "lightPi" to DdTheme.lightPi(),
             "darkPi" to DdTheme.darkPi(),
+            "lightMinimal" to DdTheme.lightMinimal(),
+            "darkMinimal" to DdTheme.darkMinimal(),
+            "lightOceanic" to DdTheme.lightOceanic(),
             "lightTokyoNight" to DdTheme.lightTokyoNight(),
             "darkTokyoNight" to DdTheme.darkTokyoNight(),
             "lightNightOwl" to DdTheme.lightNightOwl(),

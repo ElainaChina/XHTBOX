@@ -58,8 +58,8 @@ export function StreamingTurnView({
     <div className="py-2">
       {liveRun.retrying && (
         <div
-          className="mb-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium"
-          style={{ background: "var(--pi-wash)", color: "var(--pi-accent)" }}
+          className="mb-2 inline-flex items-center gap-1.5 text-[12px] font-medium"
+          style={{ color: "var(--pi-accent)" }}
         >
           <IconLoader2 size={13} stroke={1.85} className="animate-spin" />
           <span>{t("activity.retrying")}</span>

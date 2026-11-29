@@ -49,24 +49,34 @@ internal fun resolveSuperModePillStyle(
     family: DdThemeVisualFamily,
     colors: SoraColors,
 ): SuperModePillStyle = when (family) {
+    DdThemeVisualFamily.SORA -> SuperModePillStyle(
+        gradient = listOf(
+            Color(0xFF0F1B3D),
+            Color(0xFF284699),
+            Color(0xFF4748B8),
+            Color(0xFF5B48C4),
+        ),
+        glow = Color(0x785B7CFA),
+    )
+
     DdThemeVisualFamily.VIOLET -> SuperModePillStyle(
         gradient = listOf(
-            Color(0xFF1E1B4B),
-            Color(0xFF4C1D95),
+            Color(0xFF1A1B3A),
+            Color(0xFF4C2A85),
             Color(0xFF6D28D9),
-            Color(0xFF7E22CE),
+            Color(0xFF9D2B6B),
         ),
-        glow = Color(0x807E22CE),
+        glow = Color(0x80BB9AF7),
     )
 
     DdThemeVisualFamily.OCEAN -> SuperModePillStyle(
         gradient = listOf(
-            Color(0xFF0B2942),
-            Color(0xFF035388),
-            Color(0xFF0F6D66),
-            Color(0xFF0B7A75),
+            Color(0xFF062331),
+            Color(0xFF0A4D68),
+            Color(0xFF0D7377),
+            Color(0xFF0E7C7B),
         ),
-        glow = Color(0x780F766E),
+        glow = Color(0x782DD4BF),
     )
 
     DdThemeVisualFamily.WARM -> SuperModePillStyle(
@@ -93,12 +103,12 @@ internal fun resolveSuperModePillStyle(
 
     DdThemeVisualFamily.MONO -> SuperModePillStyle(
         gradient = listOf(
-            Color(0xFF0F1B3D),
-            Color(0xFF284699),
-            Color(0xFF4748B8),
-            Color(0xFF5B48C4),
+            Color(0xFF18181B),
+            Color(0xFF27272A),
+            Color(0xFF3F3F46),
+            Color(0xFF18181B),
         ),
-        glow = Color(0x785B7CFA),
+        glow = Color(0x4871717A),
     )
 }
 

@@ -373,7 +373,7 @@ export function BotSettingsDialog({
                                     );
                                     setPolicy({ ...policy, plugins: next });
                                   }}
-                                  className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
+                                  className="rounded-[7px] px-2.5 py-1 text-[12px] transition-colors"
                                   style={{
                                     background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
                                     color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
@@ -409,7 +409,7 @@ export function BotSettingsDialog({
                                     );
                                     setPolicy({ ...policy, skills: next });
                                   }}
-                                  className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
+                                  className="rounded-[7px] px-2.5 py-1 text-[12px] transition-colors"
                                   style={{
                                     background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
                                     color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
@@ -445,7 +445,7 @@ export function BotSettingsDialog({
                                     );
                                     setPolicy({ ...policy, mcpServers: next });
                                   }}
-                                  className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
+                                  className="rounded-[7px] px-2.5 py-1 text-[12px] transition-colors"
                                   style={{
                                     background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
                                     color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",

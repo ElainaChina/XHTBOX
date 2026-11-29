@@ -96,6 +96,77 @@ function ModePreviewCard({
   );
 }
 
+function PresetMiniMotif({ id, dark }: { id: ThemePresetDefinition["id"]; dark: boolean }) {
+  if (id === "minimal") return null;
+  if (id === "pi") {
+    return dark ? (
+      <svg viewBox="0 0 120 56" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 h-full w-full">
+        <defs>
+          <radialGradient id="mp-sora-d1" cx="80%" cy="15%" r="60%">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width="120" height="56" fill="url(#mp-sora-d1)" />
+        <circle cx="24" cy="14" r="1.2" fill="#E0F2FE" />
+        <circle cx="66" cy="10" r="1.5" fill="#E0F2FE" />
+        <circle cx="96" cy="18" r="1.1" fill="#DCE8FF" />
+      </svg>
+    ) : (
+      <svg viewBox="0 0 120 56" preserveAspectRatio="xMidYMin slice" className="pointer-events-none absolute inset-0 h-full w-full">
+        <defs>
+          <linearGradient id="mp-sora-l" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#C8E2FC" stopOpacity="0.65" />
+            <stop offset="62%" stopColor="#FFFFFF" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <rect width="120" height="56" fill="url(#mp-sora-l)" />
+        <path d="M-4 22 C8 13 22 11 32 15 C40 7 56 8 64 16 C72 13 84 15 90 22 Z" fill="#FFFFFF" fillOpacity="0.94" />
+        <path d="M74 20 C84 12 98 11 108 16 C114 13 122 15 126 20 Z" fill="#FFFFFF" fillOpacity="0.90" />
+      </svg>
+    );
+  }
+  if (id === "oceanic") {
+    return (
+      <svg viewBox="0 0 120 56" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 h-full w-full">
+        <path
+          d="M-6 18 C24 10 48 26 78 16 C98 10 112 20 126 14 L126 0 L-6 0 Z"
+          fill={dark ? "#2DD4BF" : "#5EEAD4"}
+          fillOpacity={dark ? 0.24 : 0.32}
+        />
+        <path
+          d="M-6 48 C26 40 56 54 90 45 C106 41 116 46 126 44 L126 58 L-6 58 Z"
+          fill={dark ? "#0EA5E9" : "#7DD3FC"}
+          fillOpacity={dark ? 0.24 : 0.28}
+        />
+        {dark && (
+          <>
+            <circle cx="30" cy="24" r="1.4" fill="#99F6E4" fillOpacity="0.85" />
+            <circle cx="88" cy="20" r="1.3" fill="#5EEAD4" fillOpacity="0.85" />
+          </>
+        )}
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 120 56" preserveAspectRatio="xMidYMax slice" className="pointer-events-none absolute inset-0 h-full w-full">
+      <defs>
+        <linearGradient id={dark ? "mp-tn-d" : "mp-tn-l"} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor={dark ? "#BB9AF7" : "#818CF8"} stopOpacity={dark ? 0.32 : 0.16} />
+          <stop offset="100%" stopColor={dark ? "#7AA2F7" : "#C7D2FE"} stopOpacity={dark ? 0.06 : 0.24} />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="56" fill={`url(#${dark ? "mp-tn-d" : "mp-tn-l"})`} />
+      <path
+        d="M0 56 L0 46 L14 46 L14 38 L26 38 L26 48 L44 48 L44 42 L58 42 L58 48 L76 48 L76 36 L88 36 L88 46 L96 46 L100 28 L104 46 L120 46 L120 56 Z"
+        fill={dark ? "#0B0D18" : "#6366F1"}
+        fillOpacity={dark ? 0.62 : 0.16}
+      />
+      {dark && <circle cx="100" cy="28" r="1.3" fill="#F7768E" />}
+    </svg>
+  );
+}
+
 function ThemePresetCard({
   preset,
   appearance,
@@ -116,6 +187,7 @@ function ThemePresetCard({
     : appearance === "dark" || (appearance === "system" && systemDark);
   const p = previewDark ? preset.dark : preset.light;
   const title = locale === "en" ? preset.nameEn : preset.nameZh;
+  const subtitle = locale === "en" ? preset.descEn : preset.descZh;
   const cardBorder = previewDark ? "rgba(255,255,255,0.12)" : "rgba(17,17,19,0.09)";
 
   return (
@@ -123,7 +195,7 @@ function ThemePresetCard({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className="group flex flex-col gap-2 rounded-[12px] p-2 text-left transition-[background-color,border-color,box-shadow,transform] duration-150 hover:bg-[var(--pi-hover)] motion-safe:active:scale-[0.985]"
+      className="group flex flex-col gap-2 rounded-[10px] p-2.5 text-left transition-[background-color,border-color,box-shadow,transform] duration-150 hover:bg-[var(--pi-hover)] motion-safe:active:scale-[0.985]"
       style={{
         background: selected ? "var(--pi-chrome)" : "transparent",
         border: selected ? "1.5px solid var(--pi-accent)" : "1px solid var(--pi-canvas-border)",
@@ -131,14 +203,14 @@ function ThemePresetCard({
       }}
     >
       <div
-        className="flex h-[62px] w-full overflow-hidden rounded-[8px] p-1.5"
+        className="flex h-[68px] w-full overflow-hidden rounded-[7px] p-1.5"
         style={{ background: p.paper, border: `1px solid ${cardBorder}` }}
       >
         <div className="flex w-7 shrink-0 flex-col justify-between pr-1.5">
           <div className="space-y-1">
-            <div className="h-1.5 w-4 rounded-full" style={{ background: p.inkTertiary, opacity: 0.6 }} />
-            <div className="h-1 w-5 rounded-full" style={{ background: p.inkTertiary, opacity: 0.35 }} />
-            <div className="h-1 w-3.5 rounded-full" style={{ background: p.inkTertiary, opacity: 0.35 }} />
+            <div className="h-1.5 w-4 rounded-[2px]" style={{ background: p.inkTertiary, opacity: 0.6 }} />
+            <div className="h-1 w-5 rounded-[2px]" style={{ background: p.inkTertiary, opacity: 0.35 }} />
+            <div className="h-1 w-3.5 rounded-[2px]" style={{ background: p.inkTertiary, opacity: 0.35 }} />
           </div>
           <div className="flex items-center gap-0.5">
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: p.codeKeyword }} />
@@ -147,31 +219,40 @@ function ThemePresetCard({
           </div>
         </div>
         <div
-          className="flex min-w-0 flex-1 flex-col justify-between rounded-[6px] p-1.5"
-          style={{ background: p.surface, border: `1px solid ${cardBorder}` }}
+          className="relative flex min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-[5px] p-1.5"
+          style={{
+            backgroundColor: p.surface,
+            border: `1px solid ${cardBorder}`,
+          }}
         >
+          <PresetMiniMotif id={preset.id} dark={previewDark} />
           <div
-            className="ml-auto h-2.5 w-9 rounded-full"
+            className="relative z-10 ml-auto h-2.5 w-9 rounded-[4px]"
             style={{ background: p.userBubble, border: `0.5px solid ${p.userBubbleBorder}` }}
           />
-          <div className="space-y-1">
-            <div className="h-1 w-10 rounded-full" style={{ background: p.ink, opacity: 0.72 }} />
-            <div className="h-1 w-7 rounded-full" style={{ background: p.codeFunction, opacity: 0.75 }} />
+          <div className="relative z-10 space-y-1">
+            <div className="h-1 w-10 rounded-[2px]" style={{ background: p.ink, opacity: 0.72 }} />
+            <div className="h-1 w-7 rounded-[2px]" style={{ background: p.codeFunction, opacity: 0.75 }} />
           </div>
-          <div className="flex items-center justify-between pt-0.5">
-            <div className="h-1.5 w-6 rounded-full" style={{ background: p.codeBackground }} />
-            <div className="h-2.5 w-5 rounded-full" style={{ background: p.accent }} />
+          <div className="relative z-10 flex items-center justify-between pt-0.5">
+            <div className="h-1.5 w-6 rounded-[2px]" style={{ background: p.codeBackground }} />
+            <div className="h-2.5 w-5 rounded-[3px]" style={{ background: p.accent }} />
           </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-1 px-0.5">
-        <span
-          className="truncate text-[12px] font-medium"
-          style={{ color: selected ? "var(--pi-ink)" : "var(--pi-ink-secondary)" }}
-        >
-          {title}
-        </span>
+      <div className="flex items-center justify-between gap-1.5 px-0.5">
+        <div className="min-w-0">
+          <div
+            className="truncate text-[12.5px] font-medium"
+            style={{ color: selected ? "var(--pi-ink)" : "var(--pi-ink-secondary)" }}
+          >
+            {title}
+          </div>
+          <div className="truncate text-[11px]" style={{ color: "var(--pi-ink-tertiary)" }}>
+            {subtitle}
+          </div>
+        </div>
         {selected && (
           <span
             className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
@@ -274,7 +355,7 @@ export function AppearanceSettings() {
               {t("settings.themePreset")}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5">
               {presetDefinitions.map((preset) => (
                 <ThemePresetCard
                   key={preset.id}

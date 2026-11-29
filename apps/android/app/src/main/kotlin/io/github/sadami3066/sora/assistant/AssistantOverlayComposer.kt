@@ -254,7 +254,13 @@ internal fun AssistantOverlayComposer(
                                         focused = isFocused
                                         if (isFocused) pendingExpand = false
                                     },
-                                    onOpenModels = { showModelSheet = true },
+                                    onOpenModels = {
+                                        if (!state.modelConfigured && state.providers.isEmpty()) {
+                                            actions.onManageProviders()
+                                        } else {
+                                            showModelSheet = true
+                                        }
+                                    },
                                     inputEnabled = inputEnabled,
                                     modelControlsVisible = modelControlsVisible,
                                     focusRequester = focusRequester,
@@ -285,7 +291,7 @@ internal fun AssistantOverlayComposer(
         ModelPickerSheet(
             providerId = state.providerId,
             modelId = state.modelId,
-            configured = state.providers.any { it.id == state.providerId },
+            configured = state.modelConfigured || state.providers.isNotEmpty(),
             providers = state.providers,
             models = state.models,
             thinkingLevel = state.thinkingLevel,
@@ -305,7 +311,7 @@ internal fun AssistantOverlayComposer(
             },
             onManageProviders = {
                 showModelSheet = false
-                state.sessionId?.let(actions.onOpenInApp)
+                actions.onManageProviders()
             },
         )
     }
@@ -333,7 +339,11 @@ private fun AssistantOverlayExpandedContent(
 ) {
     val colors = soraColors()
     val modelLabel = if (modelControlsVisible) {
-        state.modelLabel.ifBlank { stringResource(R.string.assistant_model_unconfigured) }
+        if (state.modelConfigured) {
+            state.modelLabel.ifBlank { stringResource(R.string.assistant_model_unconfigured) }
+        } else {
+            stringResource(R.string.assistant_model_unconfigured)
+        }
     } else {
         ""
     }

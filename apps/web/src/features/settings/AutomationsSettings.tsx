@@ -464,7 +464,7 @@ export function AutomationsSettings({
       ) : filteredTimers.length === 0 ? (
         <EmptyState
           icon={<BrandIcon name="action/search" size={18} />}
-          title={t("files.searchEmpty")}
+          title={t("auto.searchEmpty")}
         />
       ) : (
         <div className="space-y-5">

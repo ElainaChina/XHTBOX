@@ -55,7 +55,7 @@ export function ModeSwitcher({
       data-ui-id="ModeSwitcher"
       role="tablist"
       aria-label="Workspace mode"
-      className={`pi-no-drag relative grid shrink-0 grid-cols-2 items-center rounded-full p-[2px] select-none ${
+      className={`pi-no-drag relative grid shrink-0 grid-cols-2 items-center rounded-[9px] p-[2px] select-none ${
         compact ? "min-h-[26px] w-[178px]" : "min-h-[30px] w-full max-w-[198px]"
       } ${className}`}
       style={{
@@ -65,7 +65,7 @@ export function ModeSwitcher({
     >
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute top-[2px] bottom-[2px] left-[2px] w-[calc(50%-2px)] overflow-hidden rounded-full motion-reduce:transition-none ${
+        className={`pointer-events-none absolute top-[2px] bottom-[2px] left-[2px] w-[calc(50%-2px)] overflow-hidden rounded-[7px] motion-reduce:transition-none ${
           isOrbit ? effortVisual.effectClass : ""
         }`}
         style={{
@@ -99,7 +99,7 @@ export function ModeSwitcher({
         role="tab"
         aria-selected={!isOrbit}
         onClick={() => onChange("chat")}
-        className="relative z-10 flex min-h-[22px] items-center justify-center rounded-full text-[11.5px] font-semibold whitespace-nowrap transition-colors duration-150 motion-safe:active:scale-[0.97]"
+        className="relative z-10 flex min-h-[22px] items-center justify-center rounded-[7px] text-[11.5px] font-semibold whitespace-nowrap transition-colors duration-150 motion-safe:active:scale-[0.97]"
         style={{
           color: !isOrbit ? "var(--pi-ink)" : "var(--pi-ink-tertiary)",
         }}
@@ -112,7 +112,7 @@ export function ModeSwitcher({
         role="tab"
         aria-selected={isOrbit}
         onClick={() => onChange("super")}
-        className="relative z-10 flex min-h-[22px] items-center justify-center gap-1 rounded-full text-[11.5px] font-semibold whitespace-nowrap transition-colors duration-150 motion-safe:active:scale-[0.97]"
+        className="relative z-10 flex min-h-[22px] items-center justify-center gap-1 rounded-[7px] text-[11.5px] font-semibold whitespace-nowrap transition-colors duration-150 motion-safe:active:scale-[0.97]"
         style={{
           color: isOrbit ? "#F8FAFF" : "var(--pi-ink-tertiary)",
         }}

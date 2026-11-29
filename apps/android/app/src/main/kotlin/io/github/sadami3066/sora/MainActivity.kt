@@ -168,6 +168,13 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        intent.getStringExtra(EXTRA_OPEN_ROUTE)
+            ?.takeIf { it.isNotBlank() }
+            ?.let(AppDestination::fromRouteKey)
+            ?.let { destination ->
+                pendingDeepDestination.value = destination
+                return
+            }
         intent.getStringExtra(NotificationCenter.EXTRA_SESSION_ID)?.takeIf { it.isNotBlank() }?.let {
             pendingSessionId.value = it
         }
@@ -296,6 +303,9 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_VIEW && !intent.dataString.isNullOrBlank()) {
             return "VIEW:${intent.dataString}|${intent.type.orEmpty()}"
         }
+        intent.getStringExtra(EXTRA_OPEN_ROUTE)?.takeIf { it.isNotBlank() }?.let {
+            return "ROUTE:$it"
+        }
         intent.getStringExtra(NotificationCenter.EXTRA_SESSION_ID)?.takeIf { it.isNotBlank() }?.let {
             return "SESSION:$it"
         }
@@ -353,14 +363,15 @@ class MainActivity : ComponentActivity() {
         ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
     }
 
-    private companion object {
-        const val EXTRA_PENDING_SESSION_ID = "io.github.sadami3066.sora.extra.PENDING_SESSION_ID"
-        const val EXTRA_PENDING_DEEP_ROUTE = "io.github.sadami3066.sora.extra.PENDING_DEEP_ROUTE"
-        const val EXTRA_LAST_HANDLED_INTENT_KEY = "io.github.sadami3066.sora.extra.LAST_HANDLED_INTENT_KEY"
-        const val EXTRA_SHARE_STREAMS = "io.github.sadami3066.sora.extra.SHARE_STREAMS"
-        const val EXTRA_SHARE_TEXT = "io.github.sadami3066.sora.extra.SHARE_TEXT"
-        const val EXTRA_SHARE_TITLE = "io.github.sadami3066.sora.extra.SHARE_TITLE"
-        const val EXTRA_PLUGIN_IMPORT_URI = "io.github.sadami3066.sora.extra.PLUGIN_IMPORT_URI"
+    companion object {
+        const val EXTRA_OPEN_ROUTE = "io.github.sadami3066.sora.extra.OPEN_ROUTE"
+        private const val EXTRA_PENDING_SESSION_ID = "io.github.sadami3066.sora.extra.PENDING_SESSION_ID"
+        private const val EXTRA_PENDING_DEEP_ROUTE = "io.github.sadami3066.sora.extra.PENDING_DEEP_ROUTE"
+        private const val EXTRA_LAST_HANDLED_INTENT_KEY = "io.github.sadami3066.sora.extra.LAST_HANDLED_INTENT_KEY"
+        private const val EXTRA_SHARE_STREAMS = "io.github.sadami3066.sora.extra.SHARE_STREAMS"
+        private const val EXTRA_SHARE_TEXT = "io.github.sadami3066.sora.extra.SHARE_TEXT"
+        private const val EXTRA_SHARE_TITLE = "io.github.sadami3066.sora.extra.SHARE_TITLE"
+        private const val EXTRA_PLUGIN_IMPORT_URI = "io.github.sadami3066.sora.extra.PLUGIN_IMPORT_URI"
     }
 }
 

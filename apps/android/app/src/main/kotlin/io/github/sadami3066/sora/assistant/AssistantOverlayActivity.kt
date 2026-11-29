@@ -43,6 +43,7 @@ import io.github.sadami3066.sora.ui.common.chat.rememberAttachmentPickers
 import io.github.sadami3066.sora.ui.common.shareChooser
 import io.github.sadami3066.sora.ui.common.ProvideHostFiles
 import io.github.sadami3066.sora.ui.common.chat.ProvidePluginManager
+import io.github.sadami3066.sora.ui.navigation.AppDestination
 import io.github.sadami3066.sora.ui.shell.rememberShellConversationStrings
 import io.github.sadami3066.sora.ui.superagent.SuperChatViewModel
 import java.io.File
@@ -174,6 +175,9 @@ class AssistantOverlayActivity : ComponentActivity() {
                         superUiState.error != null -> AssistantOverlayError.SendFailed
                         else -> null
                     }
+                    val superProviders = superChatViewModel.configuredProviders()
+                    val threadConfigured = thread.providerId.isNotBlank() &&
+                        superProviders.any { it.id == thread.providerId }
                     AssistantOverlayState(
                         conversation = ConversationState(
                             messages = superUiState.messages,
@@ -187,13 +191,14 @@ class AssistantOverlayActivity : ComponentActivity() {
                         workspaceId = SuperRuntime.SUPER_THREAD_SESSION_ID,
                         workspaces = listOf(ws),
                         allSessions = emptyList(),
-                        providers = superChatViewModel.configuredProviders(),
-                        providerId = thread.providerId,
-                        modelId = thread.modelId,
-                        modelLabel = thread.modelLabel,
-                        models = superUiState.models,
-                        thinkingLevel = thread.thinkingLevel,
-                        thinkingLevels = superUiState.thinkingLevels,
+                        providers = superProviders,
+                        modelConfigured = threadConfigured,
+                        providerId = if (threadConfigured) thread.providerId else "",
+                        modelId = if (threadConfigured) thread.modelId else "",
+                        modelLabel = if (threadConfigured) thread.modelLabel else "",
+                        models = if (threadConfigured) superUiState.models else emptyList(),
+                        thinkingLevel = if (threadConfigured) thread.thinkingLevel else io.github.sadami3066.sora.runtime.ThinkingLevel.OFF,
+                        thinkingLevels = if (threadConfigured) superUiState.thinkingLevels else listOf(io.github.sadami3066.sora.runtime.ThinkingLevel.OFF),
                         attachments = superUiState.draft.attachments,
                         importingAttachment = superUiState.draft.importingAttachment,
                         error = overlayError,
@@ -364,6 +369,7 @@ class AssistantOverlayActivity : ComponentActivity() {
                         onSelectThinking = { level ->
                             if (isSuperOverlay) superChatViewModel.setThinkingLevel(level) else controller.selectThinking(level)
                         },
+                        onManageProviders = ::openProvidersSettings,
                         onClearQueue = controller::clearQueue,
                         onRemoveQueued = controller::removeQueued,
                         onSendQueued = controller::sendQueued,
@@ -476,6 +482,14 @@ class AssistantOverlayActivity : ComponentActivity() {
         startActivity(
             Intent(this, MainActivity::class.java)
                 .putExtra(NotificationCenter.EXTRA_SESSION_ID, target),
+        )
+        finish()
+    }
+
+    private fun openProvidersSettings() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_ROUTE, AppDestination.Providers.routeKey),
         )
         finish()
     }

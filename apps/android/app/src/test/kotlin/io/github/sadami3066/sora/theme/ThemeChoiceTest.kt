@@ -11,35 +11,28 @@ class ThemeChoiceTest {
     fun parsesBuiltInChoicesAndMigratesLegacy() {
         assertEquals(ThemeChoice.Pi, ThemeChoice.parse("pi"))
         assertEquals(ThemeChoice.Pi, ThemeChoice.parse("system"))
+        assertEquals(ThemeChoice.Minimal, ThemeChoice.parse("minimal"))
+        assertEquals(ThemeChoice.Oceanic, ThemeChoice.parse("oceanic"))
         assertEquals(ThemeChoice.TokyoNight, ThemeChoice.parse("tokyo-night"))
-        assertEquals(ThemeChoice.NightOwl, ThemeChoice.parse("night-owl"))
-        assertEquals(ThemeChoice.Catppuccin, ThemeChoice.parse("catppuccin"))
-        assertEquals(ThemeChoice.Nord, ThemeChoice.parse("nord"))
-        assertEquals(ThemeChoice.RosePine, ThemeChoice.parse("rose-pine"))
-        assertEquals(ThemeChoice.Gruvbox, ThemeChoice.parse("gruvbox"))
-        assertEquals(ThemeChoice.Dracula, ThemeChoice.parse("dracula"))
-        assertEquals(ThemeChoice.Solarized, ThemeChoice.parse("solarized"))
 
-        // Legacy preset migration
-        assertEquals(ThemeChoice.Gruvbox, ThemeChoice.parse("paper"))
-        assertEquals(ThemeChoice.Nord, ThemeChoice.parse("slate"))
+        // Legacy preset migration & removed uncustomized preset fallback
         assertEquals(ThemeChoice.TokyoNight, ThemeChoice.parse("classic"))
         assertEquals(ThemeChoice.TokyoNight, ThemeChoice.parse("classic-blue"))
-        assertEquals(ThemeChoice.Solarized, ThemeChoice.parse("santorini"))
-        assertEquals(ThemeChoice.NightOwl, ThemeChoice.parse("oceanic"))
+        assertEquals(ThemeChoice.Oceanic, ThemeChoice.parse("night-owl"))
+        assertEquals(ThemeChoice.Pi, ThemeChoice.parse("catppuccin"))
+        assertEquals(ThemeChoice.Pi, ThemeChoice.parse("nord"))
+        assertEquals(ThemeChoice.Pi, ThemeChoice.parse("rose-pine"))
+        assertEquals(ThemeChoice.Pi, ThemeChoice.parse("gruvbox"))
+        assertEquals(ThemeChoice.Pi, ThemeChoice.parse("dracula"))
+        assertEquals(ThemeChoice.Pi, ThemeChoice.parse("solarized"))
     }
 
     @Test
     fun visualFamilyMapsAllChoices() {
-        assertEquals(DdThemeVisualFamily.MONO, ThemeChoice.Pi.visualFamily())
+        assertEquals(DdThemeVisualFamily.SORA, ThemeChoice.Pi.visualFamily())
+        assertEquals(DdThemeVisualFamily.MONO, ThemeChoice.Minimal.visualFamily())
+        assertEquals(DdThemeVisualFamily.OCEAN, ThemeChoice.Oceanic.visualFamily())
         assertEquals(DdThemeVisualFamily.VIOLET, ThemeChoice.TokyoNight.visualFamily())
-        assertEquals(DdThemeVisualFamily.VIOLET, ThemeChoice.Catppuccin.visualFamily())
-        assertEquals(DdThemeVisualFamily.VIOLET, ThemeChoice.Dracula.visualFamily())
-        assertEquals(DdThemeVisualFamily.OCEAN, ThemeChoice.NightOwl.visualFamily())
-        assertEquals(DdThemeVisualFamily.OCEAN, ThemeChoice.Nord.visualFamily())
-        assertEquals(DdThemeVisualFamily.OCEAN, ThemeChoice.Solarized.visualFamily())
-        assertEquals(DdThemeVisualFamily.WARM, ThemeChoice.Gruvbox.visualFamily())
-        assertEquals(DdThemeVisualFamily.WARM, ThemeChoice.RosePine.visualFamily())
         assertEquals(DdThemeVisualFamily.CUSTOM, ThemeChoice.Pack("com.example.plugin", "aurora").visualFamily())
     }
 
@@ -83,18 +76,13 @@ class ThemeChoiceTest {
     }
 
     @Test
-    fun builtInChoicesIncludeAllNineThemesAndExcludeFollowSystem() {
+    fun builtInChoicesIncludeAllFourCuratedThemesAndExcludeFollowSystem() {
         assertEquals(
             listOf(
                 ThemeChoice.Pi,
+                ThemeChoice.Minimal,
+                ThemeChoice.Oceanic,
                 ThemeChoice.TokyoNight,
-                ThemeChoice.NightOwl,
-                ThemeChoice.Catppuccin,
-                ThemeChoice.Nord,
-                ThemeChoice.RosePine,
-                ThemeChoice.Gruvbox,
-                ThemeChoice.Dracula,
-                ThemeChoice.Solarized,
             ),
             ThemeChoice.builtIn,
         )

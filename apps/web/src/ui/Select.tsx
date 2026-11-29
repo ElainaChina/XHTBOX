@@ -48,7 +48,7 @@ export function Select({
   }, []);
 
   const triggerSize =
-    size === "sm" ? "h-7 px-2.5 text-[12px] rounded-full" : "h-9 px-3 text-[13.5px] rounded-[10px]";
+    size === "sm" ? "h-7 px-2.5 text-[12px] rounded-[7px]" : "h-9 px-3 text-[13.5px] rounded-[8px]";
 
   return (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange} onOpenChange={handleOpenChange}>

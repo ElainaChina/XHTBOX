@@ -142,8 +142,19 @@ export function WorkerWorkspace({
   const workerControlsDisabled = hostReadOnly || !workerOnline;
   const effectiveProviders = superModels.length > 0 ? superModels : providers;
 
-  const currentModel =
-    detail?.providerId && detail?.modelId ? `${detail.providerId}/${detail.modelId}` : "";
+  const hasConfiguredWorkerProvider = useMemo(
+    () => effectiveProviders.some((p) => p.configured),
+    [effectiveProviders],
+  );
+  const currentModel = useMemo(() => {
+    if (!detail?.providerId || !detail?.modelId) return "";
+    if (worker?.isRemote) return `${detail.providerId}/${detail.modelId}`;
+    if (!hasConfiguredWorkerProvider) return "";
+    const configured = effectiveProviders.some(
+      (p) => p.id === detail.providerId && p.configured,
+    );
+    return configured ? `${detail.providerId}/${detail.modelId}` : "";
+  }, [detail?.modelId, detail?.providerId, effectiveProviders, hasConfiguredWorkerProvider, worker?.isRemote]);
   const currentThinking = normalizeThinkingLevel(detail?.thinkingLevel);
   const compactProcess = hostSettings?.processDetail === "compact";
   const usage = detail?.usage ?? null;

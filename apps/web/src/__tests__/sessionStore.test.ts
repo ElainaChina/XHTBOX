@@ -789,5 +789,72 @@ describe("sessionStore reliability", () => {
     expect(useSessionStore.getState().activeSessionId).toBe("s-new-lag");
     expect(useSessionStore.getState().summariesById["s-new-lag"]).toBeDefined();
   });
+
+  it("keeps first optimistic user bubble visible when loadSession races with draft sendMessage", async () => {
+    useStreamStore.getState().resetAll();
+    useSessionStore.getState().reset();
+    useSessionStore.getState().startDraftSession("home");
+    useSessionStore.getState().setDraftModel("home", "openai/gpt-5", "medium");
+
+    let resolvePrompt!: () => void;
+    const promptPending = new Promise<void>((r) => {
+      resolvePrompt = r;
+    });
+    const client = {
+      createSession: vi.fn(async () => ({ sessionId: "s-first", filePath: "", cwd: "/tmp/home" })),
+      setSessionModel: vi.fn(async () => ({ ok: true })),
+      getSession: vi.fn(async () => ({
+        sessionId: "s-first",
+        title: "First hello",
+        cwd: "/tmp/home",
+        busy: true,
+        messages: [],
+        queuedInputs: [],
+      })),
+      sendPrompt: vi.fn(async () => {
+        await promptPending;
+      }),
+    } as unknown as HostClient;
+
+    const sendPromise = useSessionStore.getState().sendMessage(client, {
+      sessionId: "",
+      botId: "home",
+      locale: "zh-CN",
+      sendWhileRunning: "steer",
+      overrideText: "First hello",
+    });
+
+    // Wait for createSession + setSessionModel + optimistic turn append
+    await new Promise((r) => setTimeout(r, 10));
+    expect(useSessionStore.getState().transcriptsById["s-first"]?.turns).toHaveLength(1);
+    expect(useSessionStore.getState().transcriptsById["s-first"]?.turns[0]?.rawText).toBe("First hello");
+    // createSession/updateSessionModel should not have fired premature getSession loads
+    expect(client.getSession).not.toHaveBeenCalled();
+
+    // Even if a concurrent SSE event (e.g. session_updated) triggers loadSession returning messages: [],
+    // the optimistic user bubble must remain visible until persisted!
+    await useSessionStore.getState().loadSession(client, "s-first", "zh-CN");
+    expect(useSessionStore.getState().transcriptsById["s-first"]?.turns).toHaveLength(1);
+    expect(useSessionStore.getState().transcriptsById["s-first"]?.turns[0]?.rawText).toBe("First hello");
+
+    resolvePrompt();
+    await sendPromise;
+
+    // Once persisted on server and run finishes, reconcile replaces optimistic turn with zero duplicates
+    (client.getSession as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      sessionId: "s-first",
+      title: "First hello",
+      cwd: "/tmp/home",
+      busy: false,
+      messages: [
+        makeUserMessage(1, "run-1", "First hello"),
+        makeAssistantMessage(2, "run-1", "Hi!"),
+      ],
+      queuedInputs: [],
+    });
+    await useSessionStore.getState().loadSession(client, "s-first", "zh-CN", "run-1");
+    expect(useSessionStore.getState().transcriptsById["s-first"]?.turns).toHaveLength(2);
+    expect(useSessionStore.getState().transcriptsById["s-first"]?.turns[0]?.id).toBe("m-1-run-1");
+  });
 });
 

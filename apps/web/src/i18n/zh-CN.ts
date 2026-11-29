@@ -536,6 +536,7 @@ export const zhCN = {
   "auto.newTimer": "新建定时任务",
   "auto.editTimer": "编辑定时任务",
   "auto.emptyTimers": "还没有设置定时任务",
+  "auto.searchEmpty": "没有找到匹配的定时任务",
   "auto.nextRun": "下次执行：{time}",
   "auto.lastRun": "上次完成：{time}",
   "auto.runNow": "立即执行",

@@ -31,6 +31,7 @@ import { WorkerWorkspace } from "../super/WorkerWorkspace";
 import { CommandPalette } from "./CommandPalette";
 import { DesktopTitlebar } from "./DesktopTitlebar";
 import { Sidebar } from "./Sidebar";
+import { ThemeAtmosphereBackdrop } from "./ThemeAtmosphereBackdrop";
 
 export type AppMode = "pi" | "super";
 export type MainViewId = "chat" | "super" | "management";
@@ -437,8 +438,9 @@ export function AppShell() {
         >
           <main
             data-ui-id="AppShell > MainCanvas"
-            className="pi-chat-container pi-inset-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            className="pi-chat-container pi-inset-canvas relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
           >
+            <ThemeAtmosphereBackdrop />
             {(sseLost || error) && (
               <div className="px-4 pt-2.5">
                 <NoticeBar

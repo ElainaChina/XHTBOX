@@ -471,7 +471,7 @@ internal fun WorkerMonitorScreen(
                                     ready = inputAllowed,
                                     sending = isSending,
                                     configured = if (isRemoteWorker) true else sessionConfigured || configuredProviders.isNotEmpty(),
-                                    modelLabel = ui.session.modelLabel,
+                                    modelLabel = if (isRemoteWorker || sessionConfigured) ui.session.modelLabel else "",
                                     modelId = ui.session.modelId,
                                     models = ui.models,
                                     providerId = ui.session.providerId,

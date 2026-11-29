@@ -314,7 +314,7 @@ export default function FilesPanel({
             <button
               type="button"
               onClick={onOpenEditor}
-              className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+              className="flex shrink-0 items-center gap-1 rounded-[7px] px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
               style={{
                 background: "var(--pi-surface)",
                 color: "var(--pi-accent)",

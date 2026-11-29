@@ -1990,10 +1990,12 @@ private fun DrawerModeSegmentedSwitcher(
         },
     )
     val directionSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    val trackShape = RoundedCornerShape(11.dp)
+    val thumbShape = RoundedCornerShape(8.dp)
     BoxWithConstraints(
         modifier
             .height(44.dp)
-            .clip(CircleShape)
+            .clip(trackShape)
             .background(colors.wash)
             .semantics { stateDescription = contentDesc }
             .testTag("drawer_mode_switch"),
@@ -2014,12 +2016,12 @@ private fun DrawerModeSegmentedSwitcher(
                         .graphicsLayer { alpha = 1f - superGlowAlpha }
                         .then(
                             if (colors.dark) {
-                                Modifier.border(0.75.dp, colors.surfaceRim, CircleShape)
+                                Modifier.border(0.75.dp, colors.surfaceRim, thumbShape)
                             } else {
-                                Modifier.shadow(2.dp, CircleShape, clip = false)
+                                Modifier.shadow(2.dp, thumbShape, clip = false)
                             },
                         )
-                        .clip(CircleShape)
+                        .clip(thumbShape)
                         .background(thumbColor),
                 )
             }
@@ -2030,14 +2032,14 @@ private fun DrawerModeSegmentedSwitcher(
                         .graphicsLayer { alpha = superGlowAlpha }
                         .shadow(
                             elevation = 6.dp,
-                            shape = CircleShape,
+                            shape = thumbShape,
                             ambientColor = superPillStyle.glow,
                             spotColor = superPillStyle.glow,
                             clip = false,
                         )
-                        .clip(CircleShape)
+                        .clip(thumbShape)
                         .background(Brush.horizontalGradient(superPillStyle.gradient))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), thumbShape)
                         .superModeShimmer(active = isSuper, motionEnabled = motionEnabled),
                 )
             }

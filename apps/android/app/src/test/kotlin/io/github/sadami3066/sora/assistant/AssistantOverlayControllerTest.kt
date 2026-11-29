@@ -63,6 +63,7 @@ class AssistantOverlayControllerTest {
         active: String?,
         scope: CoroutineScope,
         requested: String? = null,
+        configuredProviders: () -> Set<String> = { setOf("deepseek") },
         attachmentStore: AttachmentStore = FakeAttachmentStore(),
         normalizeImage: suspend (File, String) -> NormalizedImage? = { _, _ -> null },
         onSelected: (String) -> Unit = {},
@@ -75,21 +76,21 @@ class AssistantOverlayControllerTest {
         )
         store.start()
         return AssistantOverlayController(
-        runtime = runtime,
-        store = store,
-        activeSessionId = { active },
-        homeWorkspaceId = HOME_ID,
-        scope = scope,
-        providers = providers,
-        attachmentStore = attachmentStore,
-        homeDir = File(HOME_CWD),
-        configuredProviders = { setOf("deepseek") },
-        defaultModel = { ModelConfig("deepseek", "model", ThinkingLevel.OFF) },
-        onSessionSelected = onSelected,
-        initialSessionId = { requested },
-        ioDispatcher = dispatcher,
-        normalizeImage = normalizeImage,
-    )
+            runtime = runtime,
+            store = store,
+            activeSessionId = { active },
+            homeWorkspaceId = HOME_ID,
+            scope = scope,
+            providers = providers,
+            attachmentStore = attachmentStore,
+            homeDir = File(HOME_CWD),
+            configuredProviders = configuredProviders,
+            defaultModel = { ModelConfig("deepseek", "model", ThinkingLevel.OFF) },
+            onSessionSelected = onSelected,
+            initialSessionId = { requested },
+            ioDispatcher = dispatcher,
+            normalizeImage = normalizeImage,
+        )
     }
 
     private fun ref(
@@ -975,6 +976,46 @@ class AssistantOverlayControllerTest {
 
         assertTrue(controller.state.value.attachments.isEmpty())
         assertEquals(listOf("attachments/a1"), store.deletedPaths)
+        controller.reset()
+    }
+
+    @Test
+    fun unconfiguredProvidersHideDefaultDeepSeekModelLabel() = runTest(dispatcher) {
+        val runtime = FakeAgentRuntime()
+        val controller = controller(
+            runtime = runtime,
+            active = "session-1",
+            scope = this,
+            configuredProviders = { emptySet() },
+        )
+
+        controller.start()
+        runCurrent()
+
+        assertFalse(controller.state.value.modelConfigured)
+        assertEquals("", controller.state.value.modelLabel)
+        assertEquals("", controller.state.value.providerId)
+        assertTrue(controller.state.value.providers.isEmpty())
+        assertTrue(controller.state.value.models.isEmpty())
+        controller.reset()
+    }
+
+    @Test
+    fun unconfiguredSessionProviderHidesModelLabelWhenAnotherProviderConfigured() = runTest(dispatcher) {
+        val runtime = FakeAgentRuntime()
+        val controller = controller(
+            runtime = runtime,
+            active = "session-1",
+            scope = this,
+            configuredProviders = { setOf("openai") },
+        )
+
+        controller.start()
+        runCurrent()
+
+        assertFalse(controller.state.value.modelConfigured)
+        assertEquals("", controller.state.value.modelLabel)
+        assertEquals("", controller.state.value.providerId)
         controller.reset()
     }
 

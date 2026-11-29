@@ -151,6 +151,40 @@ function materializeFinishedLiveRun(
   };
 }
 
+function mergeOptimisticTurns(
+  serverTurns: ChatTurn[],
+  existingTurns: ChatTurn[] | undefined,
+  preserveOptimistic: boolean,
+): ChatTurn[] {
+  if (!preserveOptimistic || !existingTurns || existingTurns.length === 0) {
+    return serverTurns;
+  }
+  const trailingLocal: ChatTurn[] = [];
+  for (let i = existingTurns.length - 1; i >= 0; i--) {
+    const turn = existingTurns[i];
+    if (turn.id.startsWith("u-local-")) {
+      trailingLocal.unshift(turn);
+    } else {
+      break;
+    }
+  }
+  if (trailingLocal.length === 0) return serverTurns;
+  const serverUserTail = [...serverTurns]
+    .reverse()
+    .find((t) => t.role === "user");
+  const unpersisted = trailingLocal.filter((localTurn) => {
+    const localText = localTurn.rawText.trim();
+    if (!serverUserTail) return true;
+    const serverText = serverUserTail.rawText.trim();
+    if (localText && serverText === localText) return false;
+    if (!localText && localTurn.attachments.length > 0 && serverUserTail.attachments.length > 0) {
+      return false;
+    }
+    return true;
+  });
+  return unpersisted.length > 0 ? [...serverTurns, ...unpersisted] : serverTurns;
+}
+
 const inFlightLoads = new Map<string, Promise<void>>();
 const pendingLoads = new Map<string, { locale: "zh-CN" | "en"; reconcileRunId?: string }>();
 const inFlightSends = new Map<string, Promise<boolean>>();
@@ -244,6 +278,7 @@ export interface SessionStoreState {
     botId: string,
     locale: "zh-CN" | "en",
     initialTitle?: string,
+    options?: { skipLoad?: boolean },
   ) => Promise<string | null>;
   forkSession: (
     client: HostClient,
@@ -280,6 +315,7 @@ export interface SessionStoreState {
     model: string,
     thinking: ThinkingLevel,
     locale: "zh-CN" | "en",
+    options?: { skipLoad?: boolean },
   ) => Promise<void>;
   compactSession: (
     client: HostClient,
@@ -636,17 +672,27 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
             : DEFAULT_SESSION_PAGE_SIZE;
         const detail = await client.getSession(sessionId, { limit });
 
-        const turns: ChatTurn[] = detail.messages
+        const serverTurns: ChatTurn[] = detail.messages
           .filter((m) => !m.streaming)
           .map((m) => mapHostMessageToTurn(m, locale));
+        const liveNow = useStreamStore.getState().activeBySession[sessionId];
+        const preserveOptimistic =
+          !reconcileRunId &&
+          Boolean(
+            liveNow?.streaming ||
+              liveNow?.runId.startsWith("pending-") ||
+              inFlightSends.has(sessionId),
+          );
+        const latestExisting = get().transcriptsById[sessionId];
+        const turns = mergeOptimisticTurns(serverTurns, latestExisting?.turns, preserveOptimistic);
 
         const model =
           detail.model?.providerId && detail.model?.modelId
             ? `${detail.model.providerId}/${detail.model.modelId}`
-            : undefined;
+            : latestExisting?.model;
         const thinking = detail.model?.thinkingLevel
           ? normalizeThinkingLevel(detail.model.thinkingLevel)
-          : undefined;
+          : latestExisting?.thinking;
 
         const transcript: SessionTranscript = {
           sessionId,
@@ -658,7 +704,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           queuedInputs: detail.queuedInputs ?? [],
           pendingQuestion: detail.pendingQuestion ?? null,
           pendingApprovals: detail.pendingApprovals ?? [],
-          totalMessages: detail.totalMessages ?? turns.length,
+          totalMessages: Math.max(detail.totalMessages ?? 0, turns.length),
           hasMore: Boolean(detail.hasMore),
           nextBefore: detail.nextBefore ?? null,
           userTurnOffset: detail.userTurnOffset ?? 0,
@@ -666,9 +712,27 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         };
 
         set((s) => {
+          const curExisting = s.transcriptsById[sessionId];
+          const curLive = useStreamStore.getState().activeBySession[sessionId];
+          const keepOptimistic =
+            !reconcileRunId &&
+            Boolean(
+              curLive?.streaming ||
+                curLive?.runId.startsWith("pending-") ||
+                inFlightSends.has(sessionId),
+            );
+          const mergedTurns = mergeOptimisticTurns(serverTurns, curExisting?.turns, keepOptimistic);
+          const finalTranscript: SessionTranscript =
+            mergedTurns === transcript.turns
+              ? transcript
+              : {
+                  ...transcript,
+                  turns: mergedTurns,
+                  totalMessages: Math.max(transcript.totalMessages ?? 0, mergedTurns.length),
+                };
           const nextOrder = touchLru(s.lruOrder, sessionId);
           const evicted = evictTranscriptLru(
-            { ...s.transcriptsById, [sessionId]: transcript },
+            { ...s.transcriptsById, [sessionId]: finalTranscript },
             nextOrder,
             s.activeSessionId,
           );
@@ -875,7 +939,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     await get().loadSession(client, sessionId, locale);
   },
 
-  createSession: async (client, botId, locale, initialTitle = "") => {
+  createSession: async (client, botId, locale, initialTitle = "", options) => {
     if (createInFlight) return null;
     createInFlight = true;
     set({ actionError: null });
@@ -923,7 +987,9 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           sessionIdsByBot: { ...s.sessionIdsByBot, [botId]: nextBotIds },
         };
       });
-      void get().loadSession(client, id, locale);
+      if (!options?.skipLoad) {
+        void get().loadSession(client, id, locale);
+      }
       return id;
     } catch (err) {
       set({
@@ -1226,7 +1292,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     await Promise.all(ids.map((id) => commitPendingDelete(id)));
   },
 
-  updateSessionModel: async (client, sessionId, model, thinking, locale) => {
+  updateSessionModel: async (client, sessionId, model, thinking, locale, options) => {
     const slash = model.indexOf("/");
     if (slash < 1) return;
     const providerId = model.slice(0, slash);
@@ -1247,7 +1313,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     modelUpdateSeqBySession.set(sessionId, seq);
     try {
       await client.setSessionModel(sessionId, providerId, modelId, thinking.toUpperCase());
-      if (modelUpdateSeqBySession.get(sessionId) === seq) {
+      if (!options?.skipLoad && modelUpdateSeqBySession.get(sessionId) === seq) {
         void get().loadSession(client, sessionId, locale);
       }
     } catch (err) {
@@ -1407,12 +1473,14 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
         let targetSessionId = opts.sessionId;
         if (isDraft) {
-          const createdId = await get().createSession(c, botId, locale);
+          const createdId = await get().createSession(c, botId, locale, "", { skipLoad: true });
           if (!createdId) return false;
           const draftModel = get().draftModelByBot[botId];
           if (draftModel) {
             await get()
-              .updateSessionModel(c, createdId, draftModel.model, draftModel.thinking, locale)
+              .updateSessionModel(c, createdId, draftModel.model, draftModel.thinking, locale, {
+                skipLoad: true,
+              })
               .catch(() => void 0);
           }
           targetSessionId = createdId;
@@ -1592,12 +1660,16 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       let sessionId = opts.sessionId;
       if (isDraft) {
         const seedTitle = (baseText || chips[0]?.name || "").trim().slice(0, 28);
-        const createdId = await get().createSession(c, botId, locale, seedTitle);
+        const createdId = await get().createSession(c, botId, locale, seedTitle, {
+          skipLoad: true,
+        });
         if (!createdId) return false;
         const draftModel = get().draftModelByBot[botId];
         if (draftModel) {
           await get()
-            .updateSessionModel(c, createdId, draftModel.model, draftModel.thinking, locale)
+            .updateSessionModel(c, createdId, draftModel.model, draftModel.thinking, locale, {
+              skipLoad: true,
+            })
             .catch(() => void 0);
         }
         sessionId = createdId;

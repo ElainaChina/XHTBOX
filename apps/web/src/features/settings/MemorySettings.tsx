@@ -526,7 +526,7 @@ export function MemorySettings() {
                         .then(setEntityDetail)
                         .catch((err) => setError(err instanceof Error ? err.message : "Failed"));
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] transition-colors hover:bg-[var(--pi-hover)]"
+                    className="inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[12px] transition-colors hover:bg-[var(--pi-hover)]"
                     style={{
                       background: "var(--pi-paper)",
                       border: "0.5px solid var(--pi-hairline)",

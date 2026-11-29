@@ -538,6 +538,7 @@ export const en: Record<I18nKey, string> = {
   "auto.newTimer": "New schedule",
   "auto.editTimer": "Edit schedule",
   "auto.emptyTimers": "No schedules yet",
+  "auto.searchEmpty": "No matching schedules",
   "auto.nextRun": "Next run: {time}",
   "auto.lastRun": "Last run: {time}",
   "auto.runNow": "Run now",

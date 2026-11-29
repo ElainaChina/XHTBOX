@@ -22,7 +22,7 @@ class SoraVisualPaletteTest {
         )
         for (colors in palettes) {
             for (level in levels) {
-                val visual = resolveEffortVisual(DdThemeVisualFamily.MONO, level, colors)
+                val visual = resolveEffortVisual(DdThemeVisualFamily.SORA, level, colors)
                 assertTrue(
                     "Effort label for $level (dark=${colors.dark}) should be cool sky/indigo, not crimson",
                     visual.labelColor.blue >= visual.labelColor.red,
@@ -40,13 +40,31 @@ class SoraVisualPaletteTest {
     @Test
     fun defaultSoraOrchPillIsCelestialAndMeetsWcagContrast() {
         val pillText = Color(0xFFFAFAFC)
-        val style = resolveSuperModePillStyle(DdThemeVisualFamily.MONO, DdTheme.lightPi())
+        val style = resolveSuperModePillStyle(DdThemeVisualFamily.SORA, DdTheme.lightPi())
         style.gradient.forEach { stop ->
             assertTrue("Orch pill stop $stop should be cool indigo/cobalt, not crimson", stop.blue > stop.red)
             val contrast = contrastRatio(pillText, stop)
             assertTrue("Orch pill stop $stop contrast $contrast must be >= 4.5", contrast >= 4.5f)
         }
         assertTrue("Orch pill glow should be cool sky/indigo", style.glow.blue > style.glow.red)
+    }
+
+    @Test
+    fun allCuratedThemeOrchPillsMeetWcagContrast() {
+        val pillText = Color(0xFFFAFAFC)
+        val cases = listOf(
+            DdThemeVisualFamily.SORA to DdTheme.lightPi(),
+            DdThemeVisualFamily.MONO to DdTheme.lightMinimal(),
+            DdThemeVisualFamily.OCEAN to DdTheme.darkOceanic(),
+            DdThemeVisualFamily.VIOLET to DdTheme.darkTokyoNight(),
+        )
+        cases.forEach { (family, colors) ->
+            val style = resolveSuperModePillStyle(family, colors)
+            style.gradient.forEach { stop ->
+                val contrast = contrastRatio(pillText, stop)
+                assertTrue("$family Orch pill stop $stop contrast $contrast must be >= 4.5", contrast >= 4.5f)
+            }
+        }
     }
 
     @Test

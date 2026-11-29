@@ -265,10 +265,10 @@ internal fun resolveEffortVisual(
             ThinkingLevel.OFF -> error("handled above")
         }
 
-        // Default MONO (Sora Aether / Astra): sky cerulean -> twilight iris -> starlight aurora
-        DdThemeVisualFamily.MONO, DdThemeVisualFamily.CUSTOM -> when (level) {
+        // Sora (白云 / 星空): sky cerulean -> twilight iris -> starlight aurora
+        DdThemeVisualFamily.SORA -> when (level) {
             ThinkingLevel.LOW -> EffortVisual(
-                labelColor = if (dark) Color(0xFF93C5FD) else Color(0xFF2B62B8),
+                labelColor = if (dark) Color(0xFF93C5FD) else Color(0xFF2457C5),
                 trackColors = listOf(Color(0xFF2D66BE), Color(0xFF60A5FA)),
                 glowColor = Color(0x423B82F6),
                 shimmerAlpha = 0.18f,
@@ -306,6 +306,46 @@ internal fun resolveEffortVisual(
                 ),
                 glowColor = Color(0x8060A5FA),
                 shimmerAlpha = 0.42f,
+                stars = true,
+            )
+            ThinkingLevel.OFF -> error("handled above")
+        }
+
+        // Minimal (MONO): architectural monochrome slate -> obsidian / silver spectrum
+        DdThemeVisualFamily.MONO, DdThemeVisualFamily.CUSTOM -> when (level) {
+            ThinkingLevel.LOW -> EffortVisual(
+                labelColor = if (dark) Color(0xFFD4D4DC) else Color(0xFF3F3F46),
+                trackColors = if (dark) listOf(Color(0xFF52525B), Color(0xFF9E9EA8)) else listOf(Color(0xFF71717A), Color(0xFF52525B)),
+                glowColor = Color(0x2E71717A),
+                shimmerAlpha = 0.14f,
+                stars = false,
+            )
+            ThinkingLevel.MEDIUM -> EffortVisual(
+                labelColor = if (dark) Color(0xFFE4E4EA) else Color(0xFF27272A),
+                trackColors = if (dark) listOf(Color(0xFF3F3F46), Color(0xFF71717A), Color(0xFFB8B8C2)) else listOf(Color(0xFF52525B), Color(0xFF3F3F46), Color(0xFF27272A)),
+                glowColor = Color(0x3871717A),
+                shimmerAlpha = 0.18f,
+                stars = false,
+            )
+            ThinkingLevel.HIGH -> EffortVisual(
+                labelColor = if (dark) Color(0xFFF4F4F6) else Color(0xFF18181B),
+                trackColors = if (dark) listOf(Color(0xFF27272A), Color(0xFF71717A), Color(0xFFD4D4DC)) else listOf(Color(0xFF3F3F46), Color(0xFF27272A), Color(0xFF18181B)),
+                glowColor = Color(0x45A1A1AA),
+                shimmerAlpha = 0.24f,
+                stars = false,
+            )
+            ThinkingLevel.XHIGH -> EffortVisual(
+                labelColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF111114),
+                trackColors = if (dark) listOf(Color(0xFF18181B), Color(0xFF52525B), Color(0xFFB8B8C2), Color(0xFFE4E4EA)) else listOf(Color(0xFF27272A), Color(0xFF18181B), Color(0xFF52525B)),
+                glowColor = Color(0x52D4D4D8),
+                shimmerAlpha = 0.30f,
+                stars = true,
+            )
+            ThinkingLevel.MAX -> EffortVisual(
+                labelColor = if (dark) Color(0xFFFFFFFF) else Color(0xFF09090B),
+                trackColors = if (dark) listOf(Color(0xFF09090B), Color(0xFF3F3F46), Color(0xFFA1A1AA), Color(0xFFF4F4F6)) else listOf(Color(0xFF09090B), Color(0xFF18181B), Color(0xFF3F3F46), Color(0xFF71717A)),
+                glowColor = Color(0x5CE4E4E7),
+                shimmerAlpha = 0.34f,
                 stars = true,
             )
             ThinkingLevel.OFF -> error("handled above")

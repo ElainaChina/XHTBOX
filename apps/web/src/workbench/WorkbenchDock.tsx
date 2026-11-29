@@ -73,7 +73,7 @@ function NewTabLauncher({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("wb.newTabSearchPlaceholder")}
-              className="h-10 rounded-full pl-9 text-[13px]"
+              className="h-10 rounded-[8px] pl-9 text-[13px]"
             />
           </form>
         )}

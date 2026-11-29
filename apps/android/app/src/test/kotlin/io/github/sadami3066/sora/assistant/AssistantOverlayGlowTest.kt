@@ -396,19 +396,25 @@ class AssistantOverlayGlowTest {
 
     @Test
     fun overlayGlowPaletteFollowsThemeFamilyWithoutCrimsonDefault() {
-        val lightSora = resolveOverlayGlowPalette(DdThemeVisualFamily.MONO, DdTheme.lightPi())
-        val darkSora = resolveOverlayGlowPalette(DdThemeVisualFamily.MONO, DdTheme.darkPi())
-        assertTrue("Light Sora overlay primary must be cool sky/indigo", lightSora.primary.blue > lightSora.primary.red)
-        assertTrue("Dark Sora overlay primary must be cool sky/indigo", darkSora.primary.blue > darkSora.primary.red)
-        assertTrue("Light Sora overlay rimBottom must not be crimson", lightSora.rimBottom.blue > lightSora.rimBottom.red)
+        val lightSora = resolveOverlayGlowPalette(DdThemeVisualFamily.SORA, DdTheme.lightPi())
+        val darkSora = resolveOverlayGlowPalette(DdThemeVisualFamily.SORA, DdTheme.darkPi())
+        assertTrue("Light Sora overlay primary must be pure luminous white cloud glow (no yellow)", lightSora.primary.red > 0.95f && lightSora.primary.green > 0.95f && lightSora.primary.blue > 0.95f)
+        assertTrue("Dark Sora overlay primary must be cool celestial sky", darkSora.primary.blue > darkSora.primary.red)
+        assertTrue("Light Sora overlay rimBottom must stay crisp sky blue", lightSora.rimBottom.blue > lightSora.rimBottom.red)
         assertTrue("Dark Sora overlay rimBottom must not be crimson", darkSora.rimBottom.blue > darkSora.rimBottom.red)
 
-        val ocean = resolveOverlayGlowPalette(DdThemeVisualFamily.OCEAN, DdTheme.darkNightOwl())
+        val lightMinimal = resolveOverlayGlowPalette(DdThemeVisualFamily.MONO, DdTheme.lightMinimal())
+        val darkMinimal = resolveOverlayGlowPalette(DdThemeVisualFamily.MONO, DdTheme.darkMinimal())
+        assertEquals(lightMinimal.primary.red, lightMinimal.primary.blue, 0.05f)
+        assertEquals(darkMinimal.primary.red, darkMinimal.primary.blue, 0.06f)
+
+        val ocean = resolveOverlayGlowPalette(DdThemeVisualFamily.OCEAN, DdTheme.darkOceanic())
         val violet = resolveOverlayGlowPalette(DdThemeVisualFamily.VIOLET, DdTheme.darkTokyoNight())
         val warm = resolveOverlayGlowPalette(DdThemeVisualFamily.WARM, DdTheme.darkGruvbox())
         val custom = resolveOverlayGlowPalette(DdThemeVisualFamily.CUSTOM, DdTheme.lightCatppuccin())
         assertNotEquals(darkSora.primary, warm.primary)
-        assertNotEquals(ocean.secondary, violet.secondary)
+        assertNotEquals(ocean.primary, violet.primary)
+        assertNotEquals(darkMinimal.primary, darkSora.primary)
         assertEquals(DdTheme.lightCatppuccin().accent, custom.primary)
     }
 }

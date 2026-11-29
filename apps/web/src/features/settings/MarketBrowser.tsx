@@ -196,7 +196,7 @@ export function MarketBrowser({
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className="rounded-full px-3 py-1 text-[12px] font-medium transition-colors"
+                className="rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors"
                 style={{
                   background: active ? "var(--pi-accent-soft)" : "var(--pi-paper)",
                   color: active ? "var(--pi-accent)" : "var(--pi-ink-secondary)",

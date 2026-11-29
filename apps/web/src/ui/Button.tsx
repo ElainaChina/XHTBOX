@@ -14,7 +14,10 @@ export const Button = forwardRef<
   { variant = "secondary", size = "md", className = "", children, style, ...rest },
   ref,
 ) {
-  const heightCls = size === "sm" ? "h-8 px-3 text-[12.5px]" : "h-9 px-4 text-[13.5px]";
+  const heightCls =
+    size === "sm"
+      ? "h-8 px-3 text-[12.5px] rounded-[7px]"
+      : "h-9 px-4 text-[13.5px] rounded-[8px]";
 
   const variantCls =
     variant === "primary"
@@ -42,16 +45,16 @@ export const Button = forwardRef<
               color: "var(--pi-ink-secondary)",
             }
           : {
-              background: "var(--pi-canvas)",
+              background: "var(--pi-surface)",
               color: "var(--pi-ink)",
-              border: "1px solid var(--pi-canvas-border)",
+              border: "1px solid var(--pi-hairline)",
             };
 
   return (
     <button
       ref={ref}
       type={rest.type ?? "button"}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[10px] font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${heightCls} ${variantCls} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${heightCls} ${variantCls} ${className}`}
       style={{ ...variantStyle, ...style }}
       {...rest}
     >

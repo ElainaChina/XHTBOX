@@ -67,6 +67,7 @@ data class AssistantOverlayState(
     val workspaces: List<RuntimeWorkspace> = emptyList(),
     val allSessions: List<ConversationSummary> = emptyList(),
     val providers: List<ProviderSummary> = emptyList(),
+    val modelConfigured: Boolean = false,
     val providerId: String = "",
     val modelId: String = "",
     val modelLabel: String = "",
@@ -406,6 +407,7 @@ class AssistantOverlayController(
                         workspaces = workspaces,
                         allSessions = summaries,
                         providers = providerList,
+                        modelConfigured = model.configured,
                         providerId = model.providerId,
                         modelId = model.modelId,
                         modelLabel = model.modelLabel,
@@ -419,12 +421,26 @@ class AssistantOverlayController(
     }
 
     private suspend fun modelSnapshot(sessionId: String): ModelView {
+        val configured = configuredProviders()
         val snapshot = runCatching { runtime.sessionModel(sessionId) }.getOrNull()
             ?: defaultModel().let { SessionModelSnapshot(it.providerId, it.modelId, it.thinkingLevel) }
+        val isConfigured = snapshot.providerId.isNotBlank() && snapshot.providerId in configured
+        if (!isConfigured) {
+            return ModelView(
+                configured = false,
+                providerId = "",
+                modelId = "",
+                modelLabel = "",
+                models = emptyList(),
+                thinkingLevel = ThinkingLevel.OFF,
+                thinkingLevels = listOf(ThinkingLevel.OFF),
+            )
+        }
         val options = runCatching { providers.models(snapshot.providerId) }.getOrDefault(emptyList())
         val option = options.firstOrNull { it.id == snapshot.modelId }
         val levels = option?.thinkingLevels?.takeIf { it.isNotEmpty() } ?: listOf(ThinkingLevel.OFF)
         return ModelView(
+            configured = true,
             providerId = snapshot.providerId,
             modelId = snapshot.modelId,
             modelLabel = option?.displayName ?: snapshot.modelId,
@@ -456,6 +472,7 @@ class AssistantOverlayController(
                 current
             } else {
                 current.copy(
+                    modelConfigured = model.configured,
                     providerId = model.providerId,
                     modelId = model.modelId,
                     modelLabel = model.modelLabel,
@@ -510,11 +527,7 @@ class AssistantOverlayController(
 
     private fun usableProviders(): List<ProviderSummary> {
         val configured = configuredProviders()
-        return if (configured.isEmpty()) {
-            providers.summaries
-        } else {
-            providers.summaries.filter { it.id in configured }
-        }
+        return providers.summaries.filter { it.id in configured }
     }
 
     private suspend fun openInitialSession(): String? {
@@ -548,6 +561,7 @@ class AssistantOverlayController(
     }
 
     private data class ModelView(
+        val configured: Boolean,
         val providerId: String,
         val modelId: String,
         val modelLabel: String,

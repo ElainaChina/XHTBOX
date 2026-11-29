@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
@@ -35,63 +36,63 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
-private const val GLOW_ENTRY_BOOST = 0.78f
-private const val GLOW_PULSE_BOOST = 0.85f
-private const val GLOW_ALPHA_SWING = 0.20f
-private const val GLOW_SCALE_SWING = 0.11f
-private const val GLOW_DRIFT_X = 0.045f
-private const val GLOW_DRIFT_Y = 0.060f
-private const val GLOW_ANGLE_SWING = 10f
-private const val GLOW_AMBIENT_DARK = 0.42f
-private const val GLOW_AMBIENT_LIGHT = 0.72f
-private const val HALO_INTENSITY_DARK = 0.62f
-private const val HALO_INTENSITY_LIGHT = 0.48f
+private const val GLOW_ENTRY_BOOST = 0.85f
+private const val GLOW_PULSE_BOOST = 0.92f
+private const val GLOW_ALPHA_SWING = 0.22f
+private const val GLOW_SCALE_SWING = 0.13f
+private const val GLOW_DRIFT_X = 0.052f
+private const val GLOW_DRIFT_Y = 0.068f
+private const val GLOW_ANGLE_SWING = 12f
+private const val GLOW_AMBIENT_DARK = 0.58f
+private const val GLOW_AMBIENT_LIGHT = 0.82f
+private const val HALO_INTENSITY_DARK = 0.84f
+private const val HALO_INTENSITY_LIGHT = 0.72f
 private const val HALO_CARD_ALPHA_DARK = 0.92f
-private const val HALO_CARD_ALPHA_LIGHT = 0.97f
+private const val HALO_CARD_ALPHA_LIGHT = 0.96f
 
 private const val UPWELL_LAYERS = 3
 private const val UPWELL_BASE_Y = 1.06f
 private const val UPWELL_STEP_Y = 0.055f
-private const val UPWELL_TRAVEL_Y = 0.46f
-private const val UPWELL_FADE_POWER = 1.40f
-private const val WASH_ALPHA_DARK = 0.10f
-private const val WASH_ALPHA_LIGHT = 0.14f
+private const val UPWELL_TRAVEL_Y = 0.48f
+private const val UPWELL_FADE_POWER = 1.32f
+private const val WASH_ALPHA_DARK = 0.20f
+private const val WASH_ALPHA_LIGHT = 0.24f
 
-private const val NEBULA_AMBIENT_DARK = 0.08f
-private const val NEBULA_AMBIENT_LIGHT = 0.06f
+private const val NEBULA_AMBIENT_DARK = 0.26f
+private const val NEBULA_AMBIENT_LIGHT = 0.24f
 private const val NEBULA_ACTIVITY_DARK = 0.56f
 private const val NEBULA_ACTIVITY_LIGHT = 0.48f
-private const val NEBULA_REPLY_DARK = 0.28f
-private const val NEBULA_REPLY_LIGHT = 0.24f
-private const val NEBULA_START_DARK = 0.24f
-private const val NEBULA_START_LIGHT = 0.22f
-private const val NEBULA_ENTRY_DARK = 0.36f
-private const val NEBULA_ENTRY_LIGHT = 0.34f
-private const val NEBULA_DRIFT_X = 0.032f
-private const val NEBULA_DRIFT_Y = 0.028f
+private const val NEBULA_REPLY_DARK = 0.32f
+private const val NEBULA_REPLY_LIGHT = 0.28f
+private const val NEBULA_START_DARK = 0.28f
+private const val NEBULA_START_LIGHT = 0.25f
+private const val NEBULA_ENTRY_DARK = 0.44f
+private const val NEBULA_ENTRY_LIGHT = 0.40f
+private const val NEBULA_DRIFT_X = 0.038f
+private const val NEBULA_DRIFT_Y = 0.032f
 
 private const val HOTSPOT_FROM_Y = 1.06f
 private const val HOTSPOT_TO_Y = -0.06f
-private const val HOTSPOT_HALF_HEIGHT = 0.16f
-private const val HOTSPOT_CORNER_HALF_WIDTH = 0.42f
-private const val HOTSPOT_CORNER_HALF_HEIGHT = 0.13f
+private const val HOTSPOT_HALF_HEIGHT = 0.17f
+private const val HOTSPOT_CORNER_HALF_WIDTH = 0.44f
+private const val HOTSPOT_CORNER_HALF_HEIGHT = 0.15f
 private const val HOTSPOT_BOTTOM_POWER = 1.6f
 private const val HOTSPOT_TOP_POWER = 1.6f
-private const val HOTSPOT_PEAK_DARK = 0.46f
-private const val HOTSPOT_PEAK_LIGHT = 0.40f
+private const val HOTSPOT_PEAK_DARK = 0.54f
+private const val HOTSPOT_PEAK_LIGHT = 0.48f
 
 private const val MIN_ALPHA = 0.002f
 
 private val TwoPi = (2.0 * PI).toFloat()
-private val HaloBleed = 44.dp
+private val HaloBleed = 54.dp
 private val HaloShape = RoundedCornerShape(28.dp)
-private val HotspotWidth = 96.dp
+private val HotspotWidth = 104.dp
 
-private val UpwellX = floatArrayOf(0f, -0.22f, 0.22f)
-private val UpwellHalfWidth = floatArrayOf(0.95f, 0.72f, 0.72f)
-private val UpwellHalfHeight = floatArrayOf(0.34f, 0.26f, 0.26f)
-private val UpwellAlphaDark = floatArrayOf(0.42f, 0.30f, 0.28f)
-private val UpwellAlphaLight = floatArrayOf(0.34f, 0.24f, 0.22f)
+private val UpwellX = floatArrayOf(0f, -0.24f, 0.24f)
+private val UpwellHalfWidth = floatArrayOf(0.98f, 0.76f, 0.76f)
+private val UpwellHalfHeight = floatArrayOf(0.38f, 0.29f, 0.29f)
+private val UpwellAlphaDark = floatArrayOf(0.58f, 0.44f, 0.40f)
+private val UpwellAlphaLight = floatArrayOf(0.50f, 0.38f, 0.34f)
 
 @Immutable
 internal data class OverlayGlowPalette(
@@ -112,81 +113,115 @@ internal fun resolveOverlayGlowPalette(
 ): OverlayGlowPalette {
     val dark = colors.dark
     return when (family) {
-        DdThemeVisualFamily.MONO -> if (dark) {
+        DdThemeVisualFamily.SORA -> if (dark) {
+            // 星空 — Celestial sky aurora + iris nebula + starlight
             OverlayGlowPalette(
-                primary = Color(0xFF60A5FA),
+                primary = Color(0xFF38BDF8),
                 secondary = Color(0xFF818CF8),
-                highlight = Color(0xFFC4B5FD),
+                highlight = Color(0xFFE0F2FE),
                 rimTop = Color(0xFFE0F2FE),
                 rimMid = Color(0xFF818CF8),
                 rimBottom = Color(0xFF38BDF8),
-                shadowAmbient = Color(0xFF070C1A),
-                shadowSpot = Color(0x524F7CF7),
-                scrimTint = Color(0xFF060913),
+                shadowAmbient = Color(0xFF060B1A),
+                shadowSpot = Color(0x5E38BDF8),
+                scrimTint = Color(0xFF050915),
             )
         } else {
+            // 白云 — Pure pearl-white cumulus cloud glow + crisp crystal sky-blue rim (ZERO yellow!)
             OverlayGlowPalette(
-                primary = Color(0xFF2563EB),
-                secondary = Color(0xFF6366F1),
-                highlight = Color(0xFF38BDF8),
-                rimTop = Color(0xFF93C5FD),
-                rimMid = Color(0xFF6366F1),
-                rimBottom = Color(0xFF2563EB),
-                shadowAmbient = Color(0x241D4ED8),
-                shadowSpot = Color(0x3D38BDF8),
-                scrimTint = Color(0xFF0C1426),
+                primary = Color(0xFFFFFFFF),
+                secondary = Color(0xFFBFDBFE),
+                highlight = Color(0xFF60A5FA),
+                rimTop = Color(0xFFFFFFFF),
+                rimMid = Color(0xFFDBEAFE),
+                rimBottom = Color(0xFF3B82F6),
+                shadowAmbient = Color(0x24141A24),
+                shadowSpot = Color(0x453B82F6),
+                scrimTint = Color(0xFF141B29),
+            )
+        }
+
+        DdThemeVisualFamily.MONO -> if (dark) {
+            // Minimal Dark — Moonlit architectural silver & graphite glow
+            OverlayGlowPalette(
+                primary = Color(0xFFE4E4EA),
+                secondary = Color(0xFFA1A1AA),
+                highlight = Color(0xFFFFFFFF),
+                rimTop = Color(0xFFFFFFFF),
+                rimMid = Color(0xFFD4D4D8),
+                rimBottom = Color(0xFFA1A1AA),
+                shadowAmbient = Color(0xFF050507),
+                shadowSpot = Color(0x40E4E4EA),
+                scrimTint = Color(0xFF070709),
+            )
+        } else {
+            // Minimal Light — Pure pearl & cool slate architectural light veil
+            OverlayGlowPalette(
+                primary = Color(0xFFFFFFFF),
+                secondary = Color(0xFFD4D4DC),
+                highlight = Color(0xFFF4F4F6),
+                rimTop = Color(0xFFFFFFFF),
+                rimMid = Color(0xFFE4E4EA),
+                rimBottom = Color(0xFFA1A1AA),
+                shadowAmbient = Color(0x24141416),
+                shadowSpot = Color(0x3371717A),
+                scrimTint = Color(0xFF141418),
             )
         }
 
         DdThemeVisualFamily.VIOLET -> if (dark) {
+            // Tokyo Night Dark — Electric Tokyo blue + neon violet + Shinjuku magenta bloom
             OverlayGlowPalette(
                 primary = Color(0xFF7AA2F7),
-                secondary = Color(0xFFA855F7),
-                highlight = Color(0xFFE879F9),
+                secondary = Color(0xFFBB9AF7),
+                highlight = Color(0xFFF7768E),
                 rimTop = Color(0xFFF5D0FE),
-                rimMid = Color(0xFFA855F7),
+                rimMid = Color(0xFFBB9AF7),
                 rimBottom = Color(0xFF7AA2F7),
                 shadowAmbient = Color(0xFF0B0718),
-                shadowSpot = Color(0x52A855F7),
-                scrimTint = Color(0xFF090714),
+                shadowSpot = Color(0x5EBB9AF7),
+                scrimTint = Color(0xFF0A0B17),
             )
         } else {
+            // Tokyo Night Light — Cool indigo twilight + sakura blush dawn mist
             OverlayGlowPalette(
-                primary = Color(0xFF4F46E5),
-                secondary = Color(0xFF7C3AED),
-                highlight = Color(0xFFC084FC),
-                rimTop = Color(0xFFC4B5FD),
-                rimMid = Color(0xFF7C3AED),
-                rimBottom = Color(0xFF4F46E5),
-                shadowAmbient = Color(0x244C1D95),
-                shadowSpot = Color(0x3D8B5CF6),
-                scrimTint = Color(0xFF140D24),
+                primary = Color(0xFF818CF8),
+                secondary = Color(0xFFF472B6),
+                highlight = Color(0xFFC7D2FE),
+                rimTop = Color(0xFFE0E7FF),
+                rimMid = Color(0xFFC084FC),
+                rimBottom = Color(0xFF6366F1),
+                shadowAmbient = Color(0x24312E81),
+                shadowSpot = Color(0x45818CF8),
+                scrimTint = Color(0xFF151428),
             )
         }
 
         DdThemeVisualFamily.OCEAN -> if (dark) {
+            // Oceanic Dark — Bioluminescent aqua + abyssal ocean cyan + seafoam
             OverlayGlowPalette(
-                primary = Color(0xFF38BDF8),
-                secondary = Color(0xFF2DD4BF),
-                highlight = Color(0xFF99F6E4),
+                primary = Color(0xFF2DD4BF),
+                secondary = Color(0xFF0EA5E9),
+                highlight = Color(0xFFCCFBF1),
                 rimTop = Color(0xFFCCFBF1),
                 rimMid = Color(0xFF2DD4BF),
                 rimBottom = Color(0xFF0284C7),
                 shadowAmbient = Color(0xFF04131E),
-                shadowSpot = Color(0x520D9488),
-                scrimTint = Color(0xFF04101A),
+                shadowSpot = Color(0x5E2DD4BF),
+                scrimTint = Color(0xFF041019),
             )
         } else {
+            // Oceanic Light — Sunlit coastal reef aquamarine + clear sea-glass cyan
             OverlayGlowPalette(
-                primary = Color(0xFF0284C7),
-                secondary = Color(0xFF0D9488),
-                highlight = Color(0xFF38BDF8),
-                rimTop = Color(0xFF7DD3FC),
-                rimMid = Color(0xFF0D9488),
-                rimBottom = Color(0xFF0284C7),
+                primary = Color(0xFF5EEAD4),
+                secondary = Color(0xFF38BDF8),
+                highlight = Color(0xFFCCFBF1),
+                rimTop = Color(0xFFE0F2FE),
+                rimMid = Color(0xFF2DD4BF),
+                rimBottom = Color(0xFF0D9488),
                 shadowAmbient = Color(0x240C4A6E),
-                shadowSpot = Color(0x3D14B8A6),
-                scrimTint = Color(0xFF081B26),
+                shadowSpot = Color(0x4514B8A6),
+                scrimTint = Color(0xFF081D24),
             )
         }
 
@@ -276,122 +311,146 @@ private val PerimeterNebulaOrbs = listOf(
         halfWidth = 0.56f,
         halfHeight = 0.16f,
         angle = -8f,
-        alpha = 0.58f,
+        alpha = 0.66f,
         phase = 0.00f,
         periodX = 6.4f,
         periodY = 5.2f,
         periodScale = 7.0f,
         periodAngle = 6.8f,
-        idleBias = 1.35f,
+        idleBias = 1.45f,
     ),
     AuroraLobe(
         colorSelector = { it.secondary },
         centerX = 0.68f,
         centerY = 1.01f,
-        halfWidth = 0.54f,
-        halfHeight = 0.15f,
+        halfWidth = 0.58f,
+        halfHeight = 0.17f,
         angle = 9f,
-        alpha = 0.54f,
+        alpha = 0.62f,
         phase = 0.32f,
         periodX = 5.9f,
         periodY = 6.5f,
         periodScale = 6.4f,
         periodAngle = 7.2f,
-        idleBias = 1.35f,
+        idleBias = 1.45f,
     ),
     // Bottom-left & bottom-right soft corner wings
     AuroraLobe(
         colorSelector = { it.highlight },
         centerX = 0.02f,
-        centerY = 0.86f,
-        halfWidth = 0.28f,
-        halfHeight = 0.24f,
+        centerY = 0.85f,
+        halfWidth = 0.32f,
+        halfHeight = 0.27f,
         angle = 22f,
-        alpha = 0.42f,
+        alpha = 0.50f,
         phase = 0.15f,
         periodX = 7.1f,
         periodY = 5.7f,
         periodScale = 6.8f,
         periodAngle = 6.0f,
-        idleBias = 0.85f,
+        idleBias = 1.05f,
     ),
     AuroraLobe(
         colorSelector = { it.primary },
         centerX = 0.98f,
-        centerY = 0.84f,
-        halfWidth = 0.28f,
-        halfHeight = 0.24f,
+        centerY = 0.83f,
+        halfWidth = 0.32f,
+        halfHeight = 0.27f,
         angle = -22f,
-        alpha = 0.42f,
+        alpha = 0.50f,
         phase = 0.55f,
         periodX = 6.7f,
         periodY = 6.1f,
         periodScale = 7.3f,
         periodAngle = 5.8f,
-        idleBias = 0.85f,
+        idleBias = 1.05f,
     ),
-    // Mid-left & mid-right organic aurora ribbons (active/entry glow)
+    // Mid-left & mid-right organic aurora ribbons (visible on summon + rich when active)
     AuroraLobe(
         colorSelector = { it.secondary },
         centerX = -0.02f,
         centerY = 0.44f,
-        halfWidth = 0.18f,
-        halfHeight = 0.30f,
+        halfWidth = 0.22f,
+        halfHeight = 0.34f,
         angle = 8f,
-        alpha = 0.36f,
+        alpha = 0.44f,
         phase = 0.42f,
         periodX = 5.4f,
         periodY = 7.2f,
         periodScale = 6.1f,
         periodAngle = 6.5f,
-        idleBias = 0.25f,
+        idleBias = 0.55f,
     ),
     AuroraLobe(
         colorSelector = { it.highlight },
         centerX = 1.02f,
         centerY = 0.40f,
-        halfWidth = 0.18f,
-        halfHeight = 0.30f,
+        halfWidth = 0.22f,
+        halfHeight = 0.34f,
         angle = -8f,
-        alpha = 0.36f,
+        alpha = 0.44f,
         phase = 0.78f,
         periodX = 5.8f,
         periodY = 6.9f,
         periodScale = 6.5f,
         periodAngle = 6.3f,
-        idleBias = 0.25f,
+        idleBias = 0.55f,
     ),
     // Top-left & top-right subtle crown mist
     AuroraLobe(
         colorSelector = { it.highlight },
         centerX = 0.18f,
         centerY = -0.01f,
-        halfWidth = 0.42f,
-        halfHeight = 0.11f,
+        halfWidth = 0.46f,
+        halfHeight = 0.14f,
         angle = -10f,
-        alpha = 0.30f,
+        alpha = 0.38f,
         phase = 0.63f,
         periodX = 7.4f,
         periodY = 5.8f,
         periodScale = 7.1f,
         periodAngle = 6.6f,
-        idleBias = 0.20f,
+        idleBias = 0.42f,
     ),
     AuroraLobe(
         colorSelector = { it.secondary },
         centerX = 0.82f,
         centerY = -0.01f,
-        halfWidth = 0.42f,
-        halfHeight = 0.11f,
+        halfWidth = 0.46f,
+        halfHeight = 0.14f,
         angle = 10f,
-        alpha = 0.30f,
+        alpha = 0.38f,
         phase = 0.91f,
         periodX = 6.9f,
         periodY = 6.2f,
         periodScale = 6.7f,
         periodAngle = 7.0f,
-        idleBias = 0.20f,
+        idleBias = 0.42f,
     ),
+)
+
+private data class OverlaySparkSpec(
+    val x: Float,
+    val y: Float,
+    val radiusDp: Float,
+    val phase: Float,
+    val speed: Float,
+    val glint: Boolean = false,
+)
+
+private val OverlayPerimeterSparks = listOf(
+    OverlaySparkSpec(0.08f, 0.10f, 1.5f, 0.05f, 0.32f, glint = true),
+    OverlaySparkSpec(0.22f, 0.06f, 1.1f, 0.28f, 0.26f),
+    OverlaySparkSpec(0.76f, 0.07f, 1.6f, 0.51f, 0.34f, glint = true),
+    OverlaySparkSpec(0.92f, 0.13f, 1.2f, 0.74f, 0.29f),
+    OverlaySparkSpec(0.06f, 0.34f, 1.1f, 0.19f, 0.27f),
+    OverlaySparkSpec(0.94f, 0.38f, 1.4f, 0.62f, 0.31f, glint = true),
+    OverlaySparkSpec(0.09f, 0.64f, 1.3f, 0.41f, 0.28f),
+    OverlaySparkSpec(0.91f, 0.68f, 1.2f, 0.83f, 0.30f),
+    OverlaySparkSpec(0.14f, 0.86f, 1.5f, 0.12f, 0.35f, glint = true),
+    OverlaySparkSpec(0.32f, 0.93f, 1.1f, 0.56f, 0.25f),
+    OverlaySparkSpec(0.68f, 0.92f, 1.3f, 0.37f, 0.33f),
+    OverlaySparkSpec(0.87f, 0.85f, 1.6f, 0.91f, 0.36f, glint = true),
 )
 
 private val ComposerAuroraLobes = listOf(
@@ -548,6 +607,8 @@ internal fun OverlayScreenGlow(
                 )
                 onDrawBehind {
                     drawScreenGlow(
+                        family = family,
+                        palette = palette,
                         upwellBrushes = upwellBrushes,
                         washBrush = washBrush,
                         orbBrushes = orbBrushes,
@@ -602,6 +663,8 @@ private fun HaloLayer(
 }
 
 private fun DrawScope.drawScreenGlow(
+    family: DdThemeVisualFamily,
+    palette: OverlayGlowPalette,
     upwellBrushes: List<Brush>,
     washBrush: Brush,
     orbBrushes: List<Brush>,
@@ -675,6 +738,16 @@ private fun DrawScope.drawScreenGlow(
         }
     }
 
+    // Layer 3: Theme-specific luminous motif layer (pure soft glow & perimeter sparkles, zero hard edges)
+    drawOverlayThemeMotif(
+        family = family,
+        palette = palette,
+        dark = dark,
+        motionEnabled = motionEnabled,
+        time = effectiveTime,
+        intensity = (ambientBase + activeBoost * 0.85f).coerceIn(0f, 1f),
+    )
+
     // Reply arrival twin starlight wings gliding upward along the side edges
     if (replyPulse > MIN_ALPHA) {
         val peak = if (dark) HOTSPOT_PEAK_DARK else HOTSPOT_PEAK_LIGHT
@@ -716,6 +789,163 @@ private fun DrawScope.drawScreenGlow(
                 halfHeight = height * HOTSPOT_CORNER_HALF_HEIGHT,
                 angle = 0f,
                 alpha = sideAlpha * topWeight,
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawOverlayThemeMotif(
+    family: DdThemeVisualFamily,
+    palette: OverlayGlowPalette,
+    dark: Boolean,
+    motionEnabled: Boolean,
+    time: Float,
+    intensity: Float,
+) {
+    if (intensity <= MIN_ALPHA) return
+    val w = size.width
+    val h = size.height
+    when (family) {
+        DdThemeVisualFamily.SORA -> if (dark) {
+            // 星空 — Delicately twinkling perimeter constellations
+            drawOverlaySparks(
+                w = w,
+                h = h,
+                time = time,
+                motionEnabled = motionEnabled,
+                intensity = intensity,
+                baseColor = Color(0xFFDCE8FF),
+                glintColor = Color(0xFFE0F2FE),
+                driftUpward = false,
+            )
+        } else {
+            // 白云 — Pure luminous pearl-white cumulus billows drifting along bottom & sky edges (ZERO yellow)
+            val driftX = if (motionEnabled) sin(time * 0.42f) * w * 0.04f else 0f
+            val driftY = if (motionEnabled) cos(time * 0.34f) * h * 0.015f else 0f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (0.54f * intensity).coerceIn(0f, 0.62f)),
+                        Color(0xFFE0EEFF).copy(alpha = (0.24f * intensity).coerceIn(0f, 0.30f)),
+                        Color.Transparent,
+                    ),
+                    center = Offset(w * 0.24f + driftX, h * 0.96f + driftY),
+                    radius = w * 0.64f,
+                ),
+                center = Offset(w * 0.24f + driftX, h * 0.96f + driftY),
+                radius = w * 0.64f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (0.50f * intensity).coerceIn(0f, 0.58f)),
+                        Color(0xFFBFDBFE).copy(alpha = (0.20f * intensity).coerceIn(0f, 0.26f)),
+                        Color.Transparent,
+                    ),
+                    center = Offset(w * 0.78f - driftX * 0.8f, h * 0.95f - driftY),
+                    radius = w * 0.60f,
+                ),
+                center = Offset(w * 0.78f - driftX * 0.8f, h * 0.95f - driftY),
+                radius = w * 0.60f,
+            )
+        }
+
+        DdThemeVisualFamily.OCEAN -> {
+            // Oceanic — Bioluminescent plankton motes (dark) or sunlit aqua glints (light)
+            drawOverlaySparks(
+                w = w,
+                h = h,
+                time = time,
+                motionEnabled = motionEnabled,
+                intensity = if (dark) intensity else intensity * 0.65f,
+                baseColor = if (dark) Color(0xFF5EEAD4) else Color(0xFFCCFBF1),
+                glintColor = if (dark) Color(0xFFCCFBF1) else Color.White,
+                driftUpward = true,
+            )
+        }
+
+        DdThemeVisualFamily.VIOLET -> if (dark) {
+            // Tokyo Night Dark — Distant neon twilight bokeh glints
+            drawOverlaySparks(
+                w = w,
+                h = h,
+                time = time,
+                motionEnabled = motionEnabled,
+                intensity = intensity * 0.92f,
+                baseColor = Color(0xFFBB9AF7),
+                glintColor = Color(0xFFF7768E),
+                driftUpward = false,
+            )
+        } else {
+            // Tokyo Night Light — Soft sakura & lavender twilight veil at upper corners
+            val sway = if (motionEnabled) sin(time * 0.38f) * w * 0.03f else 0f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        palette.secondary.copy(alpha = (0.24f * intensity).coerceIn(0f, 0.30f)),
+                        Color.Transparent,
+                    ),
+                    center = Offset(w * 0.86f + sway, h * 0.08f),
+                    radius = w * 0.52f,
+                ),
+                center = Offset(w * 0.86f + sway, h * 0.08f),
+                radius = w * 0.52f,
+            )
+        }
+
+        // Minimal (MONO) & others stay pure architectural glow without particle noise
+        DdThemeVisualFamily.MONO, DdThemeVisualFamily.WARM, DdThemeVisualFamily.CUSTOM -> Unit
+    }
+}
+
+private fun DrawScope.drawOverlaySparks(
+    w: Float,
+    h: Float,
+    time: Float,
+    motionEnabled: Boolean,
+    intensity: Float,
+    baseColor: Color,
+    glintColor: Color,
+    driftUpward: Boolean,
+) {
+    val boost = (0.45f + intensity * 0.75f).coerceIn(0f, 1.15f)
+    OverlayPerimeterSparks.forEach { spark ->
+        val wave = if (motionEnabled) {
+            (sin(time * spark.speed * TwoPi + spark.phase * TwoPi) * 0.5f + 0.5f)
+        } else {
+            0.55f
+        }
+        val yShift = if (driftUpward && motionEnabled) {
+            -sin(time * 0.22f + spark.phase * TwoPi) * h * 0.018f
+        } else {
+            0f
+        }
+        val cx = w * spark.x
+        val cy = h * spark.y + yShift
+        val r = spark.radiusDp.dp.toPx() * (0.80f + 0.35f * wave)
+        val alpha = ((if (spark.glint) 0.28f else 0.16f) + wave * (if (spark.glint) 0.54f else 0.34f)) * boost
+        val color = if (spark.glint) glintColor else baseColor
+        drawCircle(
+            color = color.copy(alpha = alpha.coerceIn(0f, 0.92f)),
+            radius = r,
+            center = Offset(cx, cy),
+        )
+        if (spark.glint) {
+            val ray = r * 3.2f
+            val rayAlpha = (alpha * 0.56f).coerceIn(0f, 0.65f)
+            drawLine(
+                color = color.copy(alpha = rayAlpha),
+                start = Offset(cx - ray, cy),
+                end = Offset(cx + ray, cy),
+                strokeWidth = 0.9.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = color.copy(alpha = rayAlpha),
+                start = Offset(cx, cy - ray),
+                end = Offset(cx, cy + ray),
+                strokeWidth = 0.9.dp.toPx(),
+                cap = StrokeCap.Round,
             )
         }
     }

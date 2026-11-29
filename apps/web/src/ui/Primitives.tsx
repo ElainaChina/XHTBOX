@@ -141,8 +141,9 @@ export function EmptyState({
     <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
       {icon && (
         <div
-          className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg"
-          style={{ background: "var(--pi-wash)", color: "var(--pi-ink-secondary)" }}
+          aria-hidden="true"
+          className="mb-2.5 flex items-center justify-center"
+          style={{ color: "var(--pi-ink-tertiary)" }}
         >
           {icon}
         </div>

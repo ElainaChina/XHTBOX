@@ -26,36 +26,16 @@ sealed interface ThemeChoice {
         override val key: String = "pi"
     }
 
+    data object Minimal : ThemeChoice {
+        override val key: String = "minimal"
+    }
+
+    data object Oceanic : ThemeChoice {
+        override val key: String = "oceanic"
+    }
+
     data object TokyoNight : ThemeChoice {
         override val key: String = "tokyo-night"
-    }
-
-    data object NightOwl : ThemeChoice {
-        override val key: String = "night-owl"
-    }
-
-    data object Catppuccin : ThemeChoice {
-        override val key: String = "catppuccin"
-    }
-
-    data object Nord : ThemeChoice {
-        override val key: String = "nord"
-    }
-
-    data object RosePine : ThemeChoice {
-        override val key: String = "rose-pine"
-    }
-
-    data object Gruvbox : ThemeChoice {
-        override val key: String = "gruvbox"
-    }
-
-    data object Dracula : ThemeChoice {
-        override val key: String = "dracula"
-    }
-
-    data object Solarized : ThemeChoice {
-        override val key: String = "solarized"
     }
 
     data class Pack(val pluginId: String, val themeId: String) : ThemeChoice {
@@ -63,10 +43,10 @@ sealed interface ThemeChoice {
     }
 
     fun visualFamily(): DdThemeVisualFamily = when (this) {
-        Pi -> DdThemeVisualFamily.MONO
-        TokyoNight, Catppuccin, Dracula -> DdThemeVisualFamily.VIOLET
-        NightOwl, Nord, Solarized -> DdThemeVisualFamily.OCEAN
-        Gruvbox, RosePine -> DdThemeVisualFamily.WARM
+        Pi -> DdThemeVisualFamily.SORA
+        Minimal -> DdThemeVisualFamily.MONO
+        Oceanic -> DdThemeVisualFamily.OCEAN
+        TokyoNight -> DdThemeVisualFamily.VIOLET
         is Pack -> DdThemeVisualFamily.CUSTOM
     }
 
@@ -75,14 +55,9 @@ sealed interface ThemeChoice {
 
         val builtIn: List<ThemeChoice> = listOf(
             Pi,
+            Minimal,
+            Oceanic,
             TokyoNight,
-            NightOwl,
-            Catppuccin,
-            Nord,
-            RosePine,
-            Gruvbox,
-            Dracula,
-            Solarized,
         )
 
         fun parse(raw: String?): ThemeChoice = fromKey(raw) ?: Pi
@@ -91,14 +66,9 @@ sealed interface ThemeChoice {
             if (raw.isNullOrBlank()) return null
             return when (raw) {
                 Pi.key -> Pi
+                Minimal.key -> Minimal
+                Oceanic.key, "night-owl" -> Oceanic
                 TokyoNight.key, "classic", "classic-blue" -> TokyoNight
-                NightOwl.key, "oceanic" -> NightOwl
-                Catppuccin.key -> Catppuccin
-                Nord.key, "slate" -> Nord
-                RosePine.key -> RosePine
-                Gruvbox.key, "paper" -> Gruvbox
-                Dracula.key -> Dracula
-                Solarized.key, "santorini" -> Solarized
                 else -> pack(raw)
             }
         }

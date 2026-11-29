@@ -469,11 +469,11 @@ fun DdChip(
             modifier = Modifier
                 .height(36.dp)
                 .alpha(if (enabled) 1f else DdAlpha.Disabled)
-                .clip(CircleShape)
+                .clip(DdShapes.Small)
                 .background(chipBackground)
                 .then(
                     if (!selected || !enabled) {
-                        Modifier.border(1.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
+                        Modifier.border(1.dp, colors.hairline.copy(alpha = 0.7f), DdShapes.Small)
                     } else {
                         Modifier
                     },

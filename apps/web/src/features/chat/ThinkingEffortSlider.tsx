@@ -82,61 +82,69 @@ export function resolveThemeEffortPalette(
     };
   }
 
-  if (preset === "gruvbox" || preset === "rose-pine") {
+  if (preset === "minimal") {
     return {
       off: {
         labelColor: "var(--pi-ink-tertiary)",
-        trackBg: "linear-gradient(90deg, #a8a29e 0%, #d6d3d1 100%)",
+        trackBg: "linear-gradient(90deg, var(--pi-hairline) 0%, var(--pi-wash) 100%)",
         glow: "none",
         effectClass: "pi-effort-off",
         stars: false,
       },
       minimal: {
-        labelColor: dark ? "#d6c5b3" : "#574c42",
-        trackBg: "linear-gradient(90deg, #78716c 0%, #a8a29e 100%)",
-        glow: "0 0 10px rgba(120, 113, 108, 0.22)",
+        labelColor: dark ? "#b8b8c2" : "#52525b",
+        trackBg: dark
+          ? "linear-gradient(90deg, #3f3f46 0%, #71717a 100%)"
+          : "linear-gradient(90deg, #71717a 0%, #52525b 100%)",
+        glow: "0 0 8px rgba(113, 113, 122, 0.18)",
         effectClass: "pi-effort-minimal",
         stars: false,
       },
       low: {
-        labelColor: dark ? "#f6c177" : "#9a4424",
-        trackBg: "linear-gradient(90deg, #9f3a20 0%, #d97706 100%)",
-        glow: "0 0 12px rgba(180, 70, 42, 0.28)",
+        labelColor: dark ? "#d4d4dc" : "#3f3f46",
+        trackBg: dark
+          ? "linear-gradient(90deg, #52525b 0%, #9e9ea8 100%)"
+          : "linear-gradient(90deg, #52525b 0%, #3f3f46 100%)",
+        glow: "0 0 10px rgba(113, 113, 122, 0.22)",
         effectClass: "pi-effort-low",
         stars: false,
       },
       medium: {
-        labelColor: dark ? "#fe8019" : "#9a2d1b",
-        trackBg: "linear-gradient(90deg, #8b2819 0%, #c2410c 60%, #ea580c 100%)",
-        glow: "0 0 14px rgba(185, 56, 34, 0.34)",
+        labelColor: dark ? "#e4e4ea" : "#27272a",
+        trackBg: dark
+          ? "linear-gradient(90deg, #3f3f46 0%, #71717a 56%, #b8b8c2 100%)"
+          : "linear-gradient(90deg, #52525b 0%, #3f3f46 56%, #27272a 100%)",
+        glow: "0 0 12px rgba(113, 113, 122, 0.28)",
         effectClass: "pi-effort-medium",
         stars: false,
       },
       high: {
-        labelColor: dark ? "#eb6f92" : "#881337",
-        trackBg: "linear-gradient(90deg, #6c1824 0%, #b44e6b 52%, #e11d48 100%)",
-        glow: "0 0 16px rgba(225, 29, 72, 0.36)",
+        labelColor: dark ? "#f4f4f6" : "#18181b",
+        trackBg: dark
+          ? "linear-gradient(90deg, #27272a 0%, #71717a 52%, #d4d4dc 100%)"
+          : "linear-gradient(90deg, #3f3f46 0%, #27272a 52%, #18181b 100%)",
+        glow: "0 0 14px rgba(161, 161, 170, 0.30)",
         effectClass: "pi-effort-high",
         stars: false,
       },
       xhigh: {
-        labelColor: dark ? "#ebbcba" : "#881337",
-        trackBg: "linear-gradient(90deg, #52101a 0%, #9f1239 45%, #d946ef 82%, #f472b6 100%)",
-        glow: "0 0 18px rgba(225, 29, 72, 0.42)",
-        effectClass: "pi-effort-ultra",
-        stars: true,
+        labelColor: dark ? "#ffffff" : "#111114",
+        trackBg: "linear-gradient(90deg, #18181b 0%, #27272a 48%, #3f3f46 84%, #52525b 100%)",
+        glow: "0 0 14px rgba(161, 161, 170, 0.34)",
+        effectClass: "pi-effort-high",
+        stars: false,
       },
       max: {
-        labelColor: dark ? "#f5c2e7" : "#7f1d1d",
-        trackBg: "linear-gradient(90deg, #3f0a13 0%, #9f1239 40%, #e11d48 74%, #fb7185 100%)",
-        glow: "0 0 20px rgba(244, 63, 94, 0.46)",
+        labelColor: dark ? "#ffffff" : "#09090b",
+        trackBg: "linear-gradient(90deg, #09090b 0%, #27272a 44%, #52525b 82%, #71717a 100%)",
+        glow: "0 0 16px rgba(212, 212, 216, 0.38)",
         effectClass: "pi-effort-ultra",
         stars: true,
       },
     };
   }
 
-  if (preset === "night-owl" || preset === "solarized" || preset === "nord") {
+  if (preset === "oceanic") {
     return {
       off: {
         labelColor: "var(--pi-ink-tertiary)",
@@ -146,51 +154,51 @@ export function resolveThemeEffortPalette(
         stars: false,
       },
       minimal: {
-        labelColor: dark ? "#9ec5d8" : "#2e5466",
-        trackBg: "linear-gradient(90deg, #4b7387 0%, #739eb2 100%)",
-        glow: "0 0 10px rgba(75, 115, 135, 0.24)",
+        labelColor: dark ? "#86c8d4" : "#245764",
+        trackBg: "linear-gradient(90deg, #165e73 0%, #2a8a98 100%)",
+        glow: "0 0 10px rgba(22, 94, 115, 0.24)",
         effectClass: "pi-effort-minimal",
         stars: false,
       },
       low: {
-        labelColor: dark ? "#7fdbca" : "#0e657c",
-        trackBg: "linear-gradient(90deg, #0e7490 0%, #2aa198 100%)",
-        glow: "0 0 12px rgba(14, 116, 144, 0.28)",
+        labelColor: dark ? "#5eead4" : "#0a727b",
+        trackBg: "linear-gradient(90deg, #0e7490 0%, #14b8a6 100%)",
+        glow: "0 0 12px rgba(20, 184, 166, 0.28)",
         effectClass: "pi-effort-low",
         stars: false,
       },
       medium: {
-        labelColor: dark ? "#82aaff" : "#005a9e",
-        trackBg: "linear-gradient(90deg, #005a9e 0%, #0284c7 62%, #0d9488 100%)",
+        labelColor: dark ? "#63c5ff" : "#075985",
+        trackBg: "linear-gradient(90deg, #075985 0%, #0284c7 56%, #0d9488 100%)",
         glow: "0 0 14px rgba(2, 132, 199, 0.34)",
         effectClass: "pi-effort-medium",
         stars: false,
       },
       high: {
-        labelColor: dark ? "#88c0d0" : "#0c5678",
-        trackBg: "linear-gradient(90deg, #0c4a6e 0%, #268bd2 50%, #2aa198 100%)",
+        labelColor: dark ? "#3cd6c9" : "#0a6069",
+        trackBg: "linear-gradient(90deg, #062f42 0%, #0369a1 50%, #0f766e 100%)",
         glow: "0 0 16px rgba(13, 148, 136, 0.38)",
         effectClass: "pi-effort-high",
         stars: false,
       },
       xhigh: {
-        labelColor: dark ? "#7fdbca" : "#0b4f6c",
-        trackBg: "linear-gradient(90deg, #0c3d59 0%, #268bd2 46%, #0d9488 80%, #2dd4bf 100%)",
-        glow: "0 0 18px rgba(45, 212, 191, 0.42)",
+        labelColor: dark ? "#5eead4" : "#084c59",
+        trackBg: "linear-gradient(90deg, #062331 0%, #0a4d68 44%, #0d7377 78%, #14b8a6 100%)",
+        glow: "0 0 18px rgba(45, 212, 191, 0.44)",
         effectClass: "pi-effort-ultra",
         stars: true,
       },
       max: {
-        labelColor: dark ? "#99f6e4" : "#0a4560",
-        trackBg: "linear-gradient(90deg, #0a3147 0%, #0369a1 44%, #0f766e 76%, #2dd4bf 100%)",
-        glow: "0 0 20px rgba(45, 212, 191, 0.46)",
+        labelColor: dark ? "#99f6e4" : "#073e4a",
+        trackBg: "linear-gradient(90deg, #041923 0%, #035388 40%, #0d7377 74%, #2dd4bf 100%)",
+        glow: "0 0 20px rgba(45, 212, 191, 0.5)",
         effectClass: "pi-effort-ultra",
         stars: true,
       },
     };
   }
 
-  if (preset === "tokyo-night" || preset === "catppuccin" || preset === "dracula") {
+  if (preset === "tokyo-night") {
     return {
       off: {
         labelColor: "var(--pi-ink-tertiary)",
@@ -200,51 +208,51 @@ export function resolveThemeEffortPalette(
         stars: false,
       },
       minimal: {
-        labelColor: dark ? "#a9b1d6" : "#454e6e",
+        labelColor: dark ? "#a9b3d9" : "#464e70",
         trackBg: "linear-gradient(90deg, #475569 0%, #64748b 100%)",
         glow: "0 0 10px rgba(71, 85, 105, 0.24)",
         effectClass: "pi-effort-minimal",
         stars: false,
       },
       low: {
-        labelColor: dark ? "#7aa2f7" : "#2e6be6",
+        labelColor: dark ? "#8aa8ff" : "#3956cc",
         trackBg: "linear-gradient(90deg, #2563eb 0%, #6366f1 100%)",
         glow: "0 0 12px rgba(99, 102, 241, 0.28)",
         effectClass: "pi-effort-low",
         stars: false,
       },
       medium: {
-        labelColor: dark ? "#bb9af7" : "#6d28d9",
+        labelColor: dark ? "#bb9af7" : "#4f46ce",
         trackBg: "linear-gradient(90deg, #3730a3 0%, #6366f1 56%, #8b5cf6 100%)",
         glow: "0 0 14px rgba(139, 92, 246, 0.36)",
         effectClass: "pi-effort-medium",
         stars: false,
       },
       high: {
-        labelColor: dark ? "#cba6f7" : "#7c3aed",
+        labelColor: dark ? "#cba6f7" : "#6d28d9",
         trackBg: "linear-gradient(90deg, #2e1065 0%, #6d28d9 50%, #a855f7 100%)",
         glow: "0 0 16px rgba(168, 85, 247, 0.4)",
         effectClass: "pi-effort-high",
         stars: false,
       },
       xhigh: {
-        labelColor: dark ? "#d8b4fe" : "#6b21a8",
-        trackBg: "linear-gradient(90deg, #1e1b4b 0%, #6d28d9 46%, #a855f7 80%, #f472b6 100%)",
-        glow: "0 0 18px rgba(192, 132, 252, 0.44)",
+        labelColor: dark ? "#d8b4fe" : "#5b21b6",
+        trackBg: "linear-gradient(90deg, #1a1b3a 0%, #4c2a85 44%, #6d28d9 76%, #9d2b6b 100%)",
+        glow: "0 0 18px rgba(187, 154, 247, 0.48)",
         effectClass: "pi-effort-ultra",
         stars: true,
       },
       max: {
-        labelColor: dark ? "#f5d0fe" : "#581c87",
-        trackBg: "linear-gradient(90deg, #17153b 0%, #6d28d9 40%, #c026d3 76%, #f472b6 100%)",
-        glow: "0 0 20px rgba(232, 121, 249, 0.48)",
+        labelColor: dark ? "#f5d0fe" : "#4c1d95",
+        trackBg: "linear-gradient(90deg, #141530 0%, #5b21b6 38%, #a21caf 74%, #f7768e 100%)",
+        glow: "0 0 20px rgba(247, 118, 142, 0.5)",
         effectClass: "pi-effort-ultra",
         stars: true,
       },
     };
   }
 
-  // Default "pi" (Aether / Astra): sky cerulean -> twilight iris -> starlight aurora
+  // Default "pi" (Sora — 日光云海 / 星空): sky cerulean -> twilight iris -> starlight aurora
   return {
     off: {
       labelColor: "var(--pi-ink-tertiary)",

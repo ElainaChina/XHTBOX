@@ -33,6 +33,7 @@ enum class DdThemeVisualFamily {
     OCEAN,
     WARM,
     CUSTOM,
+    SORA,
 }
 
 @Immutable

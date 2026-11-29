@@ -251,76 +251,23 @@ select:focus-visible,
 
 .pi-scroll-shadow {
   overflow-y: auto;
-  container-type: scroll-state;
 }
 
-.pi-scroll-shadow::before,
-.pi-scroll-shadow::after {
-  content: "";
-  display: block;
-  position: sticky;
-  block-size: 0.5rem;
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 180ms ease;
-}
-
-.pi-scroll-shadow::before {
-  inset-block-start: 0;
-  margin-block-end: -0.5rem;
-  background: radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.06), transparent);
-}
-
-.pi-scroll-shadow::after {
-  inset-block-end: 0;
-  margin-block-start: -0.5rem;
-  background: radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.06), transparent);
-}
-
-.pi-dark .pi-scroll-shadow::before {
-  background: radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.24), transparent);
-}
-
-.pi-dark .pi-scroll-shadow::after {
-  background: radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.24), transparent);
-}
-
-@container scroll-state(scrollable: block-start) {
-  .pi-scroll-shadow::before {
-    opacity: 1;
-  }
-}
-
-@container scroll-state(scrollable: block-end) {
-  .pi-scroll-shadow::after {
-    opacity: 1;
-  }
-}
-
-@supports not (container-type: scroll-state) {
-  @supports (animation-timeline: scroll()) {
-    .pi-scroll-shadow::before,
-    .pi-scroll-shadow::after {
-      animation: pi-show-scroll-shadow linear both;
-      animation-timeline: scroll();
-    }
-
-    .pi-scroll-shadow::before {
-      animation-range: 0 2rem;
-    }
-
-    .pi-scroll-shadow::after {
-      animation-direction: reverse;
-      animation-range: calc(100% - 2rem) 100%;
-    }
-  }
-}
-
-@keyframes pi-show-scroll-shadow {
-  to {
-    opacity: 1;
-  }
+.pi-chat-scroll-fade {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
 }
 
 .pi-scroll-fade-x {
@@ -987,6 +934,9 @@ select:focus-visible,
 .pi-composer-shell {
   border-radius: 12px;
   border: 1px solid var(--pi-hairline);
+  background: color-mix(in oklab, var(--pi-canvas) 84%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
 }
 
@@ -1047,72 +997,90 @@ select:focus-visible,
   }
 }
 
-/* Sora Theme Atmosphere — Light: 白云 (Sunlit Cloud), Dark: 星空 (Celestial Starfield) */
-html[data-theme-preset="pi"] .pi-inset-canvas {
-  position: relative;
+/* ==========================================================================
+   Curated 4-Theme Structural Backdrop Layer & Motion
+   (Vector clouds / ocean waves & caustics / Tokyo skyline & rain live in ThemeAtmosphereBackdrop.tsx)
+   ========================================================================== */
+
+.pi-inset-canvas {
   background-color: var(--pi-canvas);
-  background-image:
-    radial-gradient(62% 46% at 82% 4%, rgba(125, 211, 252, 0.22) 0%, rgba(147, 197, 253, 0.08) 46%, transparent 76%),
-    radial-gradient(54% 40% at 18% 12%, rgba(255, 255, 255, 0.92) 0%, rgba(224, 242, 254, 0.36) 52%, transparent 80%),
-    linear-gradient(180deg, rgba(226, 240, 255, 0.56) 0%, rgba(244, 249, 255, 0.18) 38%, rgba(255, 255, 255, 0) 74%);
 }
 
-html.pi-dark[data-theme-preset="pi"] .pi-inset-canvas {
-  background-color: var(--pi-canvas);
-  background-image:
-    radial-gradient(58% 42% at 80% 6%, rgba(56, 189, 248, 0.14) 0%, rgba(99, 102, 241, 0.08) 46%, transparent 76%),
-    radial-gradient(50% 38% at 18% 16%, rgba(129, 140, 248, 0.13) 0%, rgba(167, 139, 250, 0.05) 48%, transparent 78%),
-    linear-gradient(180deg, rgba(14, 27, 58, 0.72) 0%, rgba(11, 19, 43, 0.32) 38%, rgba(7, 11, 24, 0) 74%);
-}
-
-html.pi-dark[data-theme-preset="pi"] .pi-inset-canvas::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.72;
-  background-image:
-    radial-gradient(1.4px 1.4px at 11% 12%, rgba(224, 242, 254, 0.85) 50%, transparent 100%),
-    radial-gradient(1.1px 1.1px at 24% 8%, rgba(220, 232, 255, 0.65) 50%, transparent 100%),
-    radial-gradient(1.7px 1.7px at 36% 18%, rgba(224, 242, 254, 0.9) 50%, transparent 100%),
-    radial-gradient(1px 1px at 48% 10%, rgba(220, 232, 255, 0.6) 50%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 63% 7%, rgba(186, 230, 253, 0.85) 50%, transparent 100%),
-    radial-gradient(1.8px 1.8px at 78% 14%, rgba(224, 242, 254, 0.92) 50%, transparent 100%),
-    radial-gradient(1.1px 1.1px at 89% 9%, rgba(220, 232, 255, 0.68) 50%, transparent 100%),
-    radial-gradient(1.2px 1.2px at 17% 29%, rgba(220, 232, 255, 0.55) 50%, transparent 100%),
-    radial-gradient(1.3px 1.3px at 72% 28%, rgba(196, 181, 253, 0.65) 50%, transparent 100%),
-    radial-gradient(1.1px 1.1px at 86% 35%, rgba(220, 232, 255, 0.52) 50%, transparent 100%);
-}
-
-html[data-theme-preset="pi"] .pi-inset-canvas > * {
+.pi-inset-canvas > :not(.pi-theme-backdrop) {
   position: relative;
   z-index: 1;
 }
 
-@keyframes pi-sora-starfield-breathe {
+@keyframes pi-cloud-drift-kf {
   0%,
   100% {
-    opacity: 0.58;
+    transform: translate3d(-1.5%, 0, 0);
   }
   50% {
-    opacity: 0.86;
+    transform: translate3d(1.5%, 0.8%, 0);
+  }
+}
+
+@keyframes pi-wave-sway-kf {
+  0%,
+  100% {
+    transform: translate3d(-1.2%, 0, 0);
+  }
+  50% {
+    transform: translate3d(1.2%, 0.6%, 0);
+  }
+}
+
+@keyframes pi-starfield-breathe-kf {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes pi-rain-shimmer-kf {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translate3d(0, -4px, 0);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate3d(-3px, 6px, 0);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html.pi-dark[data-theme-preset="pi"] .pi-inset-canvas::before {
-    animation: pi-sora-starfield-breathe 6.4s ease-in-out infinite;
+  .pi-cloud-drift-slow {
+    animation: pi-cloud-drift-kf 26s ease-in-out infinite;
+  }
+
+  .pi-cloud-drift-fast {
+    animation: pi-cloud-drift-kf 19s ease-in-out infinite reverse;
+  }
+
+  .pi-wave-sway-slow {
+    animation: pi-wave-sway-kf 16s ease-in-out infinite;
+  }
+
+  .pi-wave-sway-alt {
+    animation: pi-wave-sway-kf 22s ease-in-out infinite reverse;
+  }
+
+  .pi-starfield-breathe {
+    animation: pi-starfield-breathe-kf 6.4s ease-in-out infinite;
+  }
+
+  .pi-rain-shimmer {
+    animation: pi-rain-shimmer-kf 4.8s ease-in-out infinite;
   }
 }
 
 @media (forced-colors: active) {
-  html[data-theme-preset="pi"] .pi-inset-canvas,
-  html.pi-dark[data-theme-preset="pi"] .pi-inset-canvas {
-    background-image: none;
-  }
-
-  html.pi-dark[data-theme-preset="pi"] .pi-inset-canvas::before {
+  .pi-theme-backdrop {
     display: none;
   }
 

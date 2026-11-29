@@ -725,10 +725,11 @@ export default function PreviewPanel({
         ) : loaded.kind === "binary" ? (
           <div className="flex h-full flex-col items-center justify-center p-6 text-center">
             <div
-              className="mb-3 flex h-12 w-12 items-center justify-center rounded-full"
-              style={{ background: "var(--pi-wash)", color: "var(--pi-ink-secondary)" }}
+              aria-hidden="true"
+              className="mb-2.5 flex items-center justify-center"
+              style={{ color: "var(--pi-ink-tertiary)" }}
             >
-              <IconFile size={22} />
+              <IconFile size={24} stroke={1.6} />
             </div>
             <div className="text-[14px] font-semibold" style={{ color: "var(--pi-ink)" }}>
               {activeTarget.name}

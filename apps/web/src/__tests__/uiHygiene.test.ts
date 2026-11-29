@@ -181,7 +181,7 @@ describe("UI hygiene guardrails", () => {
     const palettes = [
       ...src.matchAll(/const ((?:LIGHT|DARK)_[A-Z_]+): SoraColorPalette = \{([\s\S]*?)\};/g),
     ];
-    expect(palettes.length).toBeGreaterThanOrEqual(18);
+    expect(palettes.length).toBe(8);
 
     const parseHex = (h: string): [number, number, number] => [
       parseInt(h.slice(1, 3), 16),

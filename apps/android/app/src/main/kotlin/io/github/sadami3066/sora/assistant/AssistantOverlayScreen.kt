@@ -116,6 +116,7 @@ internal data class AssistantOverlayActions(
     val onSelectProvider: (String) -> Unit,
     val onSelectModel: (String) -> Unit,
     val onSelectThinking: (ThinkingLevel) -> Unit,
+    val onManageProviders: () -> Unit = {},
     val onClearQueue: () -> List<String>,
     val onRemoveQueued: (QueuedInput) -> Unit,
     val onSendQueued: (QueuedInput) -> Unit,

@@ -121,8 +121,9 @@ export function MessageList({
     }
   }, [headTurnId, scrollRef, turns.length]);
 
+  const shouldVirtualize = turns.length > 30;
   const virtualizer = useVirtualizer({
-    count: turns.length,
+    count: shouldVirtualize ? turns.length : 0,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 136,
     overscan: 6,
@@ -132,10 +133,16 @@ export function MessageList({
   const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
   const handleJumpToIndex = useCallback(
     (idx: number) => {
-      setActiveTurnId(turns[idx]?.id ?? null);
-      virtualizer.scrollToIndex(idx, { align: "start" });
+      const targetId = turns[idx]?.id ?? null;
+      setActiveTurnId(targetId);
+      if (shouldVirtualize) {
+        virtualizer.scrollToIndex(idx, { align: "start" });
+      } else if (targetId) {
+        const el = contentRef.current?.querySelector(`[data-turn-id="${CSS.escape(targetId)}"]`);
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     },
-    [turns, virtualizer],
+    [contentRef, shouldVirtualize, turns, virtualizer],
   );
 
   const lastAssistantId = useMemo(() => {
@@ -164,7 +171,7 @@ export function MessageList({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scrollRef} className="pi-chat-gutter pi-scroll-shadow min-h-0 flex-1">
+      <div ref={scrollRef} className="pi-chat-gutter pi-scroll-shadow pi-chat-scroll-fade min-h-0 flex-1">
         <div ref={contentRef} className="mx-auto w-full max-w-[760px] pt-4 pb-16">
           {(hasMoreEarlier || Boolean(earlierError)) && onLoadEarlier && (
             <div className="mb-3 flex flex-col items-center gap-1.5">
@@ -173,7 +180,7 @@ export function MessageList({
                   type="button"
                   disabled={loadingEarlier}
                   onClick={handleLoadEarlierClick}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-colors hover:bg-[var(--pi-hover)] disabled:opacity-60"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-[12px] font-medium transition-colors hover:bg-[var(--pi-hover)] disabled:opacity-60"
                   style={{
                     background: "var(--pi-paper)",
                     color: "var(--pi-ink-secondary)",
@@ -204,25 +211,49 @@ export function MessageList({
               )}
             </div>
           )}
-          <div
-            className="relative w-full"
-            style={{ height: `${virtualizer.getTotalSize()}px` }}
-          >
-            {virtualizer.getVirtualItems().map((vRow) => {
-              const turn = turns[vRow.index];
-              if (!turn) return null;
-              return (
-                <div
-                  key={vRow.key}
-                  data-index={vRow.index}
-                  ref={virtualizer.measureElement}
-                  className="absolute top-0 left-0 w-full"
-                  style={{ transform: `translateY(${vRow.start}px)` }}
-                >
+          {shouldVirtualize ? (
+            <div
+              className="relative w-full"
+              style={{ height: `${virtualizer.getTotalSize()}px` }}
+            >
+              {virtualizer.getVirtualItems().map((vRow) => {
+                const turn = turns[vRow.index];
+                if (!turn) return null;
+                return (
+                  <div
+                    key={vRow.key}
+                    data-index={vRow.index}
+                    data-turn-id={turn.id}
+                    ref={virtualizer.measureElement}
+                    className="absolute top-0 left-0 w-full"
+                    style={{ transform: `translateY(${vRow.start}px)` }}
+                  >
+                    <TurnItem
+                      turn={turn}
+                      sessionId={sessionId}
+                      userTurnIndex={userTurnIndices[vRow.index]}
+                      isLastAssistant={turn.id === lastAssistantId && !hasLiveRun}
+                      compactProcess={compactProcess}
+                      dark={dark}
+                      canRetry={canRetry}
+                      canBranchOrRewind={canBranchOrRewind && !isStreaming}
+                      onQuote={onQuote}
+                      onRetry={onRetry}
+                      onForkFromTurn={onForkFromTurn}
+                      onRewindTurn={onRewindTurn}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="w-full">
+              {turns.map((turn, idx) => (
+                <div key={turn.id} data-turn-id={turn.id} className="w-full">
                   <TurnItem
                     turn={turn}
                     sessionId={sessionId}
-                    userTurnIndex={userTurnIndices[vRow.index]}
+                    userTurnIndex={userTurnIndices[idx]}
                     isLastAssistant={turn.id === lastAssistantId && !hasLiveRun}
                     compactProcess={compactProcess}
                     dark={dark}
@@ -234,9 +265,9 @@ export function MessageList({
                     onRewindTurn={onRewindTurn}
                   />
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
 
           <StreamingTurnView
             sessionId={sessionId}
@@ -270,20 +301,6 @@ export function MessageList({
           {footerSlot}
         </div>
       </div>
-
-      <div
-        className="pointer-events-none absolute top-0 right-0 left-0 z-10 h-3"
-        style={{
-          background: "linear-gradient(to bottom, var(--pi-canvas), transparent)",
-        }}
-      />
-
-      <div
-        className="pointer-events-none absolute right-0 bottom-0 left-0 z-10 h-5"
-        style={{
-          background: "linear-gradient(to top, var(--pi-canvas), transparent)",
-        }}
-      />
 
       {showJumpToBottom && (
         <button
