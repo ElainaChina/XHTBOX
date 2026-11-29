@@ -6,10 +6,14 @@ on:
     branches: [main]
     paths:
       - "plugins/**"
+      - "apps/android/plugin-api/**"
+      - "apps/android/design/**"
       - ".github/workflows/ci-plugins.yml"
   pull_request:
     paths:
       - "plugins/**"
+      - "apps/android/plugin-api/**"
+      - "apps/android/design/**"
       - ".github/workflows/ci-plugins.yml"
 
 concurrency:
@@ -46,10 +50,13 @@ jobs:
           openssl genpkey -algorithm ED25519 -out "$RUNNER_TEMP/ci-plugin-signing.pem"
           openssl pkey -in "$RUNNER_TEMP/ci-plugin-signing.pem" -pubout -out "$RUNNER_TEMP/ci-plugin-signing.pub"
 
+      - name: Publish in-repo plugin-api and design to mavenLocal
+        run: ./scripts/gradlew-locked :apps:android:design:publishToMavenLocal :apps:android:plugin-api:publishToMavenLocal --no-daemon
+
       - name: Verify official plugins
         working-directory: plugins/official
-        run: ./scripts/check.sh --no-daemon -PpluginSigningKey="$RUNNER_TEMP/ci-plugin-signing"
+        run: ./scripts/check.sh --no-daemon --refresh-dependencies -PpluginSigningKey="$RUNNER_TEMP/ci-plugin-signing"
 
       - name: Verify sample plugin
         working-directory: plugins/sample
-        run: ./gradlew verifyPlugin --no-daemon
+        run: ./gradlew verifyPlugin --no-daemon --refresh-dependencies
