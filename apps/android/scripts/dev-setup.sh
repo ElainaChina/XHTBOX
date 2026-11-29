@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-cd "$(superpi_repo_root)"
+cd "$(sora_repo_root)"
 
-superpi_ensure_jdk17
+sora_ensure_jdk17
 
-if ! sdk="$(superpi_android_sdk)"; then
+if ! sdk="$(sora_android_sdk)"; then
   cat >&2 <<'EOF'
 找不到 Android SDK：请安装 Android SDK 或设置 ANDROID_HOME。
   macOS: $HOME/Library/Android/sdk
@@ -14,7 +14,7 @@ EOF
   exit 1
 fi
 
-ROOT_DIR="$(cd "$(superpi_repo_root)/../.." && pwd)"
+ROOT_DIR="$(cd "$(sora_repo_root)/../.." && pwd)"
 if [[ -f "$ROOT_DIR/local.properties" ]]; then
   configured=""
   while IFS= read -r line; do
@@ -34,7 +34,7 @@ else
 fi
 
 echo "[setup] Android SDK: $sdk"
-superpi_ensure_sdk_components "$sdk"
+sora_ensure_sdk_components "$sdk"
 export ANDROID_HOME="$sdk"
 export ANDROID_SDK_ROOT="$sdk"
 

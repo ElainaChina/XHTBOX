@@ -1,5 +1,5 @@
 {
-  "id": "io.github.whywood.superpi.plugin.feishu",
+  "id": "io.github.sadami3066.sora.plugin.feishu",
   "version": "2.7.2",
   "publisher": {
     "name": "milous"
@@ -22,7 +22,7 @@
   "permissions": [
     "notifications.post"
   ],
-  "entryClass": "io.github.whywood.superpi.plugin.feishu.FeishuPlugin",
+  "entryClass": "io.github.sadami3066.sora.plugin.feishu.FeishuPlugin",
   "name": {
     "default": "飞书",
     "zh": "飞书",
@@ -42,7 +42,7 @@
   "provides": {
     "tools": [],
     "skills": [
-      "superpi-feishu"
+      "sora-feishu"
     ],
     "uiSlots": [],
     "pages": [

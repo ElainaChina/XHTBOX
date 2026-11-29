@@ -11,7 +11,7 @@ import {
   type DeviceListResponse,
   type EnrollResponse,
   type ServerFrame,
-} from '@superpi/protocol'
+} from '@sora/protocol'
 import { createRelayServer, type RelayServer } from '../src/server/http.ts'
 import { createRealtimeHub, type RealtimeHub, type RealtimeHubOptions } from '../src/server/realtime.ts'
 import { MemoryStore } from '../src/server/memory.ts'
@@ -50,7 +50,7 @@ afterEach(async () => {
 })
 
 async function startRelay(options?: { now?: () => number; hubOptions?: RealtimeHubOptions }): Promise<Harness> {
-  const storeDir = mkdtempSync(path.join(tmpdir(), 'superpi-realtime-'))
+  const storeDir = mkdtempSync(path.join(tmpdir(), 'sora-realtime-'))
   const store = new RelayStore(storeDir)
   store.createAccount(newAccountId(), hashSecret(LOGIN_SECRET), options?.now?.() ?? Date.now())
   const memory = new MemoryStore(store.database)

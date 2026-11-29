@@ -1,6 +1,6 @@
 import type { DesktopUpdateCheckResult } from "../shared/bridge.js";
 
-export const RELEASE_REPO = "Sadami3066/SuperPI";
+export const RELEASE_REPO = "Sadami3066/Sora";
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`;
 export const LATEST_RELEASE_PAGE = `https://github.com/${RELEASE_REPO}/releases/latest`;
 
@@ -142,7 +142,7 @@ export async function checkGitHubUpdate(
       headers: {
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": `SuperPI-Desktop/${currentVersion}`,
+        "User-Agent": `Sora-Desktop/${currentVersion}`,
       },
       signal: controller.signal,
     });

@@ -171,4 +171,4 @@ const bridge: DesktopBridge = {
   },
 };
 
-contextBridge.exposeInMainWorld("superpiDesktop", bridge);
+contextBridge.exposeInMainWorld("soraDesktop", bridge);

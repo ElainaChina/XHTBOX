@@ -1,5 +1,5 @@
 {
-  "id": "io.github.whywood.superpi.plugin.wecom",
+  "id": "io.github.sadami3066.sora.plugin.wecom",
   "version": "2.6.3",
   "publisher": {
     "name": "milous"
@@ -19,7 +19,7 @@
   "permissions": [
     "notifications.post"
   ],
-  "entryClass": "io.github.whywood.superpi.plugin.wecom.WecomPlugin",
+  "entryClass": "io.github.sadami3066.sora.plugin.wecom.WecomPlugin",
   "name": {
     "default": "企业微信",
     "zh": "企业微信",
@@ -42,7 +42,7 @@
   "provides": {
     "tools": [],
     "skills": [
-      "superpi-wecom"
+      "sora-wecom"
     ],
     "uiSlots": [],
     "pages": [

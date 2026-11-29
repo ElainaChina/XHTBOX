@@ -1,9 +1,9 @@
 {
-  "name": "@superpi/relay",
+  "name": "@sora/relay",
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Relay, account, presence and shared memory server for SuperPI devices",
+  "description": "Relay, account, presence and shared memory server for Sora devices",
   "engines": {
     "node": ">=24"
   },
@@ -14,7 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@superpi/protocol": "workspace:*",
+    "@sora/protocol": "workspace:*",
     "ws": "^8.23.0"
   },
   "devDependencies": {

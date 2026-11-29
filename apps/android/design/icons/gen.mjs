@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(scriptDir, '../..');
 const resDir = join(appRoot, 'design/src/main/res/drawable-nodpi');
-const kotlinDir = join(appRoot, 'design/src/main/kotlin/io/github/whywood/superpi/design');
+const kotlinDir = join(appRoot, 'design/src/main/kotlin/io/github/sadami3066/sora/design');
 const ddIconPath = join(kotlinDir, 'DdIcon.kt');
 const ddIconsPath = join(kotlinDir, 'DdIcons.kt');
 const catalogPath = join(scriptDir, 'catalog.json');
@@ -120,7 +120,7 @@ function buildKotlin(catalog) {
   }
   members.sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
   const lines = members.map(([name, resource]) => `    val ${name} = DdIcon(R.drawable.${resource})`);
-  return [`package io.github.whywood.superpi.design`, '', 'object DdIcons {', ...lines, '}', ''].join('\n');
+  return [`package io.github.sadami3066.sora.design`, '', 'object DdIcons {', ...lines, '}', ''].join('\n');
 }
 
 function vectorPaths(xml) {
@@ -205,7 +205,7 @@ function buildPreview(catalog, resources) {
   const brandRows = [
     ['Provider 图标', 'assets/pi-provider-logos/', '42 个厂商（31 份不同图形）', '运行时 `provider_*`，位于 app 的 drawable-nodpi 与 drawable-night-nodpi'],
     ['厂商图标', 'assets/vendor-logos/', '10 个厂商（7 份已入库）', '源素材，当前未随包发布'],
-    ['应用标识 / 启动图标', 'assets/branding/', 'PI 字标', '不走 DdIcon 体系'],
+    ['应用标识 / 启动图标', 'assets/branding/', 'Sora 字标', '不走 DdIcon 体系'],
     ['上游 Milo 素材包', 'assets/milo-modern-icons-200-revised/', '200 枚 × regular/semibold', '只读参考，本仓库取 regular 档'],
   ].map(([name, path, scope, status]) => `<tr><td>${escapeHtml(name)}</td><td><a href="../../${escapeHtml(path)}">${escapeHtml(path)}</a></td><td>${escapeHtml(scope)}</td><td>${escapeHtml(status)}</td></tr>`).join('\n');
 
@@ -222,7 +222,7 @@ function buildPreview(catalog, resources) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SuperPI 图标目录</title>
+<title>Sora 图标目录</title>
 <style>
 :root{color-scheme:light dark;--bg:#f7f6f3;--card:#ffffff;--ink:#273140;--muted:#6b7280;--line:#e3e0da;--chip:#f1efe9;--accent:#3b6ea5}
 .dark{color-scheme:dark;--bg:#111316;--card:#191c21;--ink:#e7e9ec;--muted:#9aa1ab;--line:#2a2e35;--chip:#22262c;--accent:#7aa7d8}
@@ -270,7 +270,7 @@ ol{margin:8px 0 0;padding-left:20px}
 <body>
 <header class="page">
   <div>
-    <h1>SuperPI 图标目录</h1>
+    <h1>Sora 图标目录</h1>
     <p class="lead">应用内通用 UI 图标单源：<code>design/icons/</code> 分类源经 <code>design/icons/gen.mjs</code> 生成运行时资源与 <code>DdIcons.kt</code>；本页同为生成产物，图标直接读取同目录源文件。</p>
   </div>
   <div class="tools">

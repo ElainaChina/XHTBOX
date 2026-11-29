@@ -11,7 +11,7 @@ import type {
   MemoryRelationSyncRecord,
   MemoryV3PullResponse,
   MemoryV3PushResponse,
-} from '@superpi/protocol'
+} from '@sora/protocol'
 import { createRelayServer, type RelayServer } from '../src/server/http.ts'
 import { RelayStore } from '../src/server/store.ts'
 import { MemoryStore } from '../src/server/memory.ts'
@@ -52,7 +52,7 @@ afterEach(async () => {
 })
 
 async function start(now?: () => number): Promise<Harness> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'superpi-memory-v3-'))
+  const dir = mkdtempSync(path.join(tmpdir(), 'sora-memory-v3-'))
   const store = new RelayStore(dir)
   store.createAccount(newAccountId(), hashSecret(LOGIN_SECRET), now?.() ?? Date.now())
   const memory = new MemoryStore(store.database)
@@ -514,7 +514,7 @@ describe('memory v3 sync server', () => {
     const pulled = await pull(harness, harness.phoneB, 0)
     expect(pulled.entries.map((entry) => entry.event?.content)).toEqual(['Valid short item'])
 
-    const dir = mkdtempSync(path.join(tmpdir(), 'superpi-v2-drop-'))
+    const dir = mkdtempSync(path.join(tmpdir(), 'sora-v2-drop-'))
     const store = new RelayStore(dir)
     try {
       store.createAccount('acct-1', 'hash', 100)

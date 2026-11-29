@@ -1,6 +1,6 @@
 ---
 name: miniapp
-description: 在 PI「小程序」里创建或修改 HTML/CSS/JS 轻量小应用（待办、课程表、纪念日、抽签、小游戏、动画、计算器、工具页等）。页面可以经 bridge 读写自己的数据，也可以用 app.agent 编排一次性 Agent（调查、写作、处理文件）搭建多步骤工作台。当用户想要一个手机上的小程序/小应用/小页面/小工具，或要修改已有小程序时使用。
+description: 在 Sora「小程序」里创建或修改 HTML/CSS/JS 轻量小应用（待办、课程表、纪念日、抽签、小游戏、动画、计算器、工具页等）。页面可以经 bridge 读写自己的数据，也可以用 app.agent 编排一次性 Agent（调查、写作、处理文件）搭建多步骤工作台。当用户想要一个手机上的小程序/小应用/小页面/小工具，或要修改已有小程序时使用。
 ---
 
 # 小程序
@@ -51,7 +51,7 @@ description: 在 PI「小程序」里创建或修改 HTML/CSS/JS 轻量小应用
 
 ## 页面基础能力
 
-页面脚本运行前会注入 `window.superpi`（别名 `window.app`），全部返回 Promise：
+页面脚本运行前会注入 `window.sora`（别名 `window.app`；旧页面用的 `window.superpi` 仍可用），全部返回 Promise：
 
 ```js
 const todos = await app.data.get("todos");

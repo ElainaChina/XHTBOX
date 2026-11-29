@@ -269,7 +269,7 @@ interface ElectronPreloadBridge {
 
 declare global {
   interface Window {
-    superpiDesktop?: ElectronPreloadBridge;
+    soraDesktop?: ElectronPreloadBridge;
   }
 }
 
@@ -277,7 +277,7 @@ const SESSION_TOKEN_KEY = "superpi:browserToken";
 
 function getElectronBridge(): ElectronPreloadBridge | null {
   if (typeof window === "undefined") return null;
-  return window.superpiDesktop ?? null;
+  return window.soraDesktop ?? null;
 }
 
 export function isElectronApp(): boolean {

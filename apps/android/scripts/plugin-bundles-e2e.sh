@@ -3,28 +3,28 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/env.sh
 
-PACKAGE="io.github.whywood.superpi"
-TEST_PACKAGE="io.github.whywood.superpi.test"
+PACKAGE="io.github.sadami3066.sora"
+TEST_PACKAGE="io.github.sadami3066.sora.test"
 RUNNER="androidx.test.runner.AndroidJUnitRunner"
-TEST_CLASS="io.github.whywood.superpi.plugin.manager.PluginBundleE2ETest"
+TEST_CLASS="io.github.sadami3066.sora.plugin.manager.PluginBundleE2ETest"
 DEVICE_DIR="/sdcard/Android/data/${PACKAGE}/files/plugin-e2e"
-PLUGINS_DIR="${PLUGINS_DIR:-$(cd "$(superpi_repo_root)/../../plugins/official" && pwd)}"
+PLUGINS_DIR="${PLUGINS_DIR:-$(cd "$(sora_repo_root)/../../plugins/official" && pwd)}"
 UPDATE_MODULE="${UPDATE_MODULE:-wecom}"
 UPDATE_VERSION="9.9.9"
 MODULES=(feishu wecom micloud mail themes amap rail hotel ride)
 
 UPDATE_MANIFEST="${PLUGINS_DIR}/${UPDATE_MODULE}/src/main/assets/plugin.json"
 UPDATE_BUNDLE="${PLUGINS_DIR}/${UPDATE_MODULE}/build/plugin/${UPDATE_MODULE}.ddp"
-UPDATE_STAGED="/tmp/superpi-${UPDATE_MODULE}-update.ddp"
+UPDATE_STAGED="/tmp/sora-${UPDATE_MODULE}-update.ddp"
 
 if [[ -z "$PLUGINS_DIR" || ! -d "$PLUGINS_DIR" ]]; then
-  echo "插件仓库不存在：${PLUGINS_DIR:-未找到}（用 PLUGINS_DIR 指定 SuperPI-Official-Plugins 路径）" >&2
+  echo "插件仓库不存在：${PLUGINS_DIR:-未找到}（用 PLUGINS_DIR 指定插件目录路径）" >&2
   exit 1
 fi
 
-superpi_require_adb
-serial="$(superpi_device_serial)"
-if sdk="$(superpi_android_sdk)"; then
+sora_require_adb
+serial="$(sora_device_serial)"
+if sdk="$(sora_android_sdk)"; then
   export ANDROID_HOME="$sdk"
   export ANDROID_SDK_ROOT="$sdk"
 fi
@@ -40,7 +40,7 @@ fi
   ./scripts/gradlew-locked "${tasks[@]}"
 )
 
-UPDATE_BACKUP="$(mktemp "${TMPDIR:-/tmp}/superpi-update.XXXXXX")"
+UPDATE_BACKUP="$(mktemp "${TMPDIR:-/tmp}/sora-update.XXXXXX")"
 cp "$UPDATE_MANIFEST" "$UPDATE_BACKUP"
 restore_update_manifest() {
   cp "$UPDATE_BACKUP" "$UPDATE_MANIFEST"
@@ -62,15 +62,15 @@ cp "$UPDATE_BUNDLE" "$UPDATE_STAGED"
 restore_update_manifest
 trap - EXIT
 
-superpi_install_apk "$serial" app/build/outputs/apk/debug/app-debug.apk
-superpi_install_apk "$serial" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+sora_install_apk "$serial" app/build/outputs/apk/debug/app-debug.apk
+sora_install_apk "$serial" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
-superpi_clear_app_dir "$serial" "$DEVICE_DIR"
-superpi_clear_app_dir "$serial" "${DEVICE_DIR}-update"
+sora_clear_app_dir "$serial" "$DEVICE_DIR"
+sora_clear_app_dir "$serial" "${DEVICE_DIR}-update"
 
 for module in "${MODULES[@]}"; do
-  superpi_stage_app_file "$serial" "${PLUGINS_DIR}/${module}/build/plugin/${module}.ddp" "$DEVICE_DIR" "${module}.ddp"
+  sora_stage_app_file "$serial" "${PLUGINS_DIR}/${module}/build/plugin/${module}.ddp" "$DEVICE_DIR" "${module}.ddp"
 done
-superpi_stage_app_file "$serial" "$UPDATE_STAGED" "${DEVICE_DIR}-update" "${UPDATE_MODULE}.ddp"
+sora_stage_app_file "$serial" "$UPDATE_STAGED" "${DEVICE_DIR}-update" "${UPDATE_MODULE}.ddp"
 
-superpi_instrument "$serial" "$TEST_CLASS" "${TEST_PACKAGE}/${RUNNER}"
+sora_instrument "$serial" "$TEST_CLASS" "${TEST_PACKAGE}/${RUNNER}"

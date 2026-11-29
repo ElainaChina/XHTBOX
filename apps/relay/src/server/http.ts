@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { readFileSync } from 'node:fs'
-import { PROTOCOL_VERSION, RELAY_CAPABILITIES } from '@superpi/protocol'
+import { PROTOCOL_VERSION, RELAY_CAPABILITIES } from '@sora/protocol'
 import type {
   ApiErrorBody,
   BotInfo,
@@ -29,7 +29,7 @@ import type {
   UpdateUserProfileRequest,
   UserProfileDto,
   UserProfileResponse,
-} from '@superpi/protocol'
+} from '@sora/protocol'
 import type { RelayConfig } from './config.ts'
 import { newDeviceId, newPairCode, randomToken, sha256, verifySecret } from './auth.ts'
 import type { DeviceRecord, RelayStore } from './store.ts'

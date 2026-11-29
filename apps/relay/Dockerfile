@@ -9,15 +9,15 @@ COPY packages/protocol ./packages/protocol
 COPY apps/relay ./apps/relay
 
 RUN printf "packages:\n  - apps/relay\n  - packages/*\n" > pnpm-workspace.yaml \
-  && pnpm --filter @superpi/relay... install --frozen-lockfile --prod
+  && pnpm --filter @sora/relay... install --frozen-lockfile --prod
 
 RUN mkdir -p /data && chown -R node:node /app /data
 
 USER node
 ENV NODE_ENV=production \
-    SUPERPI_HOST=0.0.0.0 \
-    SUPERPI_PORT=8443 \
-    SUPERPI_DATA_DIR=/data
+    SORA_HOST=0.0.0.0 \
+    SORA_PORT=8443 \
+    SORA_DATA_DIR=/data
 
 EXPOSE 8443
 VOLUME ["/data"]

@@ -13,7 +13,7 @@ import {
   type ServerFrame,
   type SuperHostResponse,
   type SuperSnapshotPushResponse,
-} from '@superpi/protocol'
+} from '@sora/protocol'
 import { createRelayServer, type RelayServer } from '../src/server/http.ts'
 import { createRealtimeHub, type RealtimeHub } from '../src/server/realtime.ts'
 import { RelayStore } from '../src/server/store.ts'
@@ -51,7 +51,7 @@ afterEach(async () => {
 })
 
 async function startHarness(): Promise<Harness> {
-  const storeDir = mkdtempSync(path.join(tmpdir(), 'superpi-super-host-'))
+  const storeDir = mkdtempSync(path.join(tmpdir(), 'sora-super-host-'))
   const store = new RelayStore(storeDir)
   store.createAccount(newAccountId(), hashSecret(LOGIN_SECRET), Date.now())
   const hub = createRealtimeHub(store)

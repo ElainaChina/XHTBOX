@@ -18,14 +18,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
 }
 
-val pluginApiVersion = "2.0.1"
+val pluginApiVersion = "2.0.2"
 
 android {
-    namespace = "io.github.whywood.superpi.pluginsample"
+    namespace = "io.github.sadami3066.sora.pluginsample"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.whywood.superpi.pluginsample"
+        applicationId = "io.github.sadami3066.sora.pluginsample"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
@@ -55,7 +55,7 @@ kotlin {
 }
 
 dependencies {
-    compileOnly("io.github.sadami3066.superpi:plugin-api:$pluginApiVersion")
+    compileOnly("io.github.sadami3066.sora:plugin-api:$pluginApiVersion")
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
     compileOnly(platform("androidx.compose:compose-bom:2026.03.00"))

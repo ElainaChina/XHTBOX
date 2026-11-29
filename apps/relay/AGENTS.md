@@ -1,4 +1,4 @@
-# SuperPI Remote · 项目说明
+# Sora Remote · 项目说明
 
 自托管中继：账号与设备、在线状态、消息路由、共享记忆。线协议在 `packages/protocol`，服务端在 `src/server`。
 
@@ -12,7 +12,7 @@ pnpm dev      # 监听重启
 pnpm start    # 生产启动
 ```
 
-环境变量：`SUPERPI_HOST`、`SUPERPI_PORT`、`SUPERPI_DATA_DIR`、`SUPERPI_CERT`、`SUPERPI_KEY`、`SUPERPI_CA`、`SUPERPI_PUBLIC_ORIGIN`、`SUPERPI_LAN_ORIGIN`。
+环境变量：`SORA_HOST`、`SORA_PORT`、`SORA_DATA_DIR`、`SORA_CERT`、`SORA_KEY`、`SORA_CA`、`SORA_PUBLIC_ORIGIN`、`SORA_LAN_ORIGIN`。旧部署可继续使用 `SUPERPI_*`（仅在 `SORA_*` 未设置时回退读取）。
 
 ## 关键事实
 

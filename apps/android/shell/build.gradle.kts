@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.whywood.superpi.shell"
+    namespace = "io.github.sadami3066.sora.shell"
     compileSdk = 36
 
     defaultConfig {

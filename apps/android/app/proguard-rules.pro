@@ -1,5 +1,5 @@
--keep class io.github.whywood.superpi.plugin.api.** { *; }
--keep class io.github.whywood.superpi.design.** { *; }
+-keep class io.github.sadami3066.sora.plugin.api.** { *; }
+-keep class io.github.sadami3066.sora.design.** { *; }
 -keep class org.lsposed.hiddenapibypass.** { *; }
 -keep class io.github.muntashirakon.adb.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,AnnotationDefault
@@ -24,11 +24,11 @@
 -dontwarn org.bouncycastle.**
 
 # Wireless-debug shell daemon and virtual-screen helper are launched via app_process reflection.
--keep class io.github.whywood.superpi.adb.ShellDaemon { *; }
--keep class io.github.whywood.superpi.adb.ShellDaemon$* { *; }
--keep class io.github.whywood.superpi.adb.ShellAuth { *; }
--keep class io.github.whywood.superpi.vscreen.VirtualScreenHelperMain { *; }
--keep class io.github.whywood.superpi.vscreen.VirtualScreenHelperMain$* { *; }
+-keep class io.github.sadami3066.sora.adb.ShellDaemon { *; }
+-keep class io.github.sadami3066.sora.adb.ShellDaemon$* { *; }
+-keep class io.github.sadami3066.sora.adb.ShellAuth { *; }
+-keep class io.github.sadami3066.sora.vscreen.VirtualScreenHelperMain { *; }
+-keep class io.github.sadami3066.sora.vscreen.VirtualScreenHelperMain$* { *; }
 
 # WorkManager workers and Room prebuilt database are instantiated via reflection.
 -keep class * extends androidx.work.ListenableWorker {
@@ -36,15 +36,15 @@
 }
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 
-# kotlinx.serialization generated serializers and companions inside SuperPI and bundled SDK.
+# kotlinx.serialization generated serializers and companions inside Sora and bundled SDK.
 -keepclassmembers class * {
     @kotlinx.serialization.Serializable <fields>;
 }
--keep,includedescriptorclasses class io.github.whywood.superpi.**$$serializer { *; }
--keepclassmembers class io.github.whywood.superpi.** {
+-keep,includedescriptorclasses class io.github.sadami3066.sora.**$$serializer { *; }
+-keepclassmembers class io.github.sadami3066.sora.** {
     *** Companion;
 }
--keepclasseswithmembers class io.github.whywood.superpi.**$Companion {
+-keepclasseswithmembers class io.github.sadami3066.sora.**$Companion {
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keepclassmembers class * {

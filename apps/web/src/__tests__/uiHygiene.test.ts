@@ -179,7 +179,7 @@ describe("UI hygiene guardrails", () => {
   it("enforces WCAG >= 4.5:1 text contrast across all light and dark theme presets", () => {
     const src = fs.readFileSync(path.join(srcRoot, "platform", "theme.ts"), "utf8");
     const palettes = [
-      ...src.matchAll(/const ((?:LIGHT|DARK)_[A-Z_]+): SuperPIColorPalette = \{([\s\S]*?)\};/g),
+      ...src.matchAll(/const ((?:LIGHT|DARK)_[A-Z_]+): SoraColorPalette = \{([\s\S]*?)\};/g),
     ];
     expect(palettes.length).toBeGreaterThanOrEqual(18);
 

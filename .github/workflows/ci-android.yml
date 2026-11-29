@@ -50,8 +50,8 @@ jobs:
       - name: Ensure Android SDK 36
         run: |
           source apps/android/scripts/env.sh
-          SDK_ROOT="$(superpi_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
-          superpi_ensure_sdk_components "$SDK_ROOT"
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          sora_ensure_sdk_components "$SDK_ROOT"
 
       - name: Run full Android verification
         run: ./apps/android/scripts/check.sh --full

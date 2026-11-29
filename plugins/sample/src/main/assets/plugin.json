@@ -1,5 +1,5 @@
 {
-  "id": "io.github.whywood.superpi.pluginsample",
+  "id": "io.github.sadami3066.sora.pluginsample",
   "version": "1.0.0",
   "apiLevel": 7,
   "minHostVersion": "2.0.0",
@@ -7,7 +7,7 @@
     "apiLevel": 3
   },
   "capabilities": ["settings"],
-  "entryClass": "io.github.whywood.superpi.pluginsample.SamplePlugin",
+  "entryClass": "io.github.sadami3066.sora.pluginsample.SamplePlugin",
   "name": {
     "default": "Plugin Sample",
     "zh": "示例插件",
@@ -23,10 +23,10 @@
     "zh": "展示插件如何提供工具与页面，并用于验证安装、启用、停用、升级与卸载流程。",
     "en": "Shows how a plugin provides tools and a page. Used to verify install, enable, disable, upgrade and uninstall flows."
   },
-  "homepage": "https://github.com/Sadami3066/SuperPI-Plugins",
+  "homepage": "https://github.com/Sadami3066/Sora",
   "icon": "asset:icon.png",
   "publisher": {
-    "name": "PI dev"
+    "name": "Sora dev"
   },
   "provides": {
     "tools": ["sample_echo", "sample_state"],

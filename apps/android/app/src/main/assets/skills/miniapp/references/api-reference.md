@@ -28,7 +28,7 @@
 
 ## 页面 bridge
 
-页面启动前注入 `window.superpi`，别名 `window.app`。所有异步接口返回 Promise。
+页面启动前注入 `window.sora`，别名 `window.app`（旧页面用的 `window.superpi` 仍可用）。所有异步接口返回 Promise。
 
 ### app.info()
 
@@ -358,7 +358,7 @@ try {
 
 ## Agent 侧数据工具（对话里的 Agent 使用）
 
-页面不需要调用这些；它们供普通 PI 会话在修改/更新小程序时使用。页面通过 `app.data` 读取同一份数据。
+页面不需要调用这些；它们供普通 Sora 会话在修改/更新小程序时使用。页面通过 `app.data` 读取同一份数据。
 
 | 工具 | 参数 | 行为 |
 |---|---|---|

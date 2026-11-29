@@ -24,15 +24,15 @@ function findBundleDir(platformQualifier) {
   const platformDir = path.join(hostDistRoot, platformQualifier);
   if (!fs.existsSync(platformDir)) {
     throw new Error(
-      `Missing Host distribution directory: ${platformDir}\nRun ./gradlew -Psuperpi.hostOnly=true -Psuperpi.strictBoundaries=true :apps:host:packageHostDist first.`,
+      `Missing Host distribution directory: ${platformDir}\nRun ./gradlew -Psora.hostOnly=true -Psora.strictBoundaries=true :apps:host:packageHostDist first.`,
     );
   }
   const entries = fs.readdirSync(platformDir, { withFileTypes: true });
   const match = entries.find(
-    (e) => e.isDirectory() && e.name.startsWith("super-pi-") && e.name.endsWith(platformQualifier),
+    (e) => e.isDirectory() && e.name.startsWith("sora-") && e.name.endsWith(platformQualifier),
   );
   if (!match) {
-    throw new Error(`No staged super-pi bundle directory found in ${platformDir}`);
+    throw new Error(`No staged sora bundle directory found in ${platformDir}`);
   }
   return path.join(platformDir, match.name);
 }
@@ -71,7 +71,7 @@ function copyDereferenced(src, dst) {
   }
 }
 
-const requestedTarget = process.env.SUPERPI_TARGET_PLATFORM || detectHostPlatform();
+const requestedTarget = process.env.SORA_TARGET_PLATFORM || process.env.SUPERPI_TARGET_PLATFORM || detectHostPlatform();
 const sourceBundle = findBundleDir(requestedTarget);
 console.log(`Staging sidecar from ${sourceBundle} -> ${targetSidecarDir}`);
 

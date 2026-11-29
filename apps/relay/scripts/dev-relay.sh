@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-port=${SUPERPI_PORT:-8443}
-data_dir=${SUPERPI_DATA_DIR:-./data}
-cert_dir=${SUPERPI_CERT_DIR:-./certs}
+port=${SORA_PORT:-${SUPERPI_PORT:-8443}}
+data_dir=${SORA_DATA_DIR:-${SUPERPI_DATA_DIR:-./data}}
+cert_dir=${SORA_CERT_DIR:-${SUPERPI_CERT_DIR:-./certs}}
 
 cd "$(dirname "$0")/.."
 
@@ -13,18 +13,18 @@ if [[ -z "${lan_ip}" ]]; then
 fi
 
 if [[ ! -f "${cert_dir}/server.crt" || ! -f "${cert_dir}/ca.crt" ]]; then
-  SUPERPI_CERT_IPS="${lan_ip}" ./scripts/gen-cert.sh "${cert_dir}"
+  SORA_CERT_IPS="${lan_ip}" ./scripts/gen-cert.sh "${cert_dir}"
 fi
 
 fingerprint=$(cat "${cert_dir}/fingerprint.txt")
 mkdir -p "${data_dir}"
 
-export SUPERPI_HOST=0.0.0.0
-export SUPERPI_PORT="${port}"
-export SUPERPI_DATA_DIR="${data_dir}"
-export SUPERPI_CERT="${cert_dir}/server.crt"
-export SUPERPI_KEY="${cert_dir}/server.key"
-export SUPERPI_CA="${cert_dir}/ca.crt"
+export SORA_HOST=0.0.0.0
+export SORA_PORT="${port}"
+export SORA_DATA_DIR="${data_dir}"
+export SORA_CERT="${cert_dir}/server.crt"
+export SORA_KEY="${cert_dir}/server.key"
+export SORA_CA="${cert_dir}/ca.crt"
 
 echo
 echo "relay address: ${lan_ip}:${port}"

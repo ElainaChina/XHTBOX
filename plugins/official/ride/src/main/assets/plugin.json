@@ -1,5 +1,5 @@
 {
-  "id": "io.github.whywood.superpi.plugin.ride",
+  "id": "io.github.sadami3066.sora.plugin.ride",
   "version": "1.3.2",
   "apiLevel": 7,
   "minHostVersion": "2.0.0",
@@ -10,7 +10,7 @@
     "ui",
     "secrets"
   ],
-  "entryClass": "io.github.whywood.superpi.plugin.ride.RidePlugin",
+  "entryClass": "io.github.sadami3066.sora.plugin.ride.RidePlugin",
   "name": {
     "default": "滴滴打车",
     "zh": "滴滴打车",
@@ -43,7 +43,7 @@
       "ride_driver_location"
     ],
     "skills": [
-      "superpi-ride"
+      "sora-ride"
     ],
     "uiSlots": [],
     "pages": [

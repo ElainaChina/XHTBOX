@@ -4,8 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { HostConnectionInfo } from "../shared/bridge.js";
+import { readEnv } from "../shared/env.js";
 
-const MAIN_CLASS = "io.github.whywood.superpi.host.MainKt";
+const MAIN_CLASS = "io.github.sadami3066.sora.host.MainKt";
 const MAX_SIDECAR_LOG_BYTES = 5 * 1024 * 1024;
 const STARTUP_TIMEOUT_MS = 25_000;
 const SHUTDOWN_WAIT_MS = 2_500;
@@ -23,12 +24,17 @@ export interface HostLaunchSpec {
   kind: "sidecar" | "binary";
 }
 
-export function resolveSuperPiHome(): string {
-  const envHome = process.env.SUPER_PI_HOME?.trim();
+export function resolveSoraHome(
+  env: NodeJS.ProcessEnv = process.env,
+  homeRoot: string = os.homedir(),
+): string {
+  const envHome = readEnv("SORA_HOME", "SUPER_PI_HOME", env);
   if (envHome) return envHome;
-  const home = os.homedir();
-  if (home) return path.join(home, ".super-pi");
-  return path.resolve(".super-pi");
+  const primary = homeRoot ? path.join(homeRoot, ".sora") : path.resolve(".sora");
+  const legacy = homeRoot ? path.join(homeRoot, ".super-pi") : path.resolve(".super-pi");
+  if (fs.existsSync(primary)) return primary;
+  if (fs.existsSync(legacy)) return legacy;
+  return primary;
 }
 
 export function normalizePathForJvm(inputPath: string): string {
@@ -205,8 +211,8 @@ export function locateHostLaunchSpec(options: {
           : path.join(cleanDir, "runtime", "bin", "java");
       const launcherPath =
         platform === "win32"
-          ? path.join(cleanDir, "bin", "super-pi.bat")
-          : path.join(cleanDir, "bin", "super-pi");
+          ? path.join(cleanDir, "bin", "sora.bat")
+          : path.join(cleanDir, "bin", "sora");
       return {
         kind: "sidecar",
         command: javaBin,
@@ -214,7 +220,7 @@ export function locateHostLaunchSpec(options: {
           "-Dfile.encoding=UTF-8",
           "-Dstdout.encoding=UTF-8",
           "-Dstderr.encoding=UTF-8",
-          `-Dsuperpi.launcher=${launcherPath}`,
+          `-Dsora.launcher=${launcherPath}`,
           "-Xms64m",
           "-Xmx1g",
           "-cp",
@@ -231,9 +237,9 @@ export function locateHostLaunchSpec(options: {
     binCandidates.push(options.envHostBin.trim());
   }
   if (options.repoRoot) {
-    const binName = platform === "win32" ? "super-pi.bat" : "super-pi";
+    const binName = platform === "win32" ? "sora.bat" : "sora";
     binCandidates.push(
-      path.join(options.repoRoot, "apps", "host", "build", "install", "super-pi", "bin", binName),
+      path.join(options.repoRoot, "apps", "host", "build", "install", "sora", "bin", binName),
     );
   }
 
@@ -317,14 +323,14 @@ export class HostManager {
     resourceDir?: string | null;
     repoRoot?: string | null;
   }) {
-    this.homeDir = options?.homeDir ?? resolveSuperPiHome();
+    this.homeDir = options?.homeDir ?? resolveSoraHome();
     this.resourceDir = options?.resourceDir ?? null;
     this.repoRoot = options?.repoRoot ?? null;
   }
 
   async ensureConnected(): Promise<HostConnectionInfo> {
     if (this.shuttingDown) {
-      throw new Error("Super PI Desktop is shutting down.");
+      throw new Error("Sora Desktop is shutting down.");
     }
     if (this.inFlight) {
       return this.inFlight;
@@ -373,11 +379,11 @@ export class HostManager {
         homeDir: this.homeDir,
         resourceDir: this.resourceDir,
         repoRoot: this.repoRoot,
-        envHostBin: process.env.SUPER_PI_HOST_BIN ?? null,
+        envHostBin: readEnv("SORA_HOST_BIN", "SUPER_PI_HOST_BIN") ?? null,
       });
       if (!spec) {
         throw new Error(
-          "Super PI runtime was not found. Build :apps:host:installDist for dev or stage sidecar for packaging.",
+          "Sora runtime was not found. Build :apps:host:installDist for dev or stage sidecar for packaging.",
         );
       }
       this.child = this.spawnHostProcess(spec);
@@ -388,10 +394,10 @@ export class HostManager {
     const deadline = Date.now() + STARTUP_TIMEOUT_MS;
     while (Date.now() < deadline) {
       if (this.shuttingDown) {
-        throw new Error("Super PI Desktop is shutting down.");
+        throw new Error("Sora Desktop is shutting down.");
       }
       if (!this.child) {
-        throw new Error("Super PI host exited unexpectedly during startup.");
+        throw new Error("Sora host exited unexpectedly during startup.");
       }
       if (hasChildExited(this.child)) {
         const reason =
@@ -400,7 +406,7 @@ export class HostManager {
             : `signal ${this.child.signalCode}`;
         this.child = null;
         this.owned = false;
-        throw new Error(`Super PI host exited early with ${reason}`);
+        throw new Error(`Sora host exited early with ${reason}`);
       }
       const lock = readServeLock(lockFile);
       if (lock && (await probeHealth(lock.port, lock.token))) {
@@ -420,7 +426,7 @@ export class HostManager {
       await sleep(150);
     }
 
-    throw new Error("Timed out waiting for Super PI host to start.");
+    throw new Error("Timed out waiting for Sora host to start.");
   }
 
   private extraEnvProvider: (() => Record<string, string>) | null = null;
@@ -444,7 +450,7 @@ export class HostManager {
         env: {
           ...process.env,
           ...extraEnv,
-          SUPER_PI_HOME: normalizePathForJvm(this.homeDir),
+          SORA_HOME: normalizePathForJvm(this.homeDir),
         },
         stdio: ["ignore", outFd, outFd],
         windowsHide: true,

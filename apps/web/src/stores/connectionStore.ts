@@ -45,7 +45,7 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
       for (const q of fresh) {
         const isSuper = ev.status?.startsWith("super:");
         const title = isSuper
-          ? "Super PI"
+          ? "Super Sora"
           : useSessionStore.getState().summariesById[q.sessionId]?.title ||
             translate(locale, "nav.untitledChat");
         void showDesktopNotification({
@@ -72,7 +72,7 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
       for (const a of fresh) {
         const isSuper = a.sessionId === "super" || Boolean(a.workerId);
         const title = isSuper
-          ? "Super PI"
+          ? "Super Sora"
           : useSessionStore.getState().summariesById[a.sessionId]?.title ||
             translate(locale, "nav.untitledChat");
         void showDesktopNotification({

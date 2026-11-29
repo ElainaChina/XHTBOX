@@ -1,5 +1,5 @@
 <resources>
-    <string name="contract_fixture_label">SuperPI Contract Fixture</string>
+    <string name="contract_fixture_label">Sora Contract Fixture</string>
     <string name="contract_input">Contract input</string>
     <string name="contract_initial">Initial neutral</string>
     <string name="contract_ready">Ready for contract test</string>

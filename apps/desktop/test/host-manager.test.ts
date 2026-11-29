@@ -11,6 +11,7 @@ import {
   normalizePathForJvm,
   probeHealth,
   readServeLock,
+  resolveSoraHome,
   serveLockPath,
 } from "../src/main/host-manager.js";
 
@@ -30,8 +31,28 @@ afterEach(() => {
 });
 
 describe("host-manager", () => {
+  it("resolves ~/.sora first and falls back to ~/.super-pi only when ~/.sora is absent", () => {
+    const homeRoot = makeTempDir("sora-home-root-");
+
+    expect(resolveSoraHome({}, homeRoot)).toBe(path.join(homeRoot, ".sora"));
+
+    fs.mkdirSync(path.join(homeRoot, ".super-pi"));
+    expect(resolveSoraHome({}, homeRoot)).toBe(path.join(homeRoot, ".super-pi"));
+
+    fs.mkdirSync(path.join(homeRoot, ".sora"));
+    expect(resolveSoraHome({}, homeRoot)).toBe(path.join(homeRoot, ".sora"));
+
+    expect(resolveSoraHome({ SORA_HOME: "/custom/sora-home" }, homeRoot)).toBe("/custom/sora-home");
+    expect(resolveSoraHome({ SUPER_PI_HOME: "/custom/legacy-home" }, homeRoot)).toBe(
+      "/custom/legacy-home",
+    );
+    expect(
+      resolveSoraHome({ SORA_HOME: "/custom/sora-home", SUPER_PI_HOME: "/custom/legacy-home" }, homeRoot),
+    ).toBe("/custom/sora-home");
+  });
+
   it("parses valid serve.lock and rejects malformed payloads", () => {
-    const dir = makeTempDir("superpi-lock-");
+    const dir = makeTempDir("sora-lock-");
     const lockFile = serveLockPath(dir);
     fs.mkdirSync(path.dirname(lockFile), { recursive: true });
 
@@ -88,7 +109,7 @@ describe("host-manager", () => {
     const addr = server.address();
     if (!addr || typeof addr === "string") throw new Error("Expected TCP address");
 
-    const homeDir = makeTempDir("superpi-home-");
+    const homeDir = makeTempDir("sora-home-");
     const lockFile = serveLockPath(homeDir);
     fs.mkdirSync(path.dirname(lockFile), { recursive: true });
     fs.writeFileSync(
@@ -110,10 +131,10 @@ describe("host-manager", () => {
   });
 
   it("locates sidecar java runtime before fallback binary and normalizes Windows UNC paths", () => {
-    expect(normalizePathForJvm("\\\\?\\C:\\Super PI")).toBe("C:\\Super PI");
+    expect(normalizePathForJvm("\\\\?\\C:\\Sora")).toBe("C:\\Sora");
     expect(normalizePathForJvm("\\\\?\\UNC\\server\\share")).toBe("\\\\server\\share");
 
-    const resDir = makeTempDir("superpi-res-");
+    const resDir = makeTempDir("sora-res-");
     const sidecar = path.join(resDir, "sidecar");
     fs.mkdirSync(path.join(sidecar, "runtime", "bin"), { recursive: true });
     fs.mkdirSync(path.join(sidecar, "lib"), { recursive: true });
@@ -130,6 +151,7 @@ describe("host-manager", () => {
     expect(spec?.kind).toBe("sidecar");
     expect(spec?.command).toBe(javaBin);
     expect(spec?.args).toContain("serve");
+    expect(spec?.args).toContain(`-Dsora.launcher=${path.join(sidecar, "bin", "sora")}`);
   });
 
   it("detects exited children across both exitCode and signalCode", () => {

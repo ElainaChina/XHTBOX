@@ -11,7 +11,7 @@ export function parseDeepLinkUrl(rawUrl: string): DesktopNavigateCommand | null 
   } catch {
     return null;
   }
-  if (parsed.protocol !== "superpi:") return null;
+  if (parsed.protocol !== "sora:") return null;
 
   const host = parsed.hostname.toLowerCase();
   if (!host || host === "app") return null;
@@ -67,7 +67,7 @@ export function extractDeepLinkFromArgv(argv: readonly string[]): string | null 
   for (const arg of argv) {
     if (typeof arg !== "string") continue;
     const candidate = arg.trim();
-    if (!candidate.toLowerCase().startsWith("superpi://")) continue;
+    if (!candidate.toLowerCase().startsWith("sora://")) continue;
     if (parseDeepLinkUrl(candidate)) return candidate;
   }
   return null;

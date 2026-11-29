@@ -17,10 +17,10 @@ describe("previewClassifier", () => {
   });
 
   it("parses CSV rows including quoted commas and escaped quotes", () => {
-    const csv = "name,role,notes\n\"Alice, B.\",engineer,\"uses \"\"SuperPI\"\" daily\"\nBob,pm,ok\n";
+    const csv = "name,role,notes\n\"Alice, B.\",engineer,\"uses \"\"Sora\"\" daily\"\nBob,pm,ok\n";
     expect(parseCsvRows(csv)).toEqual([
       ["name", "role", "notes"],
-      ["Alice, B.", "engineer", "uses \"SuperPI\" daily"],
+      ["Alice, B.", "engineer", "uses \"Sora\" daily"],
       ["Bob", "pm", "ok"],
     ]);
   });

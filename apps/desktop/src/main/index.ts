@@ -29,6 +29,7 @@ import { EmbeddedBrowserManager } from "./browser-view.js";
 import { clearDesktopCrashes, listDesktopCrashes, recordDesktopCrash } from "./crash-log.js";
 import { extractDeepLinkFromArgv, parseDeepLinkUrl } from "./deeplink.js";
 import { HostManager } from "./host-manager.js";
+import { readEnv } from "../shared/env.js";
 import { APP_CSP_HEADER, isAllowedAppNavigation } from "./security.js";
 import { checkGitHubUpdate } from "./updater.js";
 import {
@@ -41,7 +42,7 @@ import {
   saveWindowState,
 } from "./window-state.js";
 
-const APP_SCHEME = "superpi";
+const APP_SCHEME = "sora";
 const APP_ORIGIN = `${APP_SCHEME}://app`;
 
 protocol.registerSchemesAsPrivileged([
@@ -173,8 +174,8 @@ hostManager.setExtraEnvProvider((): Record<string, string> => {
   const bridgeEnv = browserRpcServer.getBridgeEnv();
   if (!bridgeEnv) return {};
   return {
-    SUPERPI_DESKTOP_BROWSER_URL: bridgeEnv.url,
-    SUPERPI_DESKTOP_BROWSER_TOKEN: bridgeEnv.token,
+    SORA_DESKTOP_BROWSER_URL: bridgeEnv.url,
+    SORA_DESKTOP_BROWSER_TOKEN: bridgeEnv.token,
   };
 });
 
@@ -375,7 +376,7 @@ function configureApplicationMenu(): void {
 }
 
 function createMainWindow(): void {
-  const devUrl = process.env.SUPERPI_DEV_URL?.trim();
+  const devUrl = readEnv("SORA_DEV_URL", "SUPERPI_DEV_URL");
   const bounds = loadWindowState(hostManager.homeDir);
   const appIconPath = resolveIconPath(repoRoot, "icon.png");
   const isMac = process.platform === "darwin";
@@ -942,7 +943,7 @@ if (!gotSingleInstanceLock) {
       }
     }
     configureApplicationMenu();
-    if (!process.env.SUPERPI_DEV_URL) {
+    if (!readEnv("SORA_DEV_URL", "SUPERPI_DEV_URL")) {
       registerAppProtocol(resolveWebDistDir(repoRoot));
     }
     registerIpcHandlers();

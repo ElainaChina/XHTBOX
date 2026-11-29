@@ -1,4 +1,4 @@
-name: Release Super PI Desktop (Windows / macOS / Linux)
+name: Release Sora Desktop (Windows / macOS / Linux)
 
 on:
   push:
@@ -60,17 +60,17 @@ jobs:
         shell: bash
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter @superpi/desktop build
+          pnpm --filter @sora/desktop build
 
       - name: Package self-contained Host sidecar (jlink)
         shell: bash
-        run: ./gradlew -Psuperpi.hostOnly=true -Psuperpi.strictBoundaries=true -PsuperpiTargetPlatform=${{ matrix.target_platform }} :apps:host:packageHostDist --no-daemon
+        run: ./gradlew -Psora.hostOnly=true -Psora.strictBoundaries=true -PsoraTargetPlatform=${{ matrix.target_platform }} :apps:host:packageHostDist --no-daemon
 
       - name: Stage sidecar into Electron resources
         shell: bash
         env:
-          SUPERPI_TARGET_PLATFORM: ${{ matrix.target_platform }}
-        run: pnpm --filter @superpi/desktop stage:sidecar
+          SORA_TARGET_PLATFORM: ${{ matrix.target_platform }}
+        run: pnpm --filter @sora/desktop stage:sidecar
 
       - name: Build Electron release artifacts
         shell: bash
@@ -83,8 +83,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag_name || github.ref_name }}
-          name: "Super PI Desktop ${{ inputs.tag_name || github.ref_name }}"
-          body: "Cross-platform Super PI Desktop installers for Windows (NSIS), macOS (Apple Silicon & Intel DMG), and Linux (DEB/AppImage)."
+          name: "Sora Desktop ${{ inputs.tag_name || github.ref_name }}"
+          body: "Cross-platform Sora Desktop installers for Windows (NSIS), macOS (Apple Silicon & Intel DMG), and Linux (DEB/AppImage)."
           draft: true
           files: |
             apps/desktop/release/*.AppImage

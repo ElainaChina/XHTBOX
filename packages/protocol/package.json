@@ -1,9 +1,9 @@
 {
-  "name": "@superpi/protocol",
+  "name": "@sora/protocol",
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Wire protocol shared by SuperPI Android devices, desktop, and relay",
+  "description": "Wire protocol shared by Sora Android devices, desktop, and relay",
   "exports": {
     ".": "./src/index.ts",
     "./vectors/*": "./vectors/*"

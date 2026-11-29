@@ -13,7 +13,7 @@ export type ThemePresetId =
 export type AppearanceMode = "system" | "light" | "dark";
 export type FontStyleId = "manrope" | "open-runde" | "lora" | "fredoka" | "system";
 
-export interface SuperPIColorPalette {
+export interface SoraColorPalette {
   dark: boolean;
   paper: string;
   surface: string;
@@ -50,12 +50,12 @@ export interface ThemePresetDefinition {
   nameZh: string;
   nameEn: string;
   fixedMode?: "light" | "dark";
-  light: SuperPIColorPalette;
-  dark: SuperPIColorPalette;
+  light: SoraColorPalette;
+  dark: SoraColorPalette;
 }
 
 // 1. Orbit — Luminous Gallery White (Aether) & Obsidian Starfield (Astra)
-const LIGHT_PI: SuperPIColorPalette = {
+const LIGHT_PI: SoraColorPalette = {
   dark: false,
   paper: "#FAFAFB",
   surface: "#FFFFFF",
@@ -87,7 +87,7 @@ const LIGHT_PI: SuperPIColorPalette = {
   codeType: "#1A6F82",
 };
 
-const DARK_PI: SuperPIColorPalette = {
+const DARK_PI: SoraColorPalette = {
   dark: true,
   paper: "#0A0B0F",
   surface: "#101218",
@@ -120,7 +120,7 @@ const DARK_PI: SuperPIColorPalette = {
 };
 
 // 2. Tokyo Night — Iconic VS Code Tokyo Night Day & Storm/Night
-const LIGHT_TOKYO_NIGHT: SuperPIColorPalette = {
+const LIGHT_TOKYO_NIGHT: SoraColorPalette = {
   dark: false,
   paper: "#E9ECF3",
   surface: "#F6F7FB",
@@ -152,7 +152,7 @@ const LIGHT_TOKYO_NIGHT: SuperPIColorPalette = {
   codeType: "#007197",
 };
 
-const DARK_TOKYO_NIGHT: SuperPIColorPalette = {
+const DARK_TOKYO_NIGHT: SoraColorPalette = {
   dark: true,
   paper: "#16161E",
   surface: "#1A1B26",
@@ -185,7 +185,7 @@ const DARK_TOKYO_NIGHT: SuperPIColorPalette = {
 };
 
 // 3. Night Owl — Sarah Drasner's Light Owl & Night Owl
-const LIGHT_NIGHT_OWL: SuperPIColorPalette = {
+const LIGHT_NIGHT_OWL: SoraColorPalette = {
   dark: false,
   paper: "#EEF2F5",
   surface: "#FBFBFB",
@@ -217,7 +217,7 @@ const LIGHT_NIGHT_OWL: SuperPIColorPalette = {
   codeType: "#0C868B",
 };
 
-const DARK_NIGHT_OWL: SuperPIColorPalette = {
+const DARK_NIGHT_OWL: SoraColorPalette = {
   dark: true,
   paper: "#01111D",
   surface: "#011627",
@@ -250,7 +250,7 @@ const DARK_NIGHT_OWL: SuperPIColorPalette = {
 };
 
 // 4. Catppuccin — Soothing Pastel Latte & Mocha
-const LIGHT_CATPPUCCIN: SuperPIColorPalette = {
+const LIGHT_CATPPUCCIN: SoraColorPalette = {
   dark: false,
   paper: "#E6E9EF",
   surface: "#F4F6FA",
@@ -282,7 +282,7 @@ const LIGHT_CATPPUCCIN: SuperPIColorPalette = {
   codeType: "#179299",
 };
 
-const DARK_CATPPUCCIN: SuperPIColorPalette = {
+const DARK_CATPPUCCIN: SoraColorPalette = {
   dark: true,
   paper: "#181825",
   surface: "#1E1E2E",
@@ -315,7 +315,7 @@ const DARK_CATPPUCCIN: SuperPIColorPalette = {
 };
 
 // 5. Nord — Arctic Snow Storm & Polar Night
-const LIGHT_NORD: SuperPIColorPalette = {
+const LIGHT_NORD: SoraColorPalette = {
   dark: false,
   paper: "#ECEFF4",
   surface: "#F8FAFC",
@@ -347,7 +347,7 @@ const LIGHT_NORD: SuperPIColorPalette = {
   codeType: "#4A8B9B",
 };
 
-const DARK_NORD: SuperPIColorPalette = {
+const DARK_NORD: SoraColorPalette = {
   dark: true,
   paper: "#242933",
   surface: "#2E3440",
@@ -380,7 +380,7 @@ const DARK_NORD: SuperPIColorPalette = {
 };
 
 // 6. Rosé Pine — Soho Vibes Dawn & Main
-const LIGHT_ROSE_PINE: SuperPIColorPalette = {
+const LIGHT_ROSE_PINE: SoraColorPalette = {
   dark: false,
   paper: "#F2E9E1",
   surface: "#FAF4ED",
@@ -412,7 +412,7 @@ const LIGHT_ROSE_PINE: SuperPIColorPalette = {
   codeType: "#56949F",
 };
 
-const DARK_ROSE_PINE: SuperPIColorPalette = {
+const DARK_ROSE_PINE: SoraColorPalette = {
   dark: true,
   paper: "#191724",
   surface: "#1F1D2E",
@@ -445,7 +445,7 @@ const DARK_ROSE_PINE: SuperPIColorPalette = {
 };
 
 // 7. Gruvbox — Retro Warm Groove Light & Dark
-const LIGHT_GRUVBOX: SuperPIColorPalette = {
+const LIGHT_GRUVBOX: SoraColorPalette = {
   dark: false,
   paper: "#F0E5C9",
   surface: "#FBF5E2",
@@ -477,7 +477,7 @@ const LIGHT_GRUVBOX: SuperPIColorPalette = {
   codeType: "#076678",
 };
 
-const DARK_GRUVBOX: SuperPIColorPalette = {
+const DARK_GRUVBOX: SoraColorPalette = {
   dark: true,
   paper: "#1D2021",
   surface: "#282828",
@@ -510,7 +510,7 @@ const DARK_GRUVBOX: SuperPIColorPalette = {
 };
 
 // 8. Dracula — Crisp Violet Alucard Light & Classic Dracula Dark
-const LIGHT_DRACULA: SuperPIColorPalette = {
+const LIGHT_DRACULA: SoraColorPalette = {
   dark: false,
   paper: "#F0EEF6",
   surface: "#FAF9FD",
@@ -542,7 +542,7 @@ const LIGHT_DRACULA: SuperPIColorPalette = {
   codeType: "#0E7490",
 };
 
-const DARK_DRACULA: SuperPIColorPalette = {
+const DARK_DRACULA: SoraColorPalette = {
   dark: true,
   paper: "#21222C",
   surface: "#282A36",
@@ -575,7 +575,7 @@ const DARK_DRACULA: SuperPIColorPalette = {
 };
 
 // 9. Solarized — Ethan Schoonover Precision Light & Dark
-const LIGHT_SOLARIZED: SuperPIColorPalette = {
+const LIGHT_SOLARIZED: SoraColorPalette = {
   dark: false,
   paper: "#EEE8D5",
   surface: "#FDF6E3",
@@ -607,7 +607,7 @@ const LIGHT_SOLARIZED: SuperPIColorPalette = {
   codeType: "#9C6E00",
 };
 
-const DARK_SOLARIZED: SuperPIColorPalette = {
+const DARK_SOLARIZED: SoraColorPalette = {
   dark: true,
   paper: "#00212B",
   surface: "#002B36",
@@ -760,7 +760,7 @@ export const FONT_STYLES: Array<{
 export function resolveThemePalette(
   preset: ThemePresetId,
   appearance: AppearanceMode,
-): SuperPIColorPalette {
+): SoraColorPalette {
   const def = THEME_PRESETS[normalizeThemePresetId(preset)] ?? THEME_PRESETS.pi;
   if (def.fixedMode === "light") return def.light;
   if (def.fixedMode === "dark") return def.dark;

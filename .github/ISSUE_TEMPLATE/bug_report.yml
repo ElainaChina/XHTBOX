@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in SuperPI Android, Desktop, Relay, or Official Plugins
+description: Report a bug in Sora Android, Desktop, Relay, or Official Plugins
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -10,7 +10,7 @@ body:
     id: component
     attributes:
       label: Component
-      description: Which part of the SuperPI ecosystem is affected?
+      description: Which part of the Sora ecosystem is affected?
       options:
         - Android App
         - Desktop (Electron)

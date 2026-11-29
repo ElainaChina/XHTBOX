@@ -1,4 +1,4 @@
-appId: io.github.whywood.superpi.desktop
+appId: io.github.sadami3066.sora.desktop
 productName: Sora
 copyright: Copyright © 2026 Sora Contributors
 directories:
@@ -17,12 +17,12 @@ asar: true
 protocols:
   - name: Sora Link
     schemes:
-      - superpi
+      - sora
 linux:
   icon: assets/icons/icon.png
   category: Development
   mimeTypes:
-    - x-scheme-handler/superpi
+    - x-scheme-handler/sora
   target:
     - AppImage
     - deb

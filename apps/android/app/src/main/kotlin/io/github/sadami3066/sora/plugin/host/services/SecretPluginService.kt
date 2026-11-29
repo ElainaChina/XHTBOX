@@ -1,0 +1,28 @@
+package io.github.sadami3066.sora.plugin.host.services
+
+import io.github.sadami3066.sora.plugin.api.SecretService
+import io.github.sadami3066.sora.runtime.SecretStore
+import kotlinx.coroutines.flow.first
+
+internal class SecretPluginService(
+    private val store: SecretStore,
+    pluginId: String,
+) : SecretService {
+    private val prefix = "plugin.${pluginId}."
+
+    override suspend fun get(key: String): String? = store.read(prefix, key)
+
+    override suspend fun put(key: String, value: String) {
+        store.save(prefix, key, value)
+    }
+
+    override suspend fun remove(key: String) {
+        store.save(prefix, key, null)
+    }
+
+    override suspend fun clear() {
+        store.entries(prefix).first().forEach { key ->
+            store.save(prefix, key, null)
+        }
+    }
+}

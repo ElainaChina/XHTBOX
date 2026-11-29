@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { X509Certificate } from 'node:crypto'
-import { PROTOCOL_VERSION, type DeviceListResponse, type EnrollResponse, type HealthResponse, type PairCodeResponse } from '@superpi/protocol'
+import { PROTOCOL_VERSION, type DeviceListResponse, type EnrollResponse, type HealthResponse, type PairCodeResponse } from '@sora/protocol'
 import { createRelayServer, type EnrollRateLimitOptions, type RelayServer } from '../src/server/http.ts'
 import { MemoryStore } from '../src/server/memory.ts'
 import { RelayStore } from '../src/server/store.ts'
@@ -38,7 +38,7 @@ async function startRelay(options?: {
   enrollRateLimit?: EnrollRateLimitOptions
   withMemory?: boolean
 }): Promise<Harness> {
-  const storeDir = mkdtempSync(path.join(tmpdir(), 'superpi-relay-'))
+  const storeDir = mkdtempSync(path.join(tmpdir(), 'sora-relay-'))
   const store = new RelayStore(storeDir)
   store.createAccount(newAccountId(), hashSecret(LOGIN_SECRET), options?.now?.() ?? Date.now())
   const memory = options?.withMemory ? new MemoryStore(store.database) : null
@@ -149,7 +149,7 @@ async function spawnRelayEntrypoint(envOverrides: Record<string, string>): Promi
 }> {
   const entry = fileURLToPath(new URL('../src/server/index.ts', import.meta.url))
   const child = spawn(process.execPath, [entry], {
-    env: { ...process.env, SUPERPI_HOST: '127.0.0.1', SUPERPI_PORT: '0', ...envOverrides },
+    env: { ...process.env, SORA_HOST: '127.0.0.1', SORA_PORT: '0', ...envOverrides },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let output = ''
@@ -319,17 +319,17 @@ describe('relay http', () => {
   })
 
   it('prefers the CA certificate fingerprint and falls back to certPath when caPath is absent', async () => {
-    const certDir = mkdtempSync(path.join(tmpdir(), 'superpi-certs-'))
-    const dataWithCa = mkdtempSync(path.join(tmpdir(), 'superpi-entry-ca-'))
-    const dataWithoutCa = mkdtempSync(path.join(tmpdir(), 'superpi-entry-leaf-'))
+    const certDir = mkdtempSync(path.join(tmpdir(), 'sora-certs-'))
+    const dataWithCa = mkdtempSync(path.join(tmpdir(), 'sora-entry-ca-'))
+    const dataWithoutCa = mkdtempSync(path.join(tmpdir(), 'sora-entry-leaf-'))
     try {
       const certs = generateTestCerts(certDir)
       expect(certs.caFingerprint).not.toBe(certs.leafFingerprint)
 
       const withCa = await spawnRelayEntrypoint({
-        SUPERPI_DATA_DIR: dataWithCa,
-        SUPERPI_CA: certs.caPath,
-        SUPERPI_CERT: certs.certPath,
+        SORA_DATA_DIR: dataWithCa,
+        SORA_CA: certs.caPath,
+        SORA_CERT: certs.certPath,
       })
       try {
         const health = (await (await fetch(`${withCa.baseUrl}/v1/health`)).json()) as HealthResponse
@@ -360,8 +360,8 @@ describe('relay http', () => {
       }
 
       const withoutCa = await spawnRelayEntrypoint({
-        SUPERPI_DATA_DIR: dataWithoutCa,
-        SUPERPI_CERT: certs.certPath,
+        SORA_DATA_DIR: dataWithoutCa,
+        SORA_CERT: certs.certPath,
       })
       try {
         const health = (await (await fetch(`${withoutCa.baseUrl}/v1/health`)).json()) as HealthResponse

@@ -14,10 +14,10 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         mavenLocal {
-            content { includeGroup("io.github.whywood.superpi.sdk") }
+            content { includeGroup("io.github.sadami3066.sora.sdk") }
         }
-        maven("https://sadami3066.github.io/SuperPI-Maven") {
-            content { includeGroup("io.github.whywood.superpi.sdk") }
+        maven("https://sadami3066.github.io/Sora-Maven") {
+            content { includeGroup("io.github.sadami3066.sora.sdk") }
         }
         google()
         mavenCentral()
@@ -25,12 +25,12 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "superpi"
+rootProject.name = "sora"
 
-val hostOnly = providers.gradleProperty("superpi.hostOnly").orNull == "true" ||
-    providers.gradleProperty("superpi.pcOnly").orNull == "true" ||
-    System.getenv("SUPERPI_HOST_ONLY") == "1" ||
-    System.getenv("SUPERPI_PC_ONLY") == "1"
+val hostOnly = providers.gradleProperty("sora.hostOnly").orNull == "true" ||
+    providers.gradleProperty("sora.pcOnly").orNull == "true" ||
+    System.getenv("SORA_HOST_ONLY") == "1" ||
+    System.getenv("SORA_PC_ONLY") == "1"
 
 val hasAndroidSdk = !hostOnly && (
     !System.getenv("ANDROID_HOME").isNullOrBlank() ||
@@ -58,10 +58,10 @@ if (hasAndroidSdk) {
     )
 }
 
-val useLocalSdk = providers.gradleProperty("superpi.localSdk").orNull == "true" ||
-    System.getenv("SUPERPI_LOCAL_SDK") == "1"
+val useLocalSdk = providers.gradleProperty("sora.localSdk").orNull == "true" ||
+    System.getenv("SORA_LOCAL_SDK") == "1"
 if (useLocalSdk) {
-    val sdkDir = file("../SuperPI-KotlinSDK")
+    val sdkDir = file("../Sora-KotlinSDK")
     if (sdkDir.isDirectory) {
         includeBuild(sdkDir)
     }

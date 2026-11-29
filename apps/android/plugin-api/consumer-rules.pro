@@ -1,6 +1,6 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,AnnotationDefault
--keep class io.github.whywood.superpi.plugin.api.** { *; }
--keep class io.github.whywood.superpi.design.** { *; }
+-keep class io.github.sadami3066.sora.plugin.api.** { *; }
+-keep class io.github.sadami3066.sora.design.** { *; }
 -keep class kotlin.** { *; }
 -keep class kotlinx.** { *; }
 -keep class androidx.compose.** { *; }
@@ -10,7 +10,7 @@
 -keep class androidx.activity.** { *; }
 -keep class androidx.savedstate.** { *; }
 
--keep,includedescriptorclasses class io.github.whywood.superpi.plugin.api.**$$serializer { *; }
--keepclasseswithmembers class io.github.whywood.superpi.plugin.api.**$Companion {
+-keep,includedescriptorclasses class io.github.sadami3066.sora.plugin.api.**$$serializer { *; }
+-keepclasseswithmembers class io.github.sadami3066.sora.plugin.api.**$Companion {
     kotlinx.serialization.KSerializer serializer(...);
 }

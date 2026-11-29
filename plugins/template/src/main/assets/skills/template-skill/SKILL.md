@@ -13,7 +13,7 @@ This example skill ships with the `plugin-template` project and shows how an ext
 
 ## When to use
 
-- When the user is developing a Super PI Agent plugin and needs to see the skill directory layout, load this skill as a minimal example.
+- When the user is developing a Sora plugin and needs to see the skill directory layout, load this skill as a minimal example.
 - Use it to demonstrate "skill + supporting reference file"; do not treat it as a real business capability.
 
 ## Requirements

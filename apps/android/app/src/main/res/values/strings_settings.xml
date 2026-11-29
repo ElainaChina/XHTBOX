@@ -144,7 +144,7 @@
 
     <string name="agreement_intro">使用本应用即表示你已阅读并同意以下内容。</string>
     <string name="agreement_data_title">数据与隐私</string>
-    <string name="agreement_data_local">对话、文件、API Key、OAuth 与连接器凭据只保存在应用私有目录，不会上传到 PI 的服务器。</string>
+    <string name="agreement_data_local">对话、文件、API Key、OAuth 与连接器凭据只保存在应用私有目录，不会上传到 Sora 的服务器。</string>
     <string name="agreement_data_provider">对话内容只发送给你选择的模型服务商；Sora 不在服务端保留副本。</string>
     <string name="agreement_data_connectors">通过连接器读取的内容会进入会话历史，并可能随对话发送给模型服务商。</string>
     <string name="agreement_data_tracking">不接入统计、广告或第三方追踪 SDK。</string>

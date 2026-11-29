@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-LOCK_FILE="${TMPDIR:-/tmp}/superpi-build.lock"
+LOCK_FILE="${TMPDIR:-/tmp}/sora-build.lock"
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
   echo "[build] 另一个构建正在运行，等待中…" >&2
@@ -10,6 +10,6 @@ if ! flock -n 9; then
 fi
 
 exec ./gradlew \
-  --max-workers="${SUPERPI_GRADLE_WORKERS:-1}" \
-  -Dorg.gradle.jvmargs="${SUPERPI_GRADLE_JVMARGS:--Xmx1536m -XX:MaxMetaspaceSize=512m}" \
+  --max-workers="${SORA_GRADLE_WORKERS:-${SUPERPI_GRADLE_WORKERS:-1}}" \
+  -Dorg.gradle.jvmargs="${SORA_GRADLE_JVMARGS:-${SUPERPI_GRADLE_JVMARGS:--Xmx1536m -XX:MaxMetaspaceSize=512m}}" \
   "$@"

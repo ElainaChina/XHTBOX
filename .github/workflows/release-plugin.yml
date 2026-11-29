@@ -23,7 +23,7 @@ on:
           - themes
           - wecom
       market_release_tag:
-        description: Optional SuperPI-Market release tag to upload bundles to (when MARKET_PUSH_TOKEN secret is configured)
+        description: Optional Sora-Market release tag to upload bundles to (when MARKET_PUSH_TOKEN secret is configured)
         required: false
 
 permissions:
@@ -50,8 +50,8 @@ jobs:
       - name: Ensure Android SDK 36
         run: |
           source apps/android/scripts/env.sh
-          SDK_ROOT="$(superpi_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
-          superpi_ensure_sdk_components "$SDK_ROOT"
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          sora_ensure_sdk_components "$SDK_ROOT"
 
       - name: Stage official signing key
         env:
@@ -121,11 +121,11 @@ jobs:
           else
             gh release create "$TAG_NAME" "$RUNNER_TEMP/dist/"* \
               --latest=false \
-              --title "SuperPI Official Plugins (${TAG_NAME})" \
+              --title "Sora Official Plugins (${TAG_NAME})" \
               --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
 
-      - name: Upload to SuperPI-Market Release & open PR (if MARKET_PUSH_TOKEN set)
+      - name: Upload to Sora-Market Release & open PR (if MARKET_PUSH_TOKEN set)
         env:
           GH_TOKEN: ${{ secrets.MARKET_PUSH_TOKEN }}
           INPUT_MARKET_TAG: ${{ inputs.market_release_tag }}
@@ -133,16 +133,16 @@ jobs:
           MODULES: ${{ steps.meta.outputs.modules }}
         run: |
           if [ -z "${GH_TOKEN:-}" ]; then
-            echo "MARKET_PUSH_TOKEN is not configured; skipping SuperPI-Market upload and PR."
+            echo "MARKET_PUSH_TOKEN is not configured; skipping Sora-Market upload and PR."
             exit 0
           fi
           MARKET_TAG="${INPUT_MARKET_TAG:-$DEFAULT_MARKET_TAG}"
-          gh repo clone Sadami3066/SuperPI-Market "$RUNNER_TEMP/market" -- --depth=1
+          gh repo clone Sadami3066/Sora-Market "$RUNNER_TEMP/market" -- --depth=1
           cd "$RUNNER_TEMP/market"
-          if gh release view "$MARKET_TAG" -R Sadami3066/SuperPI-Market >/dev/null 2>&1; then
-            gh release upload "$MARKET_TAG" "$RUNNER_TEMP/dist/"*.ddp -R Sadami3066/SuperPI-Market --clobber
+          if gh release view "$MARKET_TAG" -R Sadami3066/Sora-Market >/dev/null 2>&1; then
+            gh release upload "$MARKET_TAG" "$RUNNER_TEMP/dist/"*.ddp -R Sadami3066/Sora-Market --clobber
           else
-            gh release create "$MARKET_TAG" "$RUNNER_TEMP/dist/"*.ddp -R Sadami3066/SuperPI-Market \
+            gh release create "$MARKET_TAG" "$RUNNER_TEMP/dist/"*.ddp -R Sadami3066/Sora-Market \
               --title "Official Plugins (${MARKET_TAG})" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
           BRANCH="chore/plugins-${MARKET_TAG}"
@@ -164,7 +164,7 @@ jobs:
           entry.version = version
           entry.plugin.version = version
           entry.artifact = {
-            url: `https://github.com/Sadami3066/SuperPI-Market/releases/download/${tag}/${ddpName}`,
+            url: `https://github.com/Sadami3066/Sora-Market/releases/download/${tag}/${ddpName}`,
             sha256,
             size: buf.length,
           }
@@ -177,7 +177,7 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "chore(market): update official plugins (${MARKET_TAG})"
             git push -f origin "$BRANCH"
-            gh pr create -R Sadami3066/SuperPI-Market --base master --head "$BRANCH" \
+            gh pr create -R Sadami3066/Sora-Market --base master --head "$BRANCH" \
               --title "chore(market): update official plugins (${MARKET_TAG})" \
               --body-file "$RUNNER_TEMP/release-notes.md" || true
           fi

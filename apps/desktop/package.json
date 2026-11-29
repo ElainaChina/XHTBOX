@@ -1,9 +1,9 @@
 {
-  "name": "@superpi/desktop",
+  "name": "@sora/desktop",
   "private": true,
   "version": "2.0.3",
   "type": "module",
-  "description": "Cross-platform Electron desktop shell for SuperPI",
+  "description": "Cross-platform Electron desktop shell for Sora",
   "engines": {
     "node": ">=22"
   },
@@ -15,7 +15,7 @@
     "stage:sidecar": "node scripts/stage-sidecar.mjs",
     "dev": "node scripts/dev.mjs",
     "start": "electron .",
-    "build": "pnpm --filter @superpi/web build && pnpm run build:main",
+    "build": "pnpm --filter @sora/web build && pnpm run build:main",
     "package": "pnpm run build && electron-builder"
   },
   "devDependencies": {

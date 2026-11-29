@@ -212,7 +212,7 @@ export function MemorySettings() {
                 if (!client) return;
                 void client
                   .exportMemoryMarkdown()
-                  .then((md) => downloadText("superpi-memory.md", md))
+                  .then((md) => downloadText("sora-memory.md", md))
                   .catch((err) => setError(err instanceof Error ? err.message : "Export failed"));
               }}
             >

@@ -26,6 +26,6 @@ describe("normalizeBrowserUrl", () => {
     expect(normalizeBrowserUrl("")).toBeNull();
     expect(normalizeBrowserUrl("file:///etc/passwd")).toBeNull();
     expect(normalizeBrowserUrl("javascript:alert(1)")).toBeNull();
-    expect(normalizeBrowserUrl("superpi://app")).toBeNull();
+    expect(normalizeBrowserUrl("sora://app")).toBeNull();
   });
 });

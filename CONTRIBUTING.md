@@ -1,4 +1,4 @@
-# Contributing to SuperPI
+# Contributing to Sora
 
 Thank you for contributing! This monorepo contains the Android app, the self-hosted Relay, the shared Wire Protocol, official plugins, and the plugin template. The Desktop client is being rebuilt and is not part of the 2.0.3 release.
 
@@ -12,8 +12,8 @@ Thank you for contributing! This monorepo contains the Android app, the self-hos
 - `plugins/template/` & `plugins/sample/` — Third-party starter template & E2E fixture
 
 Companion repositories:
-- [SuperPI-KotlinSDK](https://github.com/Sadami3066/SuperPI-KotlinSDK) — Multiplatform `pi-ai`, `pi-agent`, `pi-mcp`, `pi-coding-agent`
-- [SuperPI-Market](https://github.com/Sadami3066/SuperPI-Market) — Plugin, skill & MCP listing PRs
+- [Sora-KotlinSDK](https://github.com/Sadami3066/Sora-KotlinSDK) — Multiplatform `pi-ai`, `pi-agent`, `pi-mcp`, `pi-coding-agent`
+- [Sora-Market](https://github.com/Sadami3066/Sora-Market) — Plugin, skill & MCP listing PRs
 
 ## Pull Request Guidelines
 
@@ -23,7 +23,7 @@ Companion repositories:
    - TypeScript (`apps/desktop`, `apps/relay`, `packages/protocol`): `pnpm typecheck && pnpm test && pnpm build:desktop`
    - Android (`apps/android`): `./apps/android/scripts/check.sh --full` (stop daemons afterwards with `./apps/android/scripts/build.sh stop`)
    - Plugins (`plugins/`): `(cd plugins/official && ./scripts/check.sh)` or `(cd plugins/sample && ./gradlew verifyPlugin --no-daemon)`
-4. Never commit API keys, `.keystore` files, `.pem` signing keys, personal sessions, or `.superpi/` caches.
+4. Never commit API keys, `.keystore` files, `.pem` signing keys, personal sessions, or `.sora/` caches.
 5. Update documentation under `docs/` when contracts or CLI/UI workflows change.
 
 See [Developer Guide](docs/contributing/development.md) for environment setup and [Plugin Docs](docs/plugins/README.md) for plugin development.

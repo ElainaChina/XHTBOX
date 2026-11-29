@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe("desktop crash log store", () => {
   it("records, caps at 20 entries, and clears crash records", () => {
-    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "superpi-crash-"));
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "sora-crash-"));
     tempDirs.push(homeDir);
 
     for (let i = 0; i < 25; i += 1) {

@@ -1,4 +1,4 @@
-superpi UI assets
+Sora UI assets
 
 Lora
 - Source: https://github.com/cyrealtype/Lora-Cyrillic

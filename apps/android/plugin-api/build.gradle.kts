@@ -7,7 +7,7 @@ plugins {
 val pluginApiVersion: String = providers.gradleProperty("pluginApiVersion").getOrElse("2.0.2")
 
 android {
-    namespace = "io.github.whywood.superpi.plugin.api"
+    namespace = "io.github.sadami3066.sora.plugin.api"
     compileSdk = 36
 
     defaultConfig {
@@ -47,8 +47,8 @@ dependencies {
     testImplementation(libs.junit)
 }
 
-val publishGroup = providers.gradleProperty("superpiPublishGroup")
-    .getOrElse("io.github.sadami3066.superpi")
+val publishGroup = providers.gradleProperty("soraPublishGroup")
+    .getOrElse("io.github.sadami3066.sora")
 group = publishGroup
 version = pluginApiVersion
 
@@ -67,9 +67,9 @@ afterEvaluate {
                 artifactId = "plugin-api"
                 version = pluginApiVersion
                 pom {
-                    name.set("Super PI Agent Plugin API")
-                    description.set("Super PI Agent external plugin contract SDK")
-                    url.set("https://github.com/Sadami3066/SuperPI")
+                    name.set("Sora Plugin API")
+                    description.set("Sora external plugin contract SDK")
+                    url.set("https://github.com/Sadami3066/Sora")
                 }
             }
         }

@@ -39,7 +39,7 @@ const relay = createRelayServer({
 })
 hub.attach(relay.server)
 const address = await relay.listen()
-console.log(`superpi-relay ${config.version} listening on ${address.host}:${address.port}`)
+console.log(`sora-relay ${config.version} listening on ${address.host}:${address.port}`)
 if (!(config.certPath && config.keyPath)) {
   console.log('no TLS certificate/key pair configured; listening over plain HTTP')
 }

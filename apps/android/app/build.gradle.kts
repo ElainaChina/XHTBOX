@@ -6,12 +6,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val secretsDir = File(
-    System.getenv("SUPERPI_SECRETS_DIR") ?: "${System.getProperty("user.home")}/.config/superpi/secrets",
-)
+val userHome = System.getProperty("user.home")
+val secretsDir = listOfNotNull(
+    System.getenv("SORA_SECRETS_DIR")?.let(::File),
+    System.getenv("SUPERPI_SECRETS_DIR")?.let(::File),
+    File(userHome, ".config/sora/secrets"),
+    File(userHome, ".config/superpi/secrets"),
+).firstOrNull { it.isDirectory } ?: File(userHome, ".config/sora/secrets")
 val keystorePropertiesFile = listOfNotNull(
     rootProject.file("apps/android/keystore.properties").takeIf { it.isFile },
     rootProject.file("keystore.properties").takeIf { it.isFile },
+    System.getenv("SORA_KEYSTORE_PROPERTIES")?.let(::File)?.takeIf { it.isFile },
     System.getenv("SUPERPI_KEYSTORE_PROPERTIES")?.let(::File)?.takeIf { it.isFile },
     File(secretsDir, "keystore.properties").takeIf { it.isFile },
 ).firstOrNull()
@@ -20,11 +25,11 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "io.github.whywood.superpi"
+    namespace = "io.github.sadami3066.sora"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.whywood.superpi"
+        applicationId = "io.github.sadami3066.sora"
         minSdk = 29
         targetSdk = 36
         versionCode = 20003

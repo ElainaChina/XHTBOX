@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { SuperHostInfo } from '@superpi/protocol'
+import type { SuperHostInfo } from '@sora/protocol'
 
 export interface AccountRecord {
   id: string

@@ -19,7 +19,7 @@ import {
 import { BrowserDataStore } from "./browser-store.js";
 
 const BROWSER_PERSIST_PARTITION = "persist:superpi-browser";
-const BROWSER_EPHEMERAL_PARTITION = "superpi-browser-ephemeral";
+const BROWSER_EPHEMERAL_PARTITION = "sora-browser-ephemeral";
 const MAX_TABS = 12;
 
 function prefsFilePath(): string | null {
@@ -291,7 +291,7 @@ export class EmbeddedBrowserManager {
     const cleanUa = activeSess
       .getUserAgent()
       .replace(/\sElectron\/[^\s]+/g, "")
-      .replace(/\sSuperPI\/[^\s]+/gi, "");
+      .replace(/\sSora\/[^\s]+/gi, "");
     if (cleanUa && cleanUa !== activeSess.getUserAgent()) {
       activeSess.setUserAgent(cleanUa);
     }

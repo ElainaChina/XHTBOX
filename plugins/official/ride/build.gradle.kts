@@ -4,10 +4,10 @@ plugins {
 }
 
 android {
-    namespace = "io.github.whywood.superpi.plugin.ride"
+    namespace = "io.github.sadami3066.sora.plugin.ride"
     compileSdk = 36
     defaultConfig {
-        applicationId = "io.github.whywood.superpi.plugin.ride"
+        applicationId = "io.github.sadami3066.sora.plugin.ride"
         minSdk = 29
         targetSdk = 36
         versionCode = 10
@@ -28,9 +28,9 @@ kotlin {
 }
 
 dependencies {
-    compileOnly("io.github.sadami3066.superpi:plugin-api:2.0.1")
-    compileOnly("io.github.sadami3066.superpi:design:1.0.0")
-    testImplementation("io.github.sadami3066.superpi:plugin-api:2.0.1")
+    compileOnly("io.github.sadami3066.sora:plugin-api:2.0.2")
+    compileOnly("io.github.sadami3066.sora:design:1.1.0")
+    testImplementation("io.github.sadami3066.sora:plugin-api:2.0.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")

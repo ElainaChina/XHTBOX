@@ -22,7 +22,7 @@ The black robot is always drawn on a white circular tile in both light and dark 
 
 ## Wordmark
 
-The in-app wordmark is rendered in Compose by `DdWordmark` in the `design` module as `PI.`; it uses the current theme's ink and accent colors. The drawer brand mark renders `Super PI.` and places `drawable-nodpi/v2_wave` in a white circle before it.
+The in-app wordmark is rendered in Compose by `DdWordmark` in the `design` module as `Sora.`; it uses the current theme's ink and accent colors. The drawer brand mark renders `Sora.` and places `drawable-nodpi/v2_wave` in a white circle before it.
 
 ## Fonts
 

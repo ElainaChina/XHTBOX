@@ -138,7 +138,7 @@
 
     <string name="agreement_intro">By using this app, you agree to the following.</string>
     <string name="agreement_data_title">Data &amp; Privacy</string>
-    <string name="agreement_data_local">Conversations, files, API keys, and OAuth and connector credentials are stored only in the app\'s private directory and are never uploaded to PI\'s servers.</string>
+    <string name="agreement_data_local">Conversations, files, API keys, and OAuth and connector credentials are stored only in the app\'s private directory and are never uploaded to Sora\'s servers.</string>
     <string name="agreement_data_provider">Conversation content is sent only to the model provider you choose; Sora keeps no copy on its servers.</string>
     <string name="agreement_data_connectors">Content read through connectors becomes part of your chat history and may be sent to the model provider with the conversation.</string>
     <string name="agreement_data_tracking">No analytics, advertising, or third-party tracking SDKs are included.</string>

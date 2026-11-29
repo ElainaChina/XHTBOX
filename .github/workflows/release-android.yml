@@ -1,7 +1,7 @@
 name: Release · Android
 
 # Triggered by pushing a semver tag vX.Y.Z or via manual dispatch.
-# Note: in-app updater tracks /releases/latest and selects PI-X.Y.Z.apk; release body is displayed verbatim.
+# Note: in-app updater tracks /releases/latest and selects Sora-X.Y.Z.apk; release body is displayed verbatim.
 on:
   push:
     tags:
@@ -60,8 +60,8 @@ jobs:
       - name: Ensure Android SDK 36
         run: |
           source apps/android/scripts/env.sh
-          SDK_ROOT="$(superpi_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
-          superpi_ensure_sdk_components "$SDK_ROOT"
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          sora_ensure_sdk_components "$SDK_ROOT"
 
       - name: Run full Android checks
         run: ./apps/android/scripts/check.sh --full
@@ -100,7 +100,7 @@ jobs:
           NOTES_FILE: ${{ steps.meta.outputs.notes }}
         run: |
           mkdir -p "$RUNNER_TEMP/dist"
-          APK="PI-${VERSION}.apk"
+          APK="Sora-${VERSION}.apk"
           cp apps/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dist/$APK"
           (cd "$RUNNER_TEMP/dist" && sha256sum "$APK" > SHA256SUMS.txt)
           gh release create "$TAG_NAME" "$RUNNER_TEMP/dist/$APK" "$RUNNER_TEMP/dist/SHA256SUMS.txt" \

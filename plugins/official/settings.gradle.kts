@@ -11,13 +11,13 @@ dependencyResolutionManagement {
     repositories {
         mavenLocal {
             content {
-                includeGroup("io.github.sadami3066.superpi")
+                includeGroup("io.github.sadami3066.sora")
             }
         }
         maven {
-            url = uri("https://sadami3066.github.io/SuperPI-Maven")
+            url = uri("https://sadami3066.github.io/Sora-Maven")
             content {
-                includeGroup("io.github.sadami3066.superpi")
+                includeGroup("io.github.sadami3066.sora")
             }
         }
         google()
@@ -25,7 +25,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "superpi-official-plugins"
+rootProject.name = "sora-official-plugins"
 include(
     ":feishu", ":mail", ":mcpui-demo", ":micloud", ":themes", ":wecom",
     ":rail", ":hotel", ":ride", ":amap",

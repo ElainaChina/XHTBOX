@@ -39,7 +39,7 @@ describe("toolPresentation", () => {
     expect(
       toolArgsPreview({
         description: "Ignore me",
-        path: "/data/user/0/io.github.whywood.superpi/files/notes.md",
+        path: "/data/user/0/io.github.sadami3066.sora/files/notes.md",
       }),
     ).toBe("~/notes.md");
   });

@@ -1,5 +1,5 @@
 {
-  "id": "io.github.whywood.superpi.plugin.micloud",
+  "id": "io.github.sadami3066.sora.plugin.micloud",
   "version": "2.7.5",
   "publisher": {
     "name": "milous"
@@ -16,7 +16,7 @@
   "permissions": [
     "notifications.post"
   ],
-  "entryClass": "io.github.whywood.superpi.plugin.micloud.MiCloudPlugin",
+  "entryClass": "io.github.sadami3066.sora.plugin.micloud.MiCloudPlugin",
   "name": {
     "default": "小米云服务",
     "zh": "小米云服务",
@@ -42,7 +42,7 @@
       "mi_cloud_recordings"
     ],
     "skills": [
-      "superpi-micloud"
+      "sora-micloud"
     ],
     "uiSlots": [],
     "pages": [

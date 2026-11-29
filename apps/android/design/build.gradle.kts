@@ -9,7 +9,7 @@ val designVersion: String = providers.gradleProperty("designVersion")
     .getOrElse("1.1.0")
 
 android {
-    namespace = "io.github.whywood.superpi.design"
+    namespace = "io.github.sadami3066.sora.design"
     compileSdk = 36
 
     defaultConfig {
@@ -50,8 +50,8 @@ dependencies {
     testImplementation(libs.junit)
 }
 
-val publishGroup = providers.gradleProperty("superpiPublishGroup")
-    .getOrElse("io.github.sadami3066.superpi")
+val publishGroup = providers.gradleProperty("soraPublishGroup")
+    .getOrElse("io.github.sadami3066.sora")
 group = publishGroup
 version = designVersion
 
@@ -70,9 +70,9 @@ afterEvaluate {
                 artifactId = "design"
                 version = designVersion
                 pom {
-                    name.set("Super PI Agent Design")
-                    description.set("Super PI Agent design system components shared with plugin UIs")
-                    url.set("https://github.com/Sadami3066/SuperPI")
+                    name.set("Sora Design")
+                    description.set("Sora design system components shared with plugin UIs")
+                    url.set("https://github.com/Sadami3066/Sora")
                 }
             }
         }

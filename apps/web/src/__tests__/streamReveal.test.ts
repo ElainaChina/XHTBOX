@@ -40,7 +40,7 @@ describe("streamReveal", () => {
 
   it("splits staggered zero-alpha units separately so rAF opacity never jumps ahead and snaps back", () => {
     const animator = new StreamTextFadeAnimator();
-    const chunks = ["Hello", " world", " from", " SuperPI", " streaming!"];
+    const chunks = ["Hello", " world", " from", " Sora", " streaming!"];
     let text = "";
     const maxObservedAlpha = new Map<number, number>();
 

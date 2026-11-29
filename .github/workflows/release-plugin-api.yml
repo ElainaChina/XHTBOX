@@ -37,8 +37,8 @@ jobs:
       - name: Ensure Android SDK 36
         run: |
           source apps/android/scripts/env.sh
-          SDK_ROOT="$(superpi_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
-          superpi_ensure_sdk_components "$SDK_ROOT"
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          sora_ensure_sdk_components "$SDK_ROOT"
 
       - name: Resolve publish versions
         id: meta
@@ -63,15 +63,15 @@ jobs:
               "-PdesignVersion=${DESIGN_VER}" --no-daemon
           fi
 
-      - name: Checkout SuperPI-Maven
+      - name: Checkout Sora-Maven
         uses: actions/checkout@v7
         with:
-          repository: Sadami3066/SuperPI-Maven
+          repository: Sadami3066/Sora-Maven
           path: maven-repo
           ssh-key: ${{ secrets.MAVEN_DEPLOY_KEY }}
           persist-credentials: true
 
-      - name: Sync artifacts and push to SuperPI-Maven
+      - name: Sync artifacts and push to Sora-Maven
         env:
           API_VER: ${{ steps.meta.outputs.api_version }}
           DESIGN_VER: ${{ steps.meta.outputs.design_version }}

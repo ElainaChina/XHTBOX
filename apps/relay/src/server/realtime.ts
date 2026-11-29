@@ -23,7 +23,7 @@ import {
   type SuperHostInfo,
   type SyncEventFrame,
   type UserProfileDto,
-} from '@superpi/protocol'
+} from '@sora/protocol'
 import type { RelayStore } from './store.ts'
 import { sha256 } from './auth.ts'
 

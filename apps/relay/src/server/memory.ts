@@ -33,7 +33,7 @@ import {
   type MemoryV3PushRejectedOp,
   type MemoryV3PushRequest,
   type MemoryV3PushResponse,
-} from '@superpi/protocol'
+} from '@sora/protocol'
 
 export class MemoryRequestError extends Error {
   constructor(message: string) {

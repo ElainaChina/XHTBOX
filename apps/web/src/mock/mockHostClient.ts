@@ -672,7 +672,7 @@ export class MockHostClient extends HostClient {
 
   override async generatePairCode(): Promise<{ link: string; expiresAt?: number | null }> {
     return {
-      link: "superpi://pair?origin=https%3A%2F%2Frelay.superpi.space&code=DEMO-8492",
+      link: "sora://pair?origin=https%3A%2F%2Frelay.sora.space&code=DEMO-8492",
       expiresAt: Date.now() + 300_000,
     };
   }
@@ -934,7 +934,7 @@ export class MockHostClient extends HostClient {
   }
 
   override async exportMemoryMarkdown(): Promise<string> {
-    return "# SuperPI Memory Export\n\n- 界面与产品偏好\n";
+    return "# Sora Memory Export\n\n- 界面与产品偏好\n";
   }
 
   override async listSkills(): Promise<HostInstalledSkillDto[]> {
@@ -1022,7 +1022,7 @@ export class MockHostClient extends HostClient {
       cronExpression: body.cronExpression ?? null,
       enabled: body.enabled ?? true,
       sessionId: body.sessionId ?? "mock-sess-design-review",
-      cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+      cwd: "/home/whywood/project/SuperPI_Space/Sora",
       nextRunAt: Date.now() + 3_600_000,
     };
     this.data.timers.push(created);
@@ -1067,7 +1067,7 @@ export class MockHostClient extends HostClient {
   override async listBotFiles(botId: string, relPath = ""): Promise<HostWorkspaceFileListResponse> {
     return {
       botId,
-      root: "/home/whywood/project/SuperPI_Space/SuperPI",
+      root: "/home/whywood/project/SuperPI_Space/Sora",
       path: relPath,
       entries: [
         { name: "apps", path: "apps", isDirectory: true, sizeBytes: 0, modifiedAt: Date.now() - 300_000 },

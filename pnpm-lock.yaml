@@ -189,7 +189,7 @@ importers:
 
   apps/relay:
     dependencies:
-      '@superpi/protocol':
+      '@sora/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       ws:

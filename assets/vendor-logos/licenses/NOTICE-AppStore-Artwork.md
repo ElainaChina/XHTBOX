@@ -10,6 +10,6 @@
 
 Search method: `https://itunes.apple.com/search?term=<localized name>&country=cn&entity=software&limit=5`.
 
-**License and usage limits**: these graphics are not open-source assets. Apple's public icons are used only to represent the corresponding apps; the Feishu, WeCom, and WeChat marks and trademarks belong to ByteDance and Tencent respectively. This directory is used inside Super PI Agent only to identify vendors and plugins (matching how the app displays third-party services); it is not committed to the repository. Replace these assets with licensed material before public distribution or commercial use; the original upstream JPEGs are kept under `upstream/` for review and replacement.
+**License and usage limits**: these graphics are not open-source assets. Apple's public icons are used only to represent the corresponding apps; the Feishu, WeCom, and WeChat marks and trademarks belong to ByteDance and Tencent respectively. This directory is used inside Sora only to identify vendors and plugins (matching how the app displays third-party services); it is not committed to the repository. Replace these assets with licensed material before public distribution or commercial use; the original upstream JPEGs are kept under `upstream/` for review and replacement.
 
 Processing: Feishu and WeCom had their white backgrounds removed with corner flood-fill; WeChat had its green background removed, the mark kept, and recolored to WeChat green `#07C160`; all three were trimmed, centered, and exported as transparent 512/256/192 PNG files.

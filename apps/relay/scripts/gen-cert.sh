@@ -2,18 +2,18 @@
 set -euo pipefail
 
 out_dir=${1:-./certs}
-extra_ips=${SUPERPI_CERT_IPS:-}
-days=${SUPERPI_CERT_DAYS:-3650}
+extra_ips=${SORA_CERT_IPS:-${SUPERPI_CERT_IPS:-}}
+days=${SORA_CERT_DAYS:-${SUPERPI_CERT_DAYS:-3650}}
 
 mkdir -p "$out_dir"
 
 openssl req -x509 -newkey rsa:4096 -sha256 -days "$days" -nodes \
   -keyout "$out_dir/ca.key" -out "$out_dir/ca.crt" \
-  -subj "/CN=SuperPI Relay CA" >/dev/null 2>&1
+  -subj "/CN=Sora Relay CA" >/dev/null 2>&1
 
 openssl req -newkey rsa:2048 -sha256 -nodes \
   -keyout "$out_dir/server.key" -out "$out_dir/server.csr" \
-  -subj "/CN=superpi-relay" >/dev/null 2>&1
+  -subj "/CN=sora-relay" >/dev/null 2>&1
 
 san="IP:127.0.0.1,DNS:localhost"
 for ip in $extra_ips; do

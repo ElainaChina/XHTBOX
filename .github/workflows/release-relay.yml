@@ -45,23 +45,23 @@ jobs:
       - name: Install dependencies & verify
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter @superpi/protocol typecheck
-          pnpm --filter @superpi/protocol test
-          pnpm --filter @superpi/relay typecheck
-          pnpm --filter @superpi/relay test
+          pnpm --filter @sora/protocol typecheck
+          pnpm --filter @sora/protocol test
+          pnpm --filter @sora/relay typecheck
+          pnpm --filter @sora/relay test
 
       - name: Package relay tarball
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          mkdir -p "$RUNNER_TEMP/stage/superpi-relay-${VERSION}" "$RUNNER_TEMP/dist"
-          STAGE="$RUNNER_TEMP/stage/superpi-relay-${VERSION}"
+          mkdir -p "$RUNNER_TEMP/stage/sora-relay-${VERSION}" "$RUNNER_TEMP/dist"
+          STAGE="$RUNNER_TEMP/stage/sora-relay-${VERSION}"
           cp package.json pnpm-workspace.yaml pnpm-lock.yaml LICENSE "$STAGE/"
           mkdir -p "$STAGE/apps" "$STAGE/packages"
           cp -r apps/relay "$STAGE/apps/relay"
           cp -r packages/protocol "$STAGE/packages/protocol"
           rm -rf "$STAGE/apps/relay/node_modules" "$STAGE/packages/protocol/node_modules"
-          tar -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/superpi-relay-${VERSION}.tar.gz" "superpi-relay-${VERSION}"
+          tar -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/dist/sora-relay-${VERSION}.tar.gz" "sora-relay-${VERSION}"
           (cd "$RUNNER_TEMP/dist" && sha256sum *.tar.gz > SHA256SUMS.txt)
 
       - name: Log in to GHCR
@@ -78,8 +78,8 @@ jobs:
           file: apps/relay/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ steps.meta.outputs.owner }}/superpi-relay:${{ steps.meta.outputs.version }}
-            ghcr.io/${{ steps.meta.outputs.owner }}/superpi-relay:latest
+            ghcr.io/${{ steps.meta.outputs.owner }}/sora-relay:${{ steps.meta.outputs.version }}
+            ghcr.io/${{ steps.meta.outputs.owner }}/sora-relay:latest
 
       - name: Publish GitHub Release (never override Android latest)
         env:
@@ -88,8 +88,8 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           gh release create "$TAG_NAME" \
-            "$RUNNER_TEMP/dist/superpi-relay-${VERSION}.tar.gz" \
+            "$RUNNER_TEMP/dist/sora-relay-${VERSION}.tar.gz" \
             "$RUNNER_TEMP/dist/SHA256SUMS.txt" \
             --latest=false \
-            --title "SuperPI Relay ${VERSION}" \
+            --title "Sora Relay ${VERSION}" \
             --generate-notes

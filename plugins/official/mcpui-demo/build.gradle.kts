@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.whywood.superpi.plugin.mcpuidemo"
+    namespace = "io.github.sadami3066.sora.plugin.mcpuidemo"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.whywood.superpi.plugin.mcpuidemo"
+        applicationId = "io.github.sadami3066.sora.plugin.mcpuidemo"
         minSdk = 29
         targetSdk = 36
         versionCode = 2
@@ -38,8 +38,8 @@ kotlin {
 }
 
 dependencies {
-    compileOnly("io.github.sadami3066.superpi:plugin-api:2.0.1")
-    compileOnly("io.github.sadami3066.superpi:design:1.0.0")
+    compileOnly("io.github.sadami3066.sora:plugin-api:2.0.2")
+    compileOnly("io.github.sadami3066.sora:design:1.1.0")
 }
 
 apply(from = rootProject.file("gradle/plugin-bundle.gradle.kts"))

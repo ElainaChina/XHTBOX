@@ -60,17 +60,17 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm check:ts
-          pnpm --filter @superpi/desktop build
+          pnpm --filter @sora/desktop build
 
       - name: Package self-contained Host sidecar (jlink)
         shell: bash
-        run: ./gradlew -Psuperpi.hostOnly=true -Psuperpi.strictBoundaries=true -PsuperpiTargetPlatform=${{ matrix.target_platform }} :apps:host:packageHostDist --no-daemon
+        run: ./gradlew -Psora.hostOnly=true -Psora.strictBoundaries=true -PsoraTargetPlatform=${{ matrix.target_platform }} :apps:host:packageHostDist --no-daemon
 
       - name: Stage sidecar into Electron resources
         shell: bash
         env:
-          SUPERPI_TARGET_PLATFORM: ${{ matrix.target_platform }}
-        run: pnpm --filter @superpi/desktop stage:sidecar
+          SORA_TARGET_PLATFORM: ${{ matrix.target_platform }}
+        run: pnpm --filter @sora/desktop stage:sidecar
 
       - name: Build Electron desktop bundle
         shell: bash

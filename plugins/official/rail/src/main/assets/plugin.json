@@ -1,5 +1,5 @@
 {
-  "id": "io.github.whywood.superpi.plugin.rail",
+  "id": "io.github.sadami3066.sora.plugin.rail",
   "version": "1.4.0",
   "apiLevel": 7,
   "minHostVersion": "2.0.0",
@@ -9,7 +9,7 @@
     "settings",
     "ui"
   ],
-  "entryClass": "io.github.whywood.superpi.plugin.rail.RailPlugin",
+  "entryClass": "io.github.sadami3066.sora.plugin.rail.RailPlugin",
   "name": {
     "default": "12306铁路",
     "zh": "12306铁路",

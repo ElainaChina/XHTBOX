@@ -18,12 +18,12 @@ val verifyPackageBoundaries = tasks.register("verifyPackageBoundaries") {
         layout.projectDirectory.dir("$module/src/main/kotlin")
     }
     val allowlistFile = layout.projectDirectory.file("gradle/package-boundaries.allow")
-    val strictBoundaries = providers.gradleProperty("superpi.strictBoundaries").orNull == "true"
+    val strictBoundaries = providers.gradleProperty("sora.strictBoundaries").orNull == "true"
     inputs.files(sourceRoots.values)
     inputs.file(allowlistFile)
     inputs.property("strictBoundaries", strictBoundaries)
     doLast {
-        val base = "io.github.whywood.superpi"
+        val base = "io.github.sadami3066.sora"
         val allowlist = allowlistFile.asFile.readLines()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -50,11 +50,11 @@ val verifyPackageBoundaries = tasks.register("verifyPackageBoundaries") {
                     if (!line.startsWith("import ")) return@forEach
                     val imported = line.removePrefix("import ").removePrefix("import\t").substringBefore(" as ").trim()
                     if (!imported.startsWith(base)) return@forEach
-                    if (module != "app" && (imported == "$base.AppGraph" || imported == "$base.SuperPIApplication" || imported.startsWith("$base.ui."))) {
+                    if (module != "app" && (imported == "$base.AppGraph" || imported == "$base.SoraApplication" || imported.startsWith("$base.ui."))) {
                         check("$module/$relative|$imported", "module $module")
                     }
                     if (module == "app" && packageName.startsWith("$base.ui.")) {
-                        if (imported == "$base.AppGraph" || imported == "$base.SuperPIApplication") {
+                        if (imported == "$base.AppGraph" || imported == "$base.SoraApplication") {
                             check("ui/$relative|$imported", "shell access from ui")
                         }
                         val parts = imported.split('.')
@@ -77,7 +77,7 @@ val verifyPackageBoundaries = tasks.register("verifyPackageBoundaries") {
                 }
             }
         }
-        logger.lifecycle("Package boundaries: composition layer (ui.navigation/ui.shell) may import features; ui may never import AppGraph/SuperPIApplication or assistant; assistant/floating may not import ui.chat")
+        logger.lifecycle("Package boundaries: composition layer (ui.navigation/ui.shell) may import features; ui may never import AppGraph/SoraApplication or assistant; assistant/floating may not import ui.chat")
         val stale = allowlist - observed
         if (stale.isNotEmpty()) {
             val message = "Package boundary allowlist has ${stale.size} stale entries (remove them):\n" +
@@ -111,7 +111,7 @@ val verifyDocFacts = tasks.register("verifyDocFacts") {
         }
         val sdkVersion = Regex("pi = \"v?([^\"]+)\"").find(versionCatalog.asFile.readText())
             ?.groupValues?.get(1) ?: error("cannot read pi version from gradle/libs.versions.toml")
-        check(noticesRoot.asFile.readText().contains("pi2kotlin SDK $sdkVersion")) {
+        check(noticesRoot.asFile.readText().contains("sora-sdk SDK $sdkVersion")) {
             "THIRD_PARTY_NOTICES.md 的 SDK 版本与 gradle/libs.versions.toml 的 pi($sdkVersion) 不一致"
         }
         logger.lifecycle("Doc facts verified (SDK $sdkVersion)")

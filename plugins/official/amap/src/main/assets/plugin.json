@@ -1,5 +1,5 @@
 {
-  "id": "io.github.whywood.superpi.plugin.amap",
+  "id": "io.github.sadami3066.sora.plugin.amap",
   "version": "1.5.4",
   "apiLevel": 7,
   "minHostVersion": "2.0.0",
@@ -11,7 +11,7 @@
     "ui",
     "images"
   ],
-  "entryClass": "io.github.whywood.superpi.plugin.amap.AmapPlugin",
+  "entryClass": "io.github.sadami3066.sora.plugin.amap.AmapPlugin",
   "name": {
     "default": "高德地图",
     "zh": "高德地图",
@@ -45,7 +45,7 @@
       "amap_weather"
     ],
     "skills": [
-      "superpi-amap"
+      "sora-amap"
     ],
     "uiSlots": [],
     "pages": [

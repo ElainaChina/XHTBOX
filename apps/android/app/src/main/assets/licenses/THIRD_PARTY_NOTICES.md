@@ -1,11 +1,11 @@
-# Third-Party Notices — Super PI Agent
+# Third-Party Notices — Sora
 
-Super PI Agent's own code is Copyright 2026 The Super PI Agent Authors, licensed under the Apache License 2.0 (see `LICENSE`).
+Sora's own code is Copyright 2026 The Sora Authors, licensed under the Apache License 2.0 (see `LICENSE`).
 Third-party components included in this repository and in the APK belong to their respective rights holders, are distributed under their own licenses, and are **not covered by Apache-2.0**.
 
 - Full license texts in the repository: `app/src/main/assets/licenses/`, `design/src/main/assets/licenses/`, `shell/src/main/assets/licenses/`
 - Path inside the APK: `assets/licenses/` (the directories above are merged at build time)
-- Contact and GPL/LGPL source requests (written offer): <https://github.com/Sadami3066/SuperPI/issues>
+- Contact and GPL/LGPL source requests (written offer): <https://github.com/Sadami3066/Sora/issues>
 - This file is packaged into the APK as `assets/licenses/THIRD_PARTY_NOTICES.md`
 
 ## 0. Distribution Obligations at a Glance
@@ -17,7 +17,7 @@ Not legal advice; the full text of each license governs. The summary below cover
 | PRoot, PRoot loader | GPL-2.0-or-later | May be aggregated and distributed with the app as standalone executables; PRoot's own code cannot be closed source | Include the full license text; provide the complete corresponding source (including the build script and talloc) or a valid written offer; state any modifications |
 | The 8 GPL-2.0-only packages in the Alpine rootfs (busybox, apk-tools, etc.) | GPL-2.0-only | The rootfs is aggregated and distributed as a data package; the code of these packages cannot be closed source | Include the full license text; provide the corresponding source (aports v3.24.2 and upstream tarballs) |
 | talloc 2.4.2 | LGPL-3.0-or-later | May be linked and distributed with proprietary programs (static linking requires providing the materials needed to relink) | Include the full license text; provide the library source; do not restrict user replacement/relinking |
-| pi2kotlin SDK | MIT | Closed-source use and redistribution permitted | Keep the copyright notice and the full license text |
+| sora-sdk SDK | MIT | Closed-source use and redistribution permitted | Keep the copyright notice and the full license text |
 | AndroidX / Compose / Kotlin / kotlinx.coroutines / Okio / WebKit / AndroidX SQLite | Apache-2.0 (+ Public Domain for SQLite C source) | Closed-source use and redistribution permitted | Keep a copy of the license; keep any upstream NOTICE file |
 | libadb-android 3.1.1 / AdbLib | Apache-2.0 / BSD-3-Clause | Closed-source use and redistribution permitted | Keep the copyright notices and full license texts; this project uses it under Apache-2.0 |
 | spake2-android 2.2.1 | LGPL-3.0 | May be linked and distributed with the app; requires providing the library source and relinking conditions | Include the full license text; provide the source; do not restrict user replacement/relinking |
@@ -84,16 +84,16 @@ Not legal advice; the full text of each license governs. The summary below cover
 
 ### 1.4 Written Offer (GPL / LGPL Corresponding Source)
 
-For at least three years from the date this APK was first distributed, any third party may request the complete corresponding source for the GPL/LGPL components listed in sections 1.1–1.3 at no charge through <https://github.com/Sadami3066/SuperPI/issues>: the OpenMinis/proot source snapshot, the `deps/build_proot.sh` build script, the Termux PRoot loader source, the talloc 2.4.2 source tarball, Alpine aports v3.24.2, and the upstream source of each package; if provided on physical media, only the cost of the media and shipping is charged.
+For at least three years from the date this APK was first distributed, any third party may request the complete corresponding source for the GPL/LGPL components listed in sections 1.1–1.3 at no charge through <https://github.com/Sadami3066/Sora/issues>: the OpenMinis/proot source snapshot, the `deps/build_proot.sh` build script, the Termux PRoot loader source, the talloc 2.4.2 source tarball, Alpine aports v3.24.2, and the upstream source of each package; if provided on physical media, only the cost of the media and shipping is charged.
 
 ## 2. Code Libraries Compiled into the APK
 
-### 2.1 pi2kotlin SDK 0.7.1 (SuperPI-KotlinSDK)
+### 2.1 sora-sdk SDK 0.7.1 (Sora-KotlinSDK)
 
-- Artifacts: `io.github.whywood.superpi.sdk:pi-coding-agent-android:0.7.1`, `pi-ai-android`, `pi-agent-android`, `pi-mcp-android` (published to SuperPI-Maven)
+- Artifacts: `io.github.sadami3066.sora.sdk:pi-coding-agent-android:0.7.1`, `pi-ai-android`, `pi-agent-android`, `pi-mcp-android` (published to Sora-Maven)
 - Copyright lines: `Copyright (c) 2026 pi2kotlin contributors`, `Copyright (c) 2025 Mario Zechner and pi contributors`
 - License: MIT
-- Source: <https://github.com/Sadami3066/SuperPI-KotlinSDK> tag `v0.7.1` (`LICENSE`)
+- Source: <https://github.com/Sadami3066/Sora-KotlinSDK> tag `v0.7.1` (`LICENSE`)
 - Declared in this repository: `gradle/libs.versions.toml` (`pi = "0.7.1"`; dependency coordinates in `[libraries]` in the same file)
 - Full license text: `licenses/pi2kotlin-MIT.txt`
 - Note: the upstream AAR/POM carries no LICENSE/NOTICE metadata; this entry provides the copyright and license notices required when distributing the binary.
@@ -274,7 +274,7 @@ Every file below is a direct download from the official release address (terms n
 | `licenses/BSD-2-Clause.txt` | <https://spdx.org/licenses/BSD-2-Clause.txt> (downloaded file sha256 `ffcd6a8c421ee58d9f85b115ee0642805be3b497d2023565739622f044dc11e2`) | `0b86240ad7fea85ddf41452089afc233637d0879dc833cf425d73dac9fd4dee0` |
 | `licenses/BSD-3-Clause.txt` | <https://spdx.org/licenses/BSD-3-Clause.txt> (downloaded file sha256 `0fe4dd6931c4c2fc418940de41074fa3c506cad24bfd891743ea7f2fcfe631ef`) | `7d4b8b9f72b9a4795b33e71ab9fcddd8df245b2a609aa82fd455270e103b70a8` |
 | `licenses/Bouncy-Castle.txt` | <https://www.bouncycastle.org/licence.html> | c61027784b36d538c8ca196869d6a3e3f3937e3cd0e5869c38c1c10bdbb6723d |
-| `licenses/pi2kotlin-MIT.txt` | <https://raw.githubusercontent.com/Sadami3066/SuperPI-KotlinSDK/94f300abef96516204358a8fe549f9d774c373df/LICENSE> | `8a9a64220cdc0d7201389aeb34ffd627e73d160abf26ccfdc415928594ecbd53` |
+| `licenses/pi2kotlin-MIT.txt` | <https://raw.githubusercontent.com/Sadami3066/Sora-KotlinSDK/94f300abef96516204358a8fe549f9d774c373df/LICENSE> | `8a9a64220cdc0d7201389aeb34ffd627e73d160abf26ccfdc415928594ecbd53` |
 | `licenses/lobehub-MIT.txt` | <https://raw.githubusercontent.com/lobehub/lobe-icons/680f1d7f95b5ae6a494fe43539da8a992f17b53d/LICENSE> | `add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a` |
 | `licenses/lora-OFL.txt` | <https://raw.githubusercontent.com/google/fonts/main/ofl/lora/OFL.txt> (byte-identical to the OFL.txt in cyrealtype/Lora-Cyrillic) | `1d9a970809ac804b582a6ce7f0ebc4e7fefcbfd7ff6299cad35ee656a21be716` |
 | `licenses/manrope-OFL.txt` | <https://raw.githubusercontent.com/google/fonts/main/ofl/manrope/OFL.txt> | `58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b` |
@@ -287,10 +287,10 @@ Note: `licenses/PRoot-GPL-2.0.txt` is the upstream PRoot COPYING (the full GPL-2
 
 ## 7. Change Log
 
-- 2026-10-30: First version. Covered PRoot/loader/Alpine in the APK, pi2kotlin SDK, AndroidX/Compose/Kotlin/kotlinx/Okio/WebKit, DataStore proto-lite, two fonts, Tabler/LobeHub/Radius and vendor icons; added the full GPL/LGPL/MIT/OFL/Apache/MPL/Zlib/BSD license texts.
+- 2026-10-30: First version. Covered PRoot/loader/Alpine in the APK, sora-sdk SDK, AndroidX/Compose/Kotlin/kotlinx/Okio/WebKit, DataStore proto-lite, two fonts, Tabler/LobeHub/Radius and vendor icons; added the full GPL/LGPL/MIT/OFL/Apache/MPL/Zlib/BSD license texts.
 - 2026-10-31: Added the embedded wireless debugging dependencies (libadb-android, spake2-android, Bouncy Castle, hiddenapibypass, OkHttp); removed the Shizuku dependency; added the full Bouncy Castle license text and JitPack/Maven sources.
-- 2026-11-01: Upgraded pi2kotlin SDK to 0.3.0, updating artifacts and source commits.
-- 2026-11-01: Upgraded pi2kotlin SDK to 0.4.0, updating artifacts and source commits.
+- 2026-11-01: Upgraded sora-sdk SDK to 0.3.0, updating artifacts and source commits.
+- 2026-11-01: Upgraded sora-sdk SDK to 0.4.0, updating artifacts and source commits.
 - 2026-11-05: Added two OFL-1.1 fonts, Open Runde (Regular/Medium/Semibold, static OTF) and Fredoka (`wght`/`wdth` variable TTF), with copyright lines, upstream sources and commits, file sha256 values, and full license texts; made Open Runde the default font.
-- 2026-11-09: Upgraded pi2kotlin SDK to 0.6.2 (JitPack coordinate `com.github.Sadami3066.SuperPI-KotlinSDK`), updating artifacts, source commits, and version declarations.
-- 2026-11-11: Upgraded pi2kotlin SDK to 0.6.3 (tag `v0.6.3`, commit `df388d6d737ee079303e4e4acb5776d9ee62746f`), updating artifact coordinates and version declarations.
+- 2026-11-09: Upgraded sora-sdk SDK to 0.6.2 (JitPack coordinate `com.github.Sadami3066.Sora-KotlinSDK`), updating artifacts, source commits, and version declarations.
+- 2026-11-11: Upgraded sora-sdk SDK to 0.6.3 (tag `v0.6.3`, commit `df388d6d737ee079303e4e4acb5776d9ee62746f`), updating artifact coordinates and version declarations.

@@ -32,8 +32,8 @@ kotlin {
 }
 
 application {
-    mainClass.set("io.github.whywood.superpi.host.MainKt")
-    applicationName = "super-pi"
+    mainClass.set("io.github.sadami3066.sora.host.MainKt")
+    applicationName = "sora"
 }
 
 val generateBrandBuildInfo = tasks.register("generateBrandBuildInfo") {
@@ -42,7 +42,7 @@ val generateBrandBuildInfo = tasks.register("generateBrandBuildInfo") {
     inputs.property("appVersion", appVersion)
     outputs.dir(outDir)
     doLast {
-        val file = outDir.get().file("super-pi-build.properties").asFile
+        val file = outDir.get().file("sora-build.properties").asFile
         file.parentFile.mkdirs()
         file.writeText("version=$appVersion\n")
     }
@@ -119,7 +119,7 @@ abstract class PackageHostDistTask : DefaultTask() {
             ?: error("jlink not found (requires JDK 17+ with jlink in JAVA_HOME/bin or PATH)")
         val compressFlag = if (detectJlinkMajorVersion(jlink) >= 21) "--compress=zip-6" else "--compress=2"
         val root = outputDir.get().asFile
-        val bundleName = "super-pi-${appVersion.get()}-$target"
+        val bundleName = "sora-${appVersion.get()}-$target"
         val stageDir = File(root, bundleName)
         val runtimeDir = File(stageDir, "runtime")
         val binDir = File(stageDir, "bin")
@@ -165,15 +165,16 @@ abstract class PackageHostDistTask : DefaultTask() {
         }
 
         if (isWindows) {
-            val bat = File(binDir, "super-pi.bat")
+            val bat = File(binDir, "sora.bat")
             bat.writeText(
                 """@echo off
 setlocal
 for %%I in ("%~dp0..") do set "APP_HOME=%%~fI"
 set "JAVA_BIN=%APP_HOME%\runtime\bin\java.exe"
-set "JVM_OPTS=%SUPER_PI_JVM_OPTS%"
+set "JVM_OPTS=%SORA_JVM_OPTS%"
+if not defined JVM_OPTS set "JVM_OPTS=%SUPER_PI_JVM_OPTS%"
 if not defined JVM_OPTS set "JVM_OPTS=-Xms64m -Xmx1g"
-"%JAVA_BIN%" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dsuperpi.launcher="%APP_HOME%\bin\super-pi.bat" %JVM_OPTS% -cp "%APP_HOME%\lib\*" ${mainClassName.get()} %*
+"%JAVA_BIN%" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dsora.launcher="%APP_HOME%\bin\sora.bat" %JVM_OPTS% -cp "%APP_HOME%\lib\*" ${mainClassName.get()} %*
 exit /b %errorlevel%
 """.replace("\n", "\r\n"),
                 Charsets.UTF_8,
@@ -183,7 +184,7 @@ exit /b %errorlevel%
             zipDirectory(stageDir, zipFile)
             logger.lifecycle("Packaged self-contained Windows bundle: ${zipFile.absolutePath}")
         } else {
-            val launcher = File(binDir, "super-pi")
+            val launcher = File(binDir, "sora")
             launcher.writeText(
                 """#!/usr/bin/env bash
 set -euo pipefail
@@ -195,7 +196,7 @@ while [ -h "${'$'}SOURCE" ]; do
 done
 APP_HOME="$(cd -P "$(dirname "${'$'}SOURCE")/.." && pwd)"
 JAVA_BIN="${'$'}APP_HOME/runtime/bin/java"
-exec "${'$'}JAVA_BIN" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dsuperpi.launcher="${'$'}APP_HOME/bin/super-pi" ${'$'}{SUPER_PI_JVM_OPTS:--Xms64m -Xmx1g} -cp "${'$'}APP_HOME/lib/*" ${mainClassName.get()} "${'$'}@"
+exec "${'$'}JAVA_BIN" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dsora.launcher="${'$'}APP_HOME/bin/sora" ${'$'}{SORA_JVM_OPTS:-${'$'}{SUPER_PI_JVM_OPTS:--Xms64m -Xmx1g}} -cp "${'$'}APP_HOME/lib/*" ${mainClassName.get()} "${'$'}@"
 """.trimIndent() + "\n",
             )
             launcher.setExecutable(true, false)
@@ -286,15 +287,15 @@ exec "${'$'}JAVA_BIN" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.enc
     }
 }
 
-val hostTargetPlatform = (findProperty("superpiTargetPlatform") as String?)
+val hostTargetPlatform = (findProperty("soraTargetPlatform") as String?)
     ?.takeIf { it.isNotBlank() }
     ?: PackageHostDistTask.detectHostTargetPlatform()
 
 val packageHostDist = tasks.register<PackageHostDistTask>("packageHostDist") {
     group = "distribution"
-    description = "Packages a self-contained super-pi bundle for the current OS/arch ($hostTargetPlatform) with a jlink runtime."
+    description = "Packages a self-contained sora bundle for the current OS/arch ($hostTargetPlatform) with a jlink runtime."
     dependsOn("installDist")
-    installDir.set(layout.buildDirectory.dir("install/super-pi"))
+    installDir.set(layout.buildDirectory.dir("install/sora"))
     appVersion.set(project.version.toString())
     mainClassName.set(application.mainClass)
     targetPlatform.set(hostTargetPlatform)

@@ -182,7 +182,7 @@ export function createMockDataBundle(): MockDataBundle {
     {
       id: "home",
       name: "Orbit Bot",
-      cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+      cwd: "/home/whywood/project/SuperPI_Space/Sora",
       isHome: true,
       intro: "主力开发与日常协作 Bot",
       defaultModel: "anthropic/claude-sonnet-4-5",
@@ -196,7 +196,7 @@ export function createMockDataBundle(): MockDataBundle {
     {
       id: "bot-arch",
       name: "前端架构师",
-      cwd: "/home/whywood/project/SuperPI_Space/SuperPI/apps/web",
+      cwd: "/home/whywood/project/SuperPI_Space/Sora/apps/web",
       isHome: false,
       intro: "专注桌面端信息架构、排印层次与无障碍审查",
       defaultModel: "openai/gpt-5.2",
@@ -210,7 +210,7 @@ export function createMockDataBundle(): MockDataBundle {
     {
       id: `remote:${MOCK_PHONE_DEVICE_ID}:bot-anon`,
       name: "千早爱音",
-      cwd: "/storage/emulated/0/SuperPI",
+      cwd: "/storage/emulated/0/Sora",
       isHome: false,
       avatar: ANON_AVATAR_SVG,
       intro: "主力手机上的日常与日程 Bot",
@@ -226,7 +226,7 @@ export function createMockDataBundle(): MockDataBundle {
     {
       id: `remote:${MOCK_ROOT_DEVICE_ID}:bot-nailong`,
       name: "奶隆",
-      cwd: "/data/local/tmp/superpi",
+      cwd: "/data/local/tmp/sora",
       isHome: false,
       intro: "拥有 root 权限的系统自动化 Bot",
       defaultModel: "google/gemini-2.5-pro",
@@ -241,7 +241,7 @@ export function createMockDataBundle(): MockDataBundle {
     {
       id: `remote:${MOCK_ROOT_DEVICE_ID}:bot-naiwa`,
       name: "奶蛙",
-      cwd: "/data/local/tmp/superpi/wechat",
+      cwd: "/data/local/tmp/sora/wechat",
       isHome: false,
       intro: "专门负责微信聊天记录检索与归档",
       defaultModel: "google/gemini-2.5-pro",
@@ -266,8 +266,8 @@ export function createMockDataBundle(): MockDataBundle {
         id: richSessionId,
         title: "桌面端去 AI 味视觉方案对比",
         updatedAt: NOW - 4 * MIN,
-        filePath: "/home/whywood/.superpi/sessions/mock-sess-design-review.jsonl",
-        cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+        filePath: "/home/whywood/.sora/sessions/mock-sess-design-review.jsonl",
+        cwd: "/home/whywood/project/SuperPI_Space/Sora",
         pinned: true,
         archived: false,
         memoryExcluded: false,
@@ -278,8 +278,8 @@ export function createMockDataBundle(): MockDataBundle {
         id: quickSessionId,
         title: "跨端 Super 主设备切换状态确认",
         updatedAt: NOW - 48 * MIN,
-        filePath: "/home/whywood/.superpi/sessions/mock-sess-mesh-sync.jsonl",
-        cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+        filePath: "/home/whywood/.sora/sessions/mock-sess-mesh-sync.jsonl",
+        cwd: "/home/whywood/project/SuperPI_Space/Sora",
         pinned: false,
         archived: false,
         memoryExcluded: false,
@@ -291,8 +291,8 @@ export function createMockDataBundle(): MockDataBundle {
         id: archSessionId,
         title: "排版行高与无边框层次审阅",
         updatedAt: NOW - 2 * HOUR,
-        filePath: "/home/whywood/.superpi/sessions/mock-sess-type-scale.jsonl",
-        cwd: "/home/whywood/project/SuperPI_Space/SuperPI/apps/web",
+        filePath: "/home/whywood/.sora/sessions/mock-sess-type-scale.jsonl",
+        cwd: "/home/whywood/project/SuperPI_Space/Sora/apps/web",
         pinned: false,
         archived: false,
         memoryExcluded: false,
@@ -304,8 +304,8 @@ export function createMockDataBundle(): MockDataBundle {
         id: phoneSessionId,
         title: "今晚会议要点与待办整理",
         updatedAt: NOW - 19 * MIN,
-        filePath: "/storage/emulated/0/SuperPI/mock-phone-notes.jsonl",
-        cwd: "/storage/emulated/0/SuperPI",
+        filePath: "/storage/emulated/0/Sora/mock-phone-notes.jsonl",
+        cwd: "/storage/emulated/0/Sora",
         pinned: false,
         archived: false,
         memoryExcluded: false,
@@ -320,7 +320,7 @@ export function createMockDataBundle(): MockDataBundle {
     [richSessionId]: {
       sessionId: richSessionId,
       title: "桌面端去 AI 味视觉方案对比",
-      cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+      cwd: "/home/whywood/project/SuperPI_Space/Sora",
       busy: false,
       model: {
         providerId: "anthropic",
@@ -435,7 +435,7 @@ export function createMockDataBundle(): MockDataBundle {
     [quickSessionId]: {
       sessionId: quickSessionId,
       title: "跨端 Super 主设备切换状态确认",
-      cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+      cwd: "/home/whywood/project/SuperPI_Space/Sora",
       busy: false,
       model: {
         providerId: "anthropic",
@@ -483,7 +483,7 @@ export function createMockDataBundle(): MockDataBundle {
     [archSessionId]: {
       sessionId: archSessionId,
       title: "排版行高与无边框层次审阅",
-      cwd: "/home/whywood/project/SuperPI_Space/SuperPI/apps/web",
+      cwd: "/home/whywood/project/SuperPI_Space/Sora/apps/web",
       busy: false,
       model: {
         providerId: "openai",
@@ -522,7 +522,7 @@ export function createMockDataBundle(): MockDataBundle {
     [phoneSessionId]: {
       sessionId: phoneSessionId,
       title: "今晚会议要点与待办整理",
-      cwd: "/storage/emulated/0/SuperPI",
+      cwd: "/storage/emulated/0/Sora",
       busy: false,
       model: {
         providerId: "anthropic",
@@ -963,7 +963,7 @@ export function createMockDataBundle(): MockDataBundle {
     relayStatus: {
       enrolled: true,
       state: "connected",
-      origin: "https://relay.superpi.space",
+      origin: "https://relay.sora.space",
       deviceId: MOCK_SELF_DEVICE_ID,
       deviceName: "Whywood",
       allowRemote: true,
@@ -1198,7 +1198,7 @@ export function createMockDataBundle(): MockDataBundle {
         days: [1, 2, 3, 4, 5],
         enabled: true,
         sessionId: richSessionId,
-        cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+        cwd: "/home/whywood/project/SuperPI_Space/Sora",
         nextRunAt: NOW + 11 * HOUR,
         lastDeliveredAt: NOW - 13 * HOUR,
       },
@@ -1211,13 +1211,13 @@ export function createMockDataBundle(): MockDataBundle {
         days: [1],
         enabled: false,
         sessionId: quickSessionId,
-        cwd: "/home/whywood/project/SuperPI_Space/SuperPI",
+        cwd: "/home/whywood/project/SuperPI_Space/Sora",
         nextRunAt: NOW + 3 * 24 * HOUR,
       },
     ],
     doctor: {
       version: "2.0.3-preview",
-      homeDir: "/home/whywood/.superpi",
+      homeDir: "/home/whywood/.sora",
       os: "Linux x86_64",
       checks: [
         { category: "Host", name: "本地预览模式", status: "PASS", summary: "零后端模拟引擎运行正常" },

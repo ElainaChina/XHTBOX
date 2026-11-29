@@ -11,7 +11,7 @@ if (includeAndroid) {
 kotlin {
     if (includeAndroid) {
         extensions.configure<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension>("android") {
-            namespace = "io.github.whywood.superpi.runtime"
+            namespace = "io.github.sadami3066.sora.runtime"
             compileSdk = 36
             minSdk = 29
             withHostTest {}

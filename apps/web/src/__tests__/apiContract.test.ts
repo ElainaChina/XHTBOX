@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../../..");
 const hostServerDir = path.join(
   repoRoot,
-  "apps/host/src/main/kotlin/io/github/whywood/superpi/host/server",
+  "apps/host/src/main/kotlin/io/github/sadami3066/sora/host/server",
 );
 const hostClientPath = path.resolve(__dirname, "../api/hostClient.ts");
 

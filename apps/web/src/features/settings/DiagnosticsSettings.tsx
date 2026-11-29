@@ -15,7 +15,7 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { Button, Card, NoticeBar, Skeleton, StatusDot, Switch } from "../../ui";
 import { BrandIcon, PiBrandMark } from "../shared/BrandAssets";
 
-const RELEASES_PAGE_URL = "https://github.com/Sadami3066/SuperPI/releases/latest";
+const RELEASES_PAGE_URL = "https://github.com/Sadami3066/Sora/releases/latest";
 
 function downloadMarkdown(filename: string, content: string): void {
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
@@ -205,7 +205,7 @@ export function DiagnosticsSettings({
               if (!client) return;
               void client
                 .exportDoctorMarkdown(probeMcp)
-                .then((md) => downloadMarkdown("superpi-diagnostics.md", md))
+                .then((md) => downloadMarkdown("sora-diagnostics.md", md))
                 .catch((err) => setError(err instanceof Error ? err.message : "Export failed"));
             }}
           >

@@ -16,20 +16,20 @@ describe("desktop GitHub release updater", () => {
   it("selects matching platform installer assets cleanly", () => {
     const assets = [
       {
-        name: "SuperPI-2.1.0-x86_64.AppImage",
-        browser_download_url: "https://github.com/example/SuperPI-2.1.0-x86_64.AppImage",
+        name: "Sora-2.1.0-x86_64.AppImage",
+        browser_download_url: "https://github.com/example/Sora-2.1.0-x86_64.AppImage",
       },
       {
-        name: "SuperPI-2.1.0-arm64.dmg",
-        browser_download_url: "https://github.com/example/SuperPI-2.1.0-arm64.dmg",
+        name: "Sora-2.1.0-arm64.dmg",
+        browser_download_url: "https://github.com/example/Sora-2.1.0-arm64.dmg",
       },
       {
-        name: "SuperPI-2.1.0-x64.dmg",
-        browser_download_url: "https://github.com/example/SuperPI-2.1.0-x64.dmg",
+        name: "Sora-2.1.0-x64.dmg",
+        browser_download_url: "https://github.com/example/Sora-2.1.0-x64.dmg",
       },
       {
-        name: "SuperPI-2.1.0-Setup.exe",
-        browser_download_url: "https://github.com/example/SuperPI-2.1.0-Setup.exe",
+        name: "Sora-2.1.0-Setup.exe",
+        browser_download_url: "https://github.com/example/Sora-2.1.0-Setup.exe",
       },
     ];
 
@@ -46,7 +46,7 @@ describe("desktop GitHub release updater", () => {
 
     expect(
       evaluateGitHubRelease(
-        { tag_name: "v2.0.3", html_url: "https://github.com/Sadami3066/SuperPI/releases/tag/v2.0.3" },
+        { tag_name: "v2.0.3", html_url: "https://github.com/Sadami3066/Sora/releases/tag/v2.0.3" },
         "2.0.3",
         "linux",
         "x64",
@@ -59,11 +59,11 @@ describe("desktop GitHub release updater", () => {
         {
           tag_name: "v2.2.0",
           body: "New features",
-          html_url: "https://github.com/Sadami3066/SuperPI/releases/tag/v2.2.0",
+          html_url: "https://github.com/Sadami3066/Sora/releases/tag/v2.2.0",
           assets: [
             {
-              name: "SuperPI-2.2.0.AppImage",
-              browser_download_url: "https://github.com/Sadami3066/SuperPI/releases/download/v2.2.0/SuperPI-2.2.0.AppImage",
+              name: "Sora-2.2.0.AppImage",
+              browser_download_url: "https://github.com/Sadami3066/Sora/releases/download/v2.2.0/Sora-2.2.0.AppImage",
             },
           ],
         },
@@ -76,7 +76,7 @@ describe("desktop GitHub release updater", () => {
       status: "update_available",
       latestVersion: "2.2.0",
       releaseNotes: "New features",
-      downloadUrl: "https://github.com/Sadami3066/SuperPI/releases/download/v2.2.0/SuperPI-2.2.0.AppImage",
+      downloadUrl: "https://github.com/Sadami3066/Sora/releases/download/v2.2.0/Sora-2.2.0.AppImage",
     });
   });
 });
