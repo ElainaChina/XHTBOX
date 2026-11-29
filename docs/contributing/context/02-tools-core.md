@@ -4,7 +4,7 @@
 
 > **体系**：工具 schema + 工具结果  
 > **进入时机**：工具定义随每次模型请求进入；工具结果进入下一轮  
-> **修改入口**：SDK `tools/*`、`SuperPIBashTool.kt`、`PresentTool.kt`、`AskUserQuestionTool.kt`、`WorkspacePaths.kt`
+> **修改入口**：SDK `tools/*`、`SoraBashTool.kt`、`PresentTool.kt`、`AskUserQuestionTool.kt`、`WorkspacePaths.kt`
 
 ```mermaid
 sequenceDiagram
@@ -31,7 +31,7 @@ sequenceDiagram
 | 工具 | 用途 | 定义位置 |
 |---|---|---|
 | `read` | 读文件/图片 | `ReadTool.kt:46` |
-| `bash` | 宿主 Linux shell | `SuperPIBashTool.kt:45` |
+| `bash` | 宿主 Linux shell | `SoraBashTool.kt:45` |
 | `edit` | 精确文本替换 | `EditTool.kt:49` |
 | `write` | 新建/覆盖文件 | `WriteTool.kt:27` |
 | `system_shell` | Android system shell | `SystemShellTool.kt:33` |
@@ -41,14 +41,14 @@ sequenceDiagram
 ## 通用规则
 
 - `description` 进入工具 schema；`promptSnippet` 进入系统提示词 `tools`；`promptGuidelines` 进入 `rules`。
-- 工具结果文本原样进入下一轮；`structuredContent` 只进 `details.deepdeep`，不改模型文本。
+- 工具结果文本原样进入下一轮；`structuredContent` 只进 `details.sora`，不改模型文本。
 - 文件工具参数统一追加绝对路径规则：`File tool arguments need explicit absolute paths; the workspace is only a suggested location, not an access boundary.`
 
 ## 文件与 Shell
 
 ### `read`
 
-- 位置：`SuperPI-KotlinSDK/.../tools/ReadTool.kt:46`
+- 位置：`Sora-KotlinSDK/.../tools/ReadTool.kt:46`
 - description：
 
 ```text
@@ -61,7 +61,7 @@ Read the contents of a file. Supports text files and images (jpg, png, gif, webp
 
 ### `bash`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/SuperPIBashTool.kt:45`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/SoraBashTool.kt:45`
 - 这是宿主对 SDK bash 的替换；SDK 原版 `BashTool.kt:46` 当前不生效。
 - description：
 
@@ -78,7 +78,7 @@ bash runs the session Linux shell; read the system prompt environment section fo
 
 ### `edit`
 
-- 位置：`SuperPI-KotlinSDK/.../tools/EditTool.kt:49`
+- 位置：`Sora-KotlinSDK/.../tools/EditTool.kt:49`
 - description：
 
 ```text
@@ -97,7 +97,7 @@ Keep edits[].oldText as small as possible while still being unique in the file. 
 
 ### `write`
 
-- 位置：`SuperPI-KotlinSDK/.../tools/WriteTool.kt:27`
+- 位置：`Sora-KotlinSDK/.../tools/WriteTool.kt:27`
 - description：
 
 ```text
@@ -109,7 +109,7 @@ Write content to a file. Creates the file if it doesn't exist, overwrites if it 
 
 ### `system_shell`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/SystemShellTool.kt:33`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/SystemShellTool.kt:33`
 - description：
 
 ```text
@@ -124,14 +124,14 @@ System shell output may already be truncated upstream; never claim a complete lo
 
 ### `ls` / `grep` / `find`
 
-- 位置：`SuperPI-KotlinSDK/.../tools/LsTool.kt:27`、`GrepTool.kt:63`、`FindTool.kt:36`
+- 位置：`Sora-KotlinSDK/.../tools/LsTool.kt:27`、`GrepTool.kt:63`、`FindTool.kt:36`
 - **当前未生效**：`PiSessionEngine.buildTools` 显式跳过 `"ls", "grep", "find"`（`PiSessionEngine.kt:288`）。
 
 ## 交付与提问
 
 ### `present`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/PresentTool.kt:107`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/PresentTool.kt:107`
 - description：
 
 ```text
@@ -142,7 +142,7 @@ Deliver finished work to the user: files, images, videos, web pages, installed m
 
 ### `ask_user_question`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/AskUserQuestionTool.kt:79`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/AskUserQuestionTool.kt:79`
 - description：
 
 ```text
@@ -153,13 +153,13 @@ Ask the user one to five structured questions and wait for answers. Use options 
 
 ### 结果文本总则
 
-- 工具结果文本原样进入下一轮上下文；`ToolResultPostProcessor` 只把 `structuredContent` 放入 `details.deepdeep`，不改模型可见文本。
+- 工具结果文本原样进入下一轮上下文；`ToolResultPostProcessor` 只把 `structuredContent` 放入 `details.sora`，不改模型可见文本。
 - 失败结果通过 `textResult(..., isError = true)` 进入，文本通常是异常消息；各工具自己的 `catch` 消息见对应文件。
 - 图片结果作为附件内容进入，不是文本；超出内联限制时改用文本提示。
 
 ## `bash`
 
-位置：`SuperPIBashTool.kt:80`
+位置：`SoraBashTool.kt:80`
 
 成功/失败输出格式：
 

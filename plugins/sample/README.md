@@ -1,9 +1,9 @@
-# Super PI Agent plugin sample
+# Sora plugin sample
 
 Test fixture for the host repository's end-to-end regression (not a plugin for the marketplace): a `sample_echo` tool, a `sample_state` tool and a `sample.main` page that verify installing, enabling, disabling, upgrading and uninstalling external plugins.
 
-- Plugin id: `io.github.whywood.superpi.pluginsample`
-- Entry class: `io.github.whywood.superpi.pluginsample.SamplePlugin`
+- Plugin id: `io.github.sadami3066.sora.pluginsample`
+- Entry class: `io.github.sadami3066.sora.pluginsample.SamplePlugin`
 - Build: `./gradlew verifyPlugin`; the artifact is `build/plugin/sample.ddp`
 - Signing key: `signing/dev-ed25519.pem` is for this fixture only and is committed with the repository; never use it to publish a real plugin
 

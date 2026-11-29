@@ -1,10 +1,10 @@
 # Marketplace policy
 
-The SuperPI-Market repository is the official plugin marketplace: entries are reviewed by maintainers, the registry is signed with a maintainer key, and the app browses and installs through "Plugins → Market". This policy covers what may be listed, the review standard and the takedown process.
+The Sora-Market repository is the official plugin marketplace: entries are reviewed by maintainers, the registry is signed with a maintainer key, and the app browses and installs through "Plugins → Market". This policy covers what may be listed, the review standard and the takedown process.
 
 ## What may be listed
 
-- Plugins, skills and MCP connectors that add capability to Super PI Agent; package format and contract are described in [Manifest & Packaging](manifest-and-packaging.md).
+- Plugins, skills and MCP connectors that add capability to Sora; package format and contract are described in [Manifest & Packaging](manifest-and-packaging.md).
 - Artifacts that can be downloaded publicly and stay available long term (direct GitHub Releases links preferred), with a `sha256` matching the published file.
 - The publisher holds redistribution rights; the repository keeps a LICENSE or source link (redistribution-friendly licenses such as MIT, Apache-2.0 or CC-BY).
 
@@ -17,7 +17,7 @@ The SuperPI-Market repository is the official plugin marketplace: entries are re
 
 ## Submission requirements
 
-Open a PR against [SuperPI-Market](https://github.com/Sadami3066/SuperPI-Market) and fill in the entry following the repository template. Every entry must include:
+Open a PR against [Sora-Market](https://github.com/Sadami3066/Sora-Market) and fill in the entry following the repository template. Every entry must include:
 
 - `id` (matching `plugin.json` inside the package) and `version` (semantic, matching the artifact).
 - `name` / `summary` / `description` / `tags` in both Chinese and English, with no developer-facing notes, internal links or exaggerated claims.

@@ -31,7 +31,7 @@ flowchart TB
 
 ## 附件块
 
-位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/data/Attachment.kt:87`
+位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/data/Attachment.kt:87`
 
 前置在用户文本前：
 
@@ -46,7 +46,7 @@ use these absolute paths with file tools to inspect the attachments
 
 ## 定时提醒
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/TimerService.kt:402`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/TimerService.kt:402`
 
 单条：
 
@@ -73,7 +73,7 @@ This is a reminder you set; it is due now.
 
 ## 目标续轮
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/GoalService.kt:256`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/GoalService.kt:256`
 
 ```text
 <goal_round>
@@ -87,7 +87,7 @@ Continue working toward the objective. Call update_goal with action=complete whe
 
 ## 后台任务完成
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/JobRegistry.kt:452`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/JobRegistry.kt:452`
 
 ```text
 background job <id> (<label>) finished [status: <status>]; read its output with job_output.
@@ -97,7 +97,7 @@ background job <id> (<label>) finished [status: <status>]; read its output with 
 
 ## 能力变化通知
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/CapabilityNotices.kt:36`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/CapabilityNotices.kt:36`
 
 ```text
 Capabilities changed for this turn: added tools: a, b; removed tools: c; added skills: d; removed skills: e.
@@ -109,7 +109,7 @@ Capabilities changed for this turn: added tools: a, b; removed tools: c; added s
 
 - `deliverPluginTurn`：插件提供的 `text` 原样作为用户消息；`followUp` 决定排队行为，不改文本。
 - `deliverBackgroundTurn`：`prompt` 原样作为用户消息；`notice` 只用于 UI 事件，不进入模型文本。
-- 插件 `promptTransform` 在用户文本进入 Agent 前执行，可改写或注入文本，位置 `apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/PluginRuntimeHooks.kt`。
+- 插件 `promptTransform` 在用户文本进入 Agent 前执行，可改写或注入文本，位置 `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/PluginRuntimeHooks.kt`。
 
 ## 其他
 

@@ -43,12 +43,12 @@ flowchart TB
 
 ## 基础 preamble（当前生效，可覆盖）
 
-位置：`SuperPI-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/whywood/superpi/sdk/coding/prompt/SystemPrompt.kt:32`
+位置：`Sora-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/sadami3066/sora/sdk/coding/prompt/SystemPrompt.kt` 与 `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/Personalization.kt`
 
-SDK 原文使用 `SuperPI`；当前宿主在 `apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/Personalization.kt:58` 用 `DEFAULT_SYSTEM_PROMPT_PREAMBLE.replace("SuperPI", "PI")`，所以模型实际看到的是：
+当前宿主直接使用 SDK 导出的 `DEFAULT_SYSTEM_PROMPT_PREAMBLE`（或插件覆盖的 `promptPreamble`），模型看到的 Sora 基础段语义如下：
 
 ```text
-You are PI, the user's personal AI agent living on their Android phone.
+You are Sora, the user's personal AI agent living on their device.
 
 Your purpose is to make the user's everyday life easier, more organized, and more connected. Help them think, learn, plan, remember, communicate, make decisions, and get things done.
 
@@ -103,7 +103,7 @@ Plugin and MCP tools are discovered with tool_search, then executed with tool_ex
 
 ### `skills`
 
-位置：`SuperPI-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/whywood/superpi/sdk/coding/prompt/Skill.kt:18`
+位置：`Sora-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/sadami3066/sora/sdk/coding/prompt/Skill.kt:18`
 
 ```text
 The following skills provide specialized instructions for specific tasks.
@@ -151,7 +151,7 @@ Project-specific instructions and guidelines:
 
 ### `mcp_servers`
 
-位置：`SuperPI-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/whywood/superpi/sdk/coding/mcp/McpSection.kt:5`
+位置：`Sora-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/sadami3066/sora/sdk/coding/mcp/McpSection.kt:5`
 
 只在存在 `Deferred`/`Codemode` 暴露的 MCP 服务器时生成：
 
@@ -172,11 +172,11 @@ SDK 支持 `docs` section，但宿主传入 `docsPaths = emptyList()`，**当前
 
 ## 宿主注入的 section
 
-宿主在 `apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/PiSessionEngine.kt:122` 的 `memoryContextSections()` 和 `currentSections()` 里组装；最终通过 `initialSystemPromptSections` 和 `CodingHooks.extraSystemPromptSections` 交给 SDK。
+宿主在 `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/PiSessionEngine.kt:122` 的 `memoryContextSections()` 和 `currentSections()` 里组装；最终通过 `initialSystemPromptSections` 和 `CodingHooks.extraSystemPromptSections` 交给 SDK。
 
 ### `environment`
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/Personalization.kt:20`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/Personalization.kt:20`
 
 ```text
 <environment>
@@ -199,7 +199,7 @@ Address the user as "you".
 - ADB：本地行 + `Android system commands run through system_shell = adb shell.`
 - Root：`Env: Alpine Linux chroot as real root (uid 0), Android filesystems at native paths.` + `/data`、`/system`、`/sdcard`、`/proc`、root shell、路径映射说明。
 
-位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/host/HostEnvironments.kt:17`
+位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/host/HostEnvironments.kt:17`
 
 ### `instruction`
 
@@ -243,7 +243,7 @@ User's instruction:
 
 ### `paths`
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/PromptPaths.kt:10`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/PromptPaths.kt:10`
 
 ```text
 <paths>
@@ -271,7 +271,7 @@ Mounted directories:
 
 ### `run_lifetime`
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/MiniappAgentService.kt:157`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappAgentService.kt:157`
 
 只在小程序页面的一次性 Agent 会话出现：
 
@@ -307,7 +307,7 @@ References are relative to <baseDir>.
 
 ## 插件 prompt 覆盖
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/PluginPromptOverrides.kt`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/PluginPromptOverrides.kt`
 
 - `preamble`：所有插件中优先级最高者的原文，覆盖默认 preamble。
 - `rules`：优先级最高者的原文，覆盖 SDK `rules` section。
@@ -319,7 +319,7 @@ References are relative to <baseDir>.
 ## 每轮 system prompt 更新
 
 - 会话创建：`initialSystemPromptSections = currentSections()` 写入初始 system message。
-- 每次用户 prompt 前：SDK `AgentSession.runPrompt` 调 `syncSystemPromptIfNeeded()`，位置 `SuperPI-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/whywood/superpi/sdk/coding/session/AgentSession.kt:705`。
+- 每次用户 prompt 前：SDK `AgentSession.runPrompt` 调 `syncSystemPromptIfNeeded()`，位置 `Sora-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/sadami3066/sora/sdk/coding/session/AgentSession.kt:705`。
 - 对比上一轮 sections，只把变化的 section 作为一条 `SystemMessage(content="", sections=patch)` 追加到会话；没有变化就不追加。
 - `memory` section 更新即走这条路径；当前轮生成期间不会变。
 
@@ -330,4 +330,4 @@ References are relative to <baseDir>.
 - `SYSTEM.md`：`PiSessionEngine.kt:79` 建会话时删除 `agentDir/SYSTEM.md`；项目 `.pi/SYSTEM.md` 也会被宿主默认 preamble 覆盖。
 - `docs` section：SDK 支持，但宿主 `docsPaths = emptyList()`。
 - SDK `ls` / `grep` / `find`：宿主的 `buildTools` 显式过滤。
-- SDK `bash`：被宿主 `SuperPIBashTool` 替换。
+- SDK `bash`：被宿主 `SoraBashTool` 替换。

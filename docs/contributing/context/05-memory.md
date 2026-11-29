@@ -30,7 +30,7 @@ flowchart LR
 
 ### `memory_search`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/memory/MemoryTools.kt:139`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/memory/MemoryTools.kt:139`
 - description：
 
 ```text
@@ -131,7 +131,7 @@ Top tags: #tag(n), ...
 
 ## Fast Pass 提取 prompt
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/memory/MemoryIngestor.kt:519`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/memory/MemoryIngestor.kt:519`
 
 ```text
 You extract structured personal memory candidates from a user-assistant conversation.
@@ -167,7 +167,7 @@ transcript 只包含会话中的用户/助手文本，前缀分别为 `User: `�
 
 ## Deep Dream prompt
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/memory/MemoryDreamer.kt:303`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/memory/MemoryDreamer.kt:303`
 
 ```text
 You perform periodic sleep-time consolidation for a personal AI assistant's long-term memory.
@@ -203,7 +203,7 @@ Hard Safety Rules:
 
 ## 核心快照
 
-位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/memory/MemorySnapshotRenderer.kt:15`
+位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/memory/MemorySnapshotRenderer.kt:15`
 
 只取 ACTIVE 记录，五节；空节不输出：
 

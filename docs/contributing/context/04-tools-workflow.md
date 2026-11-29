@@ -41,7 +41,7 @@ flowchart TB
 
 ### `get_goal`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/GoalTools.kt:66`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/GoalTools.kt:66`
 - description：
 
 ```text
@@ -68,7 +68,7 @@ Update the current goal using its exact id and revision from get_goal. edit/paus
 
 ### `job_start`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/JobTools.kt:62`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/JobTools.kt:62`
 - description：
 
 ```text
@@ -104,7 +104,7 @@ Request cancellation of a background job. Read job_output to confirm its final s
 
 ### `timer_create`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/TimerTools.kt:85`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/TimerTools.kt:85`
 - description：
 
 ```text
@@ -140,7 +140,7 @@ Delete a timer by its id from timer_list.
 
 ### `todo_write`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/TodoTools.kt:58`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/TodoTools.kt:58`
 - description：
 
 ```text
@@ -159,7 +159,7 @@ Send the complete list on every call; keep at most one item in_progress.
 
 ### `miniapp_create`
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/MiniappTools.kt:72`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:72`
 - description：
 
 ```text
@@ -204,7 +204,7 @@ Read or edit one JSON value in a miniapp's persisted data layer (not its code): 
 
 ### `tool_search`（宿主版）
 
-- 位置：`apps/android/runtime/src/main/kotlin/io/github/whywood/superpi/runtime/DeferredTools.kt:74`
+- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/DeferredTools.kt:74`
 - description：
 
 ```text
@@ -221,7 +221,7 @@ Do not guess deferred tool names without calling tool_search first.
 
 ### `tool_search`（SDK MCP 版，当前未生效）
 
-- 位置：`SuperPI-KotlinSDK/.../mcp/McpToolSearch.kt:167`
+- 位置：`Sora-KotlinSDK/.../mcp/McpToolSearch.kt:167`
 - host 传入 `autoEnableToolSearch = false`，当前由宿主版替代。
 - description：
 
@@ -249,12 +249,12 @@ Execute one deferred MCP or plugin tool found with tool_search.
 
 ### 插件工具
 
-- 位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/plugin/host/PluginToolAdapter.kt:22`
+- 位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/plugin/host/PluginToolAdapter.kt:22`
 - 工具名、`description`、`parameters`、`promptSnippet`、`promptGuidelines` 全部由 `PluginTool` 提供，原样进入 schema / `tools` / `rules`。
 
 ### MCP 工具
 
-- 位置：`SuperPI-KotlinSDK/.../mcp/McpToolAdapter.kt:57`
+- 位置：`Sora-KotlinSDK/.../mcp/McpToolAdapter.kt:57`
 - description 取服务端 `tool.description`，为空时用 `tool.title`，再为空时用 `MCP tool <name> from server <server>`，最终截到 1,024 字符；参数 schema 来自服务端 `inputSchema`。工具名格式 `mcp__<server>__<tool>`，最长 64 字符，超长加稳定哈希后缀。
 - 直接暴露的 MCP 工具进入工具列表；Deferred/Codemode 工具只在 `tool_search` 结果中出现。`mcp_servers` section 只列服务器名称和首行描述。
 

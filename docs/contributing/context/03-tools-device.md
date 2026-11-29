@@ -46,7 +46,7 @@ flowchart LR
 
 ### `web_search`
 
-- 位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/web/WebTools.kt:67`
+- 位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/web/WebTools.kt:67`
 - description：
 
 ```text
@@ -73,7 +73,7 @@ Fetch one web page and return its main content as Markdown.
 
 ### `calendar`
 
-- 位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/arrange/ArrangeTools.kt:140`
+- 位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/arrange/ArrangeTools.kt:140`
 - description：
 
 ```text
@@ -88,7 +88,7 @@ Calendar writes change the user's schedule; confirm with the user before creatin
 
 ### `screen_status`
 
-- 位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/screen/ScreenTools.kt:511`
+- 位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/screen/ScreenTools.kt:511`
 - description：
 
 ```text
@@ -208,7 +208,7 @@ After screen_launch, observe the target screen before interacting.
 
 ### `virtual_screen`
 
-- 位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/vscreen/VirtualScreenFeature.kt:113`
+- 位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/vscreen/VirtualScreenFeature.kt:113`
 - description：
 
 ```text

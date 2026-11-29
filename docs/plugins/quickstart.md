@@ -4,31 +4,31 @@
 
 Development documentation for external plugin authors: project setup, contracts, packaging and signing, install and update, and every extension surface. Official plugins and the template are in [`plugins/official`](../../plugins/official) and [`plugins/template`](../../plugins/template). Product capabilities: [Getting Started](../user/getting-started.md); builds and modules: [Developer Guide](../contributing/development.md).
 
-PI plugins are **Kotlin code plugins**: implement `SuperPIPlugin` from `plugin-api`, package as `.ddp`, and the host loads them inside the app process. Plugins install only from `.ddp`; nothing is compiled into the app.
+Sora plugins are **Kotlin code plugins**: implement `SoraPlugin` from `plugin-api`, package as `.ddp`, and the host loads them inside the app process. Plugins install only from `.ddp`; nothing is compiled into the app.
 
 **Security premise**: plugins share the app process and UID with no sandbox, and installing means trusting — plugin code is equivalent to app code and can read the app's private data, reflect into host internals and crash the app. Install only plugins you trust; use MCP for third-party tool sources.
 
 ## Quick start
 
-`plugin-api` is the only contract artifact (Android library, package `io.github.whywood.superpi.plugin.api`): the current release is `2.0.2`, whose transitive dependency is `design 1.1.0` (take the latest release in `SuperPI-Maven` as authoritative); `PLUGIN_API_LEVEL = 7`, `BASELINE_API_LEVEL = 7`, `MIN_SUPPORTED_API_LEVEL = 7`, `HOST_UI_API_LEVEL = 3`.
+`plugin-api` is the only contract artifact (Android library, package `io.github.sadami3066.sora.plugin.api`): the current release is `2.0.2`, whose transitive dependency is `design 1.1.0` (take the latest release in `Sora-Maven` as authoritative); `PLUGIN_API_LEVEL = 7`, `BASELINE_API_LEVEL = 7`, `MIN_SUPPORTED_API_LEVEL = 7`, `HOST_UI_API_LEVEL = 3`.
 
-`plugin-api 2.0.0` / `design 1.0.0` start the SuperPI contract line at API level 7: the Kotlin package, plugin interface and Maven group are renamed, plugin ids use `io.github.whywood.superpi.plugin.*`, and host UI API level is 3. Plugins must be rebuilt and declare `apiLevel: 7`; old 1.x plugins are rejected. Later 2.x releases stay binary-compatible within level 7. The compatibility promise is in `plugin-api/COMPATIBILITY.md`: within one `apiLevel` only binary-compatible additions, and deleting, renaming, changing signatures or changing semantics requires a new `apiLevel`; the host rejects plugins with an `apiLevel` above its own, and level 5 has not been accepted since 1.0.4.
+`plugin-api 2.0.0` / `design 1.0.0` start the API level 7 contract line: the Kotlin package (`io.github.sadami3066.sora`), plugin interface (`SoraPlugin`) and Maven group follow Sora's coordinates, plugin ids use `io.github.sadami3066.sora.plugin.*`, and host UI API level is 3. Plugins must be rebuilt and declare `apiLevel: 7`; old 1.x plugins are rejected. Later 2.x releases stay binary-compatible within level 7. The compatibility promise is in `plugin-api/COMPATIBILITY.md`: within one `apiLevel` only binary-compatible additions, and deleting, renaming, changing signatures or changing semantics requires a new `apiLevel`; the host rejects plugins with an `apiLevel` above its own, and level 5 has not been accepted since 1.0.4.
 
 Start a plugin project from [`plugins/template/`](../../plugins/template): a standalone Gradle Android project with an example tool, an example skill, one prompt section and the full `.ddp` packaging/signing/verification implementation. Copy or rename it as a starting point. Official plugin implementations are in [`plugins/official/`](../../plugins/official).
 
 Prerequisites:
 
 - JDK 17+ and the Android SDK; locate the SDK with the `ANDROID_HOME`/`ANDROID_SDK_ROOT` environment variables or `sdk.dir` in the project's `local.properties`.
-- Plugins depend on the public Maven repository `https://sadami3066.github.io/SuperPI-Maven` (group `io.github.sadami3066.superpi`, currently `plugin-api 2.0.2` / `design 1.1.0`, take the latest release as authoritative); no local mavenLocal publish is needed.
+- Plugins depend on the public Maven repository `https://sadami3066.github.io/Sora-Maven` (group `io.github.sadami3066.sora`, currently `plugin-api 2.0.2` / `design 1.1.0`, take the latest release as authoritative); no local mavenLocal publish is needed.
 
 `plugin-api` is the contract, and `design` is the UI design system shared with the app (plugin UI uses it directly, and `plugin-api` brings it in through `api()`). Publishing a new version:
 
 ```bash
-apps/android/scripts/gradlew-locked :design:publishAllPublicationsToPagesRepository :plugin-api:publishAllPublicationsToPagesRepository
-# artifacts land in apps/android/build/maven-repo/io/github/sadami3066/superpi/
+apps/android/scripts/gradlew-locked :apps:android:design:publishAllPublicationsToPagesRepository :apps:android:plugin-api:publishAllPublicationsToPagesRepository
+# artifacts land in build/maven-repo/io/github/sadami3066/sora/
 ```
 
-Sync the artifacts into the matching directories of the `SuperPI-Maven` repository and push; Pages updates automatically. When the SDK version goes up, update `compileOnly` in each module's `build.gradle.kts` and the template version too.
+Sync the artifacts into the matching directories of the `Sora-Maven` repository and push; Pages updates automatically. When the SDK version goes up, update `compileOnly` in each module's `build.gradle.kts` and the template version too.
 
 Adding a plugin:
 
@@ -52,7 +52,7 @@ cp -R template my-plugin && cd my-plugin
 
 With the template unchanged, `rootProject.name` is `plugin-template` and the artifacts are `template/build/plugin/plugin-template.ddp` (unsigned: `plugin-template.unsigned.ddp`); renaming changes the file names too. The module builds only the `debug` variant, `release` runs no minify, and the `.ddp` is repackaged from the debug APK. When the template is one module of a multi-module project (for example `:template`), run tasks per module such as `:template:verifyPlugin`, and artifacts land in `<module>/build/plugin/<module>.ddp`.
 
-Installing: transfer the `.ddp` to the phone, then open it with PI from a file manager, share the file to PI, or pick it with "Import plugin" on the Plugins page. The confirmation page shows name/version/size/whole-package sha256/publisher name and `keyId`, the tools/skills/pages/prompt override (when `prompt` is declared) it will provide, and the capability/permission/component declarations; the first import asks you to trust the publisher, and only after confirming does the host write the TOFU trust store, unpack, install and enable immediately (when `defaultEnabled` is true). Later upgrades must be signed with the same publisher key.
+Installing: transfer the `.ddp` to the phone, then open it with Sora from a file manager, share the file to Sora, or pick it with "Import plugin" on the Plugins page. The confirmation page shows name/version/size/whole-package sha256/publisher name and `keyId`, the tools/skills/pages/prompt override (when `prompt` is declared) it will provide, and the capability/permission/component declarations; the first import asks you to trust the publisher, and only after confirming does the host write the TOFU trust store, unpack, install and enable immediately (when `defaultEnabled` is true). Later upgrades must be signed with the same publisher key.
 
 Device regression is driven by scripts at the host repository root (with the device connected): `apps/android/scripts/plugin-bundles-e2e.sh` regresses install and activation for the ten official plugin bundles; `apps/android/scripts/plugin-e2e.sh` regresses install, run, disable and upgrade with the `sample` fixture. The scripts install the debug build with `adb install`, push the `.ddp` into the app's external private directory, need no root, and run on normal devices or emulators.
 
@@ -73,7 +73,7 @@ A plugin is an ordinary Android application project; the artifact only needs `cl
 
 Dependency rules:
 
-- Libraries the host already provides can only be `compileOnly`: `io.github.sadami3066.superpi:plugin-api` (version from the latest `SuperPI-Maven` release; `api()` carries the matching `design:1.1.0`, and plugin UI uses its Dd components directly), Compose (`ui`/`foundation`/`material3` + BOM), `kotlinx-coroutines-core`, `kotlinx-serialization-json`.
+- Libraries the host already provides can only be `compileOnly`: `io.github.sadami3066.sora:plugin-api` (version from the latest `Sora-Maven` release; `api()` carries the matching `design:1.1.0`, and plugin UI uses its Dd components directly), Compose (`ui`/`foundation`/`material3` + BOM), `kotlinx-coroutines-core`, `kotlinx-serialization-json`.
 - The host release applies R8 keep to plugin runtime dependencies (`plugin-api`, `design`, Kotlin, coroutines, Compose, plus `androidx.lifecycle`/`androidx.activity`/`androidx.savedstate` commonly used by plugin UI), so these libraries never lose classes in the minified build. Keep preserves ABI names only and is not a version compatibility promise: plugins still need a rebuild for each host SDK version, and host libraries outside the allowlist are not guaranteed to work.
 - **Do not** use `implementation` for these libraries: the host is parent-first, `plugin-api` and Compose exist only in the host, and duplicates packed into the plugin trigger class conflicts.
 - A plugin may bring its own third-party libraries, but they must be packed into `classes*.dex` and must avoid packages and class names the host already occupies.
@@ -116,9 +116,9 @@ Troubleshooting paths:
 - **Compile errors with old APIs**: `Unresolved reference` on old symbols such as `PluginTool(` / `PluginToolResult.Text` / `PluginEvent.SessionStarted` / `literal(` / `IconRef.Asset` → replace factories and interfaces item by item per "Migrating from API level 5 to level 6".
 - **Older plugin rejected**: host 2.0.0+ accepts only `apiLevel = 7`; rebuild with `plugin-api 2.0.x` / `design 1.1.0`, set `apiLevel: 7` and `minHostVersion: "2.0.0"`, then sign again.
 - **Load failure**: `ClassNotFoundException` → wrong `entryClass` or minified away; `NoSuchMethodException` → missing no-arg constructor; `NoClassDefFoundError` → host version mismatch or host dependencies packed into the bundle.
-- **Behavior differs**: `host.logs()` goes to the host log (logcat tag `SuperPIPlugin/<pluginId>`); exceptions thrown by plugins are isolated by the host and shown in the plugin row error.
+- **Behavior differs**: `host.logs()` goes to the host log (logcat tag `SoraPlugin/<pluginId>`); exceptions thrown by plugins are isolated by the host and shown in the plugin row error.
 - **Tools/skills unchanged after refresh**: after changing state in a page, call `host.requestContributionsRefresh()`; a busy session is rebuilt only after the current round ends, and the current round does not change midway.
-- **File rows not showing**: `fileRefBlock(...)` uses the path exactly as the plugin gives it, absolute; file rows are restored by the host from the reserved details key `superpi.fileRefs`, so do not write that key yourself; if `afterToolExecution` swaps the result with `resultReplace(...)` and drops the details, the file rows disappear with it.
+- **File rows not showing**: `fileRefBlock(...)` uses the path exactly as the plugin gives it, absolute; file rows are restored by the host from the reserved details key `superpi.fileRefs` (`FILE_REFS_KEY`, kept for binary/wire compatibility), so do not write that key yourself; if `afterToolExecution` swaps the result with `resultReplace(...)` and drops the details, the file rows disappear with it.
 - **Hooks not effective / events still arriving after disable**: hooks apply whether returned from `contributions()` or `contributionsFor()`; when only `contributionsFor` is written and it returns the default `PluginHooks.None`, the global hooks are used; session contributions are materialized once per session, and plugin enable/disable or refresh rebuilds the session at a safe point (after the current round) before materializing again; the current run dispatches by the frozen set, so a disabled or uninstalled plugin still receives the run's remaining events, which is expected.
 - **Skills not appearing**: the plugin must be enabled and `availability()` must be `Available` (skills are not enabled when unavailable); SKILL.md must have frontmatter, `PluginSkill.id` must match `name`, and `files` paths must be relative and safe.
 - **Slots/pages not showing**: the slot id must pass `SlotIds.matches`; `provides.uiSlots` must match the actual bindings (at runtime `ui()` is authoritative); the page must appear in `PluginUiContributions.pages`; check the manifest `ui` fields (`ui.apiLevel`/`ui.kotlin`/`ui.compose`) against the host versions; when incompatible the whole UI block is disabled, falling back to host default views or an unavailable notice, and `host.logs()` records the reason.
@@ -138,7 +138,7 @@ Troubleshooting paths:
 
 ## Reference
 
-- Contract source: `apps/android/plugin-api/src/main/kotlin/io/github/whywood/superpi/plugin/api/`; compatibility contract and changelog: `apps/android/plugin-api/COMPATIBILITY.md`, `apps/android/plugin-api/CHANGELOG.md`; ABI gate: `apps/android/scripts/api-compat.sh`
+- Contract source: `apps/android/plugin-api/src/main/kotlin/io/github/sadami3066/sora/plugin/api/`; compatibility contract and changelog: `apps/android/plugin-api/COMPATIBILITY.md`, `apps/android/plugin-api/CHANGELOG.md`; ABI gate: `apps/android/scripts/api-compat.sh`
 - Design system: `apps/android/design/` (design 1.1.0 components and usage, carried to plugins through `plugin-api`)
 - Plugin projects: [`plugins/official/`](../../plugins/official) (official implementations) and [`plugins/template/`](../../plugins/template) (template and starter project)
 - Product capabilities: [Getting Started](../user/getting-started.md); builds and modules: [Developer Guide](../contributing/development.md)

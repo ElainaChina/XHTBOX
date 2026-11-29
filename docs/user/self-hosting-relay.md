@@ -1,6 +1,6 @@
 # Self-Hosting the Relay (`apps/relay`)
 
-`apps/relay` is a lightweight Node.js ≥ 24 service that lets your SuperPI Android phones and Desktop clients discover each other, route bot sessions and `super-worker` tasks, transfer files, and synchronize shared **Memory v3** state. It never runs models, executes tools, or reads provider keys.
+`apps/relay` is a lightweight Node.js ≥ 24 service that lets your Sora Android devices and Desktop workstations discover each other, route bot sessions, `super-worker` tasks, and `mesh-v2` Orch host handovers, transfer workspace files, and synchronize shared **Memory v3** state. It never runs models, executes tools, or stores provider API keys.
 
 ## 1. Run with Docker (Recommended)
 
@@ -8,68 +8,95 @@ Container images are published to GitHub Container Registry on every `relay-v*` 
 
 ```bash
 docker run -d \
-  --name superpi-relay \
+  --name sora-relay \
   --restart unless-stopped \
   -p 8443:8443 \
-  -v superpi-relay-data:/data \
-  ghcr.io/sadami3066/superpi-relay:latest
+  -v sora-relay-data:/data \
+  ghcr.io/sadami3066/sora-relay:latest
 ```
 
 Inspect container logs on first startup to copy the one-time **account login secret**:
 
 ```bash
-docker logs superpi-relay
+docker logs sora-relay
 ```
 
-For internet-facing deployments, either terminate TLS behind a reverse proxy (Caddy/Nginx) and supply cert/CA environment variables, or mount generated self-signed certs via `SUPERPI_CERT`, `SUPERPI_KEY`, and `SUPERPI_CA`.
+For internet-facing deployments, terminate TLS behind a reverse proxy (Caddy/Nginx) or supply cert/CA files via `SORA_CERT`, `SORA_KEY`, and `SORA_CA`.
 
 ## 2. Run from Source (Node.js ≥ 24)
 
 ```bash
-git clone https://github.com/Sadami3066/SuperPI.git
-cd SuperPI
+git clone https://github.com/Sadami3066/Sora.git
+cd Sora
 pnpm install
 
 # Quick LAN setup: generates self-signed TLS certs, starts relay, prints pairing URL + login secret
 ./apps/relay/scripts/dev-relay.sh
 ```
 
-Or invoke directly with explicit environment variables:
+Or invoke directly with environment variables (`SORA_*` preferred, automatic fallback to `SUPERPI_*` for existing deployments):
 
 ```bash
-SUPERPI_HOST=0.0.0.0 \
-SUPERPI_PORT=8443 \
-SUPERPI_DATA_DIR=/var/lib/superpi-relay \
-SUPERPI_CERT=/etc/superpi-relay/server.crt \
-SUPERPI_KEY=/etc/superpi-relay/server.key \
-SUPERPI_CA=/etc/superpi-relay/ca.crt \
-pnpm --filter @superpi/relay start
+SORA_HOST=0.0.0.0 \
+SORA_PORT=8443 \
+SORA_DATA_DIR=/opt/sora-relay/data \
+SORA_CERT=/opt/sora-relay/certs/server.crt \
+SORA_KEY=/opt/sora-relay/certs/server.key \
+SORA_CA=/opt/sora-relay/certs/ca.crt \
+pnpm --filter @sora/relay start
 ```
 
 ### Generate LAN / Custom TLS Certificates
 
 ```bash
-SUPERPI_CERT_IPS="192.168.1.50" ./apps/relay/scripts/gen-cert.sh ./certs
+SORA_CERT_IPS="192.168.1.50" ./apps/relay/scripts/gen-cert.sh ./certs
 ```
 
-`gen-cert.sh` creates `ca.crt`, `server.crt`, `server.key`, and `fingerprint.txt` containing the pinned SHA-256 CA fingerprint expected by SuperPI pairing links.
+`gen-cert.sh` creates `ca.crt`, `server.crt`, `server.key`, and `fingerprint.txt` containing the pinned SHA-256 CA fingerprint expected by Sora pairing links.
+
+### Example systemd Unit (`sora-relay.service`)
+
+```ini
+[Unit]
+Description=Sora Relay Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/sora-relay/apps/relay
+Environment=SORA_HOST=0.0.0.0
+Environment=SORA_PORT=443
+Environment=SORA_DATA_DIR=/opt/sora-relay/data
+Environment=SORA_CERT=/opt/sora-relay/certs/server.crt
+Environment=SORA_KEY=/opt/sora-relay/certs/server.key
+Environment=SORA_CA=/opt/sora-relay/certs/ca.crt
+ExecStart=/usr/bin/node src/server/index.ts
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+When migrating an existing `/opt/superpi-relay` installation, preserve your `data/` directory and `certs/` files verbatim so existing paired devices keep their trust fingerprint and device tokens without re-pairing.
 
 ## 3. Environment Variables
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `SUPERPI_HOST` | `0.0.0.0` | Listen address |
-| `SUPERPI_PORT` | `8443` | Listen port (`0` for ephemeral test port) |
-| `SUPERPI_DATA_DIR` | `./data` | SQLite (`relay.db`) storage directory |
-| `SUPERPI_CERT` | unset | Server TLS certificate PEM path (plain HTTP when cert/key omitted) |
-| `SUPERPI_KEY` | unset | Server TLS private key PEM path |
-| `SUPERPI_CA` | unset | CA certificate PEM returned at `GET /v1/ca` for fingerprint pinning |
-| `SUPERPI_PUBLIC_ORIGIN` | unset | Public `https://...` origin advertised in pairing links |
-| `SUPERPI_LAN_ORIGIN` | unset | LAN `https://...` origin advertised in pairing links |
+| Variable | Fallback | Default | Purpose |
+|---|---|---|---|
+| `SORA_HOST` | `SUPERPI_HOST` | `0.0.0.0` | Listen address |
+| `SORA_PORT` | `SUPERPI_PORT` | `8443` | Listen port (`0` for ephemeral test port) |
+| `SORA_DATA_DIR` | `SUPERPI_DATA_DIR` | `./data` (`data/`) | SQLite (`relay.db`) storage directory |
+| `SORA_CERT` | `SUPERPI_CERT` | unset | Server TLS certificate PEM path |
+| `SORA_KEY` | `SUPERPI_KEY` | unset | Server TLS private key PEM path |
+| `SORA_CA` | `SUPERPI_CA` | unset | CA certificate PEM returned at `GET /v1/ca` for fingerprint pinning |
+| `SORA_PUBLIC_ORIGIN` | `SUPERPI_PUBLIC_ORIGIN` | unset | Public `https://...` origin advertised in pairing links |
+| `SORA_LAN_ORIGIN` | `SUPERPI_LAN_ORIGIN` | unset | LAN `https://...` origin advertised in pairing links |
 
 ## 4. Health & Pairing
 
-- Health check: `GET /v1/health` returns running relay version and wire protocol version.
-- Pair your first device using the `https://<host>:<port>/#fp=<sha256>` link (or QR code) plus the one-time **login secret**.
-- Additional phones can scan a **short-lived pairing code** generated from any already-paired device without exposing the master secret.
-- On Android, if you enable **Let other devices use this phone**, exempt SuperPI from battery optimization so WebSocket connections survive screen-off idle.
+- Health check: `GET /v1/health` returns `version`, `protocolVersion`, CA `fingerprint`, and server `capabilities`.
+- Pair your first device using `https://<host>:<port>/#fp=<sha256>` (or QR code) plus the one-time **login secret**.
+- Additional phones or desktops pair using short-lived pairing codes generated from any paired device without exposing the master secret.
+- On Android, when remote device hosting is enabled, exempt Sora from aggressive battery optimization so WebSocket presence stays reliable.

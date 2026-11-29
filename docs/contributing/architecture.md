@@ -1,79 +1,117 @@
 # Architecture
 
-**SuperPI** is a multi-surface monorepo: Kotlin/Compose on Android, a self-hosted TypeScript/Node 24 relay, and a shared wire protocol. `apps/desktop/` is being rebuilt and is not part of the 2.0.3 release.
+**Sora** is a multi-surface, local-first monorepo sharing one Kotlin Multiplatform runtime core across Android and Desktop, alongside a React/Electron workbench and an optional TypeScript/Node 24 self-hosted Relay.
 
 ```text
-SuperPI/
+Sora/
+├── core/
+│   ├── runtime-api/    # Pure JVM contracts decoupling runtime engines from hosts
+│   ├── runtime/        # KMP agent runtime: JSONL sessions, Orch, Memory v3, timers, MCP
+│   └── relay/          # KMP relay client, remote bot/worker gateway, Orch live failover
 ├── apps/
-│   ├── android/        # Gradle multi-module Android client + :plugin-api + :design
-│   ├── desktop/        # Electron + React shell source (rewrite in progress, not in 2.0.3)
-│   └── relay/          # Node 24 HTTP/WSS relay + SQLite Memory v3 store
+│   ├── android/        # Gradle Android app (:app) + :shell + :design + :plugin-api
+│   ├── host/           # JVM desktop host daemon & CLI (Ktor HTTP/SSE + Browser bridge)
+│   ├── web/            # React 19 + Vite UI workbench & built-in Browser panel
+│   ├── desktop/        # Electron shell (tray, sora:// deep links, WebContentsView host)
+│   └── relay/          # Node 24 HTTPS/WSS relay server + SQLite Memory v3 store
 ├── packages/
-│   └── protocol/       # Canonical wire frames, Memory v3 schemas, JSON test vectors
+│   └── protocol/       # Canonical wire frames, validation schemas, JSON test vectors
 └── plugins/
     ├── official/       # Ten official .ddp modules + :cli-common
     ├── template/       # Standalone third-party plugin starter
     └── sample/         # Deterministic host E2E & binary compat fixture
 ```
 
-## Android (`apps/android/`)
+## Module Dependency Architecture
 
-### Modules & Dependency Direction
+Module boundaries are enforced at build time on CI via Gradle `:verifyModuleBoundaries` and `:verifyPackageBoundaries`:
 
-| Module | Responsibility |
-|---|---|
-| `:app` | Compose UI, single `MainActivity`, dependency graph, chat, settings, plugin manager, mini-app container, Super Mode UI, Memory screens, remote sessions |
-| `:runtime` | Agent runtime: sessions, tools, Memory v3, Super Mode orchestration, jobs, timers, plugin hooks, mini-apps |
-| `:runtime-api` | Pure JVM contracts decoupling runtime from the Android host |
-| `:shell` | Alpine/proot user space plus Root chroot execution |
-| `:design` | Shared Compose typography, `SuperPIColors` / `SuperPITheme`, components and icons; published as `design 1.1.0` |
-| `:plugin-api` | Stable host-to-plugin ABI SDK; published as `plugin-api 2.0.2` (API level 7, host UI API level 3) |
+```mermaid
+flowchart TD
+    APP[":apps:android:app (Compose Client)"]
+    HOST[":apps:host (JVM Host & Ktor API)"]
+    SHELL[":apps:android:shell (Alpine proot & Root)"]
+    PAPI[":apps:android:plugin-api (SDK 2.0.2)"]
+    DSN[":apps:android:design (Design System 1.1.0)"]
+    RLYC[":core:relay (Relay Client & Mesh v2)"]
+    RTM[":core:runtime (Agent Runtime & Memory v3)"]
+    RAPI[":core:runtime-api (Pure Contracts)"]
 
-Allowed dependency graph (verified on CI by `verifyModuleBoundaries` and `verifyPackageBoundaries`):
+    APP --> RLYC
+    APP --> RTM
+    APP --> RAPI
+    APP --> SHELL
+    APP --> DSN
+    APP --> PAPI
 
-- `:app` → `:runtime`, `:shell`, `:design`, `:plugin-api`
-- `:runtime` → `:runtime-api`
-- `:plugin-api` → `:design`
+    HOST --> RLYC
+    HOST --> RTM
+    HOST --> RAPI
 
-### Runtime Invariants
+    RLYC --> RTM
+    RLYC --> RAPI
+    RTM --> RAPI
+    PAPI --> DSN
+```
 
-- **JSONL authority**: pi session JSONL logs are the single source of truth; UI lists, pins, archives, and unread indicators are derived projections.
-- **Dynamic environment resolution**: `HostEnvironmentProvider` resolves the active tier (`Normal` / `Wireless ADB` / `Root`) per tool call via `DynamicShellExecutor` / `DynamicFileSystem` rather than caching a snapshot at session creation.
-- **Process panel vs Answer cards**: tool execution streams raw input/status/output inside the process panel; rich cards from plugin tools render only in the final answer area. Plugins that run a CLI through bash return plain text and produce no cards.
-- **Super Mode isolation**: the router conversation and its persistent workers are separate session engines; the router only sees its own timeline plus the live worker registry. A bot owns at most five persistent worker slots (`SuperRuntime.MAX_WORKERS_PER_BOT`), and local execution is queued by `LocalWorkerPool`. Remote workers are addressed through the relay's `worker.*` routes.
-- **In-app updater contract**: [UpdatePolicy.kt](../../apps/android/app/src/main/kotlin/io/github/whywood/superpi/data/update/UpdatePolicy.kt) polls GitHub `/releases/latest` of `Sadami3066/SuperPI`, prefers `PI-<version>.apk`, checks the asset SHA-256 digest, and displays the Release Markdown body verbatim. Non-Android releases (`relay-v*`, `plugin-api-v*`, `plugin-*`) publish with `--latest=false` so Android updates are never shadowed.
+| Module | Target | Responsibility |
+|---|---|---|
+| `:core:runtime-api` | Kotlin JVM | Pure interfaces for sessions, approvals, timers, memory scopes, and structured payloads |
+| `:core:runtime` | KMP (`JvmCommon` + `Android`) | Agent loop, JSONL history ops, Orch task store/pool, Memory v3 SQLite/FTS5, skills, MCP, compaction |
+| `:core:relay` | KMP (`JvmCommon` + `Android`) | CA-pinned Relay WSS transport, remote bot/session hosting, remote worker gateway, `UnifiedSuperRuntime` |
+| `:apps:host` | Kotlin JVM · Ktor · Clikt | Local HTTP/SSE server for Desktop/Web UI, `sora` CLI, worktree & checkpoint management, `DesktopBrowserTools` |
+| `:apps:android:app` | Android (`io.github.sadami3066.sora`) | Jetpack Compose client, Fluid Nebula Aura overlay, ADB/virtual screen engine, mini-apps, `.ddp` loader |
+| `:apps:android:shell` | Android Library | Bundled Alpine Linux / `proot` execution environment and Root chroot support |
+| `:apps:android:design` | Android / Published (`1.1.0`) | Shared typography, light/dark themes, icons, and components (`Design` & Sora palette) |
+| `:apps:android:plugin-api` | Android / Published (`2.0.2`) | Binary-stable host-to-plugin ABI (API level 7, host UI API level 3) |
 
-### Super Mode (`apps/android/runtime/superagent`)
+## Cross-Device Orch & Desktop Browser Flow
 
-- `SuperTaskStore` keeps the team whitelist, worker metadata, steps, artifacts, cards and pending questions in `files/agent/super/super_tasks.db`.
-- `SuperThreadEngine` owns the router timeline at `files/agent/super/router/session.jsonl` with a restricted tool surface and an isolated question center.
-- `LocalWorkerPool` runs local workers with FIFO queuing, a stall watchdog, read-only memory tools and `worker://` artifact staging.
-- `SuperOrchestrator` merges local and remote worker milestones into bounded receipts and resolves zero-hop approvals; `RemoteWorkerGateway` is implemented by the app-side `RemoteWorkerClient`.
-- The UI lives in `ui/superagent/`: coordinator chat, team management, worker monitor, inline approvals and queued follow-ups.
+```mermaid
+sequenceDiagram
+    participant UI as "Web / Electron UI"
+    participant Host as "JVM Host (apps/host)"
+    participant Orch as "UnifiedSuperRuntime (core/relay)"
+    participant Relay as "Sora Relay (apps/relay)"
+    participant Phone as "Android Phone (apps/android)"
 
-### Memory v3 (`apps/android/runtime/memory`)
+    UI->>Host: "POST /api/v1/super/prompt (Orch command)"
+    Host->>Orch: "Dispatch local & remote workers"
+    Orch->>Host: "DesktopBrowserTools RPC (browser.navigate / click / type)"
+    Host->>UI: "Electron WebContentsView action + live take-over banner"
+    Orch->>Relay: "worker.* / mesh-v2 frames over WSS"
+    Relay->>Phone: "Route task to paired Android bot worker"
+    Phone-->>UI: "Stream worker progress, approvals & artifacts"
+```
 
-- One SQLite database (`memory.db`, WAL, FTS5) stores `memory_blocks` (living profile), `entities` / `entity_relations` (people and relations), `memory_events` / `event_entities` (recent events and to-dos), proposals, audit log and sync state.
-- `MemoryContextRenderer` renders the four injection budgets each turn — living profile, people and relations, recent events, and the deep memory index — with per-section quotas and Markdown export.
-- `MemoryAgentService` schedules immediate and deep consolidation, retries failed ingestions, and coordinates a cross-device consolidation lease. `MemoryGuardAndAudit` protects pinned/confirmed items and keeps revertible activity history.
-- `MemorySyncStorage` implements incremental push/pull, account switching, CAS acknowledgements and last-writer-wins merging. The wire schema lives in `packages/protocol/src/memory.ts`; the Android client is `data/relay/RelayMemorySync.kt`.
-- Bot-level memory scope (`PERSONAL` / `WORK_ONLY` / `OFF`) is enforced at retrieval and sync time, not by page filtering.
+## Runtime Invariants
+
+- **JSONL authority**: session JSONL files under `~/.sora` (with `~/.super-pi` fallback) are the single source of truth; session lists, pins, archives, and unread counts are derived projections.
+- **Dynamic environment resolution**: `HostEnvironmentProvider` resolves Android execution tiers (`Normal` / `Wireless ADB` / `Root`) per tool call via `DynamicShellExecutor` / `DynamicFileSystem` rather than caching a fixed snapshot at session creation.
+- **Process steps vs Answer cards**: tool calls stream execution status/arguments/output inline, while rich structured deliverables from plugins (`present` / cards) render as clean cards in the response surface.
+- **Desktop Browser safety & live take-over**: `DesktopBrowserTools` strips model-supplied `"approved"` bypass flags, enforces per-site policies (`allow` / `ask` / `deny`) and user pause/take-over state (`userPaused`), and automatically allows routine browsing in `WORKSPACE_AUTO` / `FULL_AUTO` permission modes while still blocking `deny` sites.
+- **Orch isolation & Host Handover (`mesh-v2`)**: the coordinator conversation (`super/router/session.jsonl`) and persistent workers use separate session engines (`SuperTaskStore` + `LocalWorkerPool` + `RemoteWorkerGateway`). `UnifiedSuperRuntime` coordinates active Orch host ownership and safe snapshot export/rollback across paired devices.
+- **In-app Android updater contract**: [`UpdatePolicy.kt`](../../apps/android/app/src/main/kotlin/io/github/sadami3066/sora/data/update/UpdatePolicy.kt) polls `/releases/latest` on `Sadami3066/Sora`, selects `Sora-<version>.apk`, verifies SHA-256 checksums, and renders Release Markdown verbatim. Non-Android tags (`desktop-v*`, `relay-v*`, `plugin-api-v*`, `plugin-*`) publish with `--latest=false`.
+
+## Desktop Stack (`apps/desktop` & `apps/web`)
+
+- **Electron Shell (`apps/desktop`)**: manages window lifecycle, native menus/tray, `sora://` deep links, IPC bridge (`sora:*`), sidecar process lifecycle for `:apps:host:installDist`, and `EmbeddedBrowserManager` (`WebContentsView` tabs, persistent/ephemeral partitions, element picker screenshots, CDP gate).
+- **Web Workbench (`apps/web`)**: React 19 + Tailwind + Zustand client consuming the Host HTTP/SSE API (`/api/v1/events` stream + REST routes verified by `apiContract.test.ts`), providing split preview editors, git worktree diffs, terminal, management console, and embedded browser controls.
+
+## Memory v3 (`core/runtime` & `core/relay`)
+
+- Stored locally in SQLite (`memory.db`, WAL + FTS5) across four budgets: `memory_blocks` (living profile), `entities` / `entity_relations` (people & topics), `memory_events` / `event_entities` (timeline & to-dos), plus proposals, audit history, and sync cursors.
+- `MemoryContextRenderer` injects bounded per-turn context; `MemoryAgentService` schedules fast/deep consolidation with cross-device mutual exclusion via Relay leases (`/v3/memory/consolidation-lease`).
+- `MemorySyncStorage` synchronizes incrementally over `/v3/memory/push` and `/v3/memory/pull` with per-bot scoping (`PERSONAL` / `WORK_ONLY` / `OFF`).
 
 ## Relay & Protocol (`apps/relay`, `packages/protocol`)
 
-- **`@superpi/protocol` `0.2.0`** defines canonical TypeScript types, strict frame validators, Memory v3 schemas, and language-agnostic JSON vectors under `vectors/`.
-- **`@superpi/relay` `0.2.0`** uses Node 24 native type-stripping and `node:sqlite`. It handles device enrollment, CA fingerprint pinning, presence derived strictly from live WebSocket sessions, `route` / `route_event` forwarding, workspace file transfer, `present` artifact streaming, `super-worker` delegation, and Memory v3.
-- **HTTP**: `POST /v3/memory/push`, `GET /v3/memory/pull`, `POST`/`DELETE /v3/memory/consolidation-lease`. Memory bodies are capped at 4 MiB; other JSON bodies at 64 KiB; body reads time out after 30 s (enrollment uses 15 s).
-- **WebSocket**: frames are capped at 8 MiB; a single route result is capped at 4 MiB and returns a structured `payload_too_large` error without dropping the connection. Unknown `route_error.code` values normalize to `internal`. Presence and heartbeat are connection-derived.
-- **Storage**: `relay.db` holds accounts, devices, pairing codes, Memory v3 records, a compacted change log, and consolidation leases. The server does not interpret conversations.
-
-## Desktop (`apps/desktop`)
-
-The Electron/React shell source remains in the monorepo, but it is being rebuilt and is not shipped with 2.0.3. Do not treat its current relay or memory client as part of the release contract.
+- **`@sora/protocol` (`0.2.0`)**: canonical TypeScript definitions, runtime frame validators, `super.*` / `worker.*` / `mesh-v2` methods, Memory v3 schemas, and shared JSON test vectors under `vectors/`.
+- **`@sora/relay` (`0.2.0`)**: Node 24 HTTPS/WSS service with `node:sqlite`. Connection-derived device presence, CA fingerprint pinning (`#fp=...`), max 8 MiB WebSocket frames, 4 MiB route results (`payload_too_large` structured errors), 64 KiB JSON HTTP limit (4 MiB for Memory v3 push), 30 s body timeout. Configuration prefers `SORA_*` env vars with automatic fallback to `SUPERPI_*`.
 
 ## External Companion Repositories
 
-- **`SuperPI-KotlinSDK`**: KMP agent runtime (`pi-ai`, `pi-agent`, `pi-mcp`, `pi-coding-agent`) consumed via `SuperPI-Maven` (or `-Psuperpi.localSdk=true`).
-- **`SuperPI-Market`**: ECDSA-signed `registry.json` + `.sig` deployed to GitHub Pages, accepting community PRs for plugins, skills, and MCP servers.
-- **`SuperPI-Maven`**: Static Maven repository for `SuperPI-KotlinSDK`, `plugin-api`, and `design`.
-- **`SuperPI-Personal-Plugins`**: Personal and campus plugins (`sysu 2.7.4`, `wechat 0.5.3`, `zanao 1.0.19`).
+- **`Sora-KotlinSDK`**: KMP agent runtime (`pi-ai`, `pi-agent`, `pi-mcp`, `pi-coding-agent`, group `io.github.sadami3066.sora.sdk`) consumed via `Sora-Maven` (or `-Psora.localSdk=true`).
+- **`Sora-Market`**: ECDSA-signed `registry.json` + `.sig` deployed via GitHub Pages for community plugins, skills, and MCP servers.
+- **`Sora-Maven`**: Static GitHub Pages Maven repository at `https://sadami3066.github.io/Sora-Maven` hosting `Sora-KotlinSDK`, `plugin-api`, and `design`.
+- **`sora-website`**, **`Sora-Purge`**, **`sysu-materials-sora`**: Web showcase and ecosystem plugin repositories built against `Sora-Maven`.

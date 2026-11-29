@@ -17,7 +17,7 @@ The host keeps a phase per plugin (visible on the Plugins page and in the info d
 
 Only loaded, running plugins (`ACTIVE`/`DEGRADED`) aggregate contributions; when `availability()` is unavailable, skills are disabled and the reason shown, **but the plugin's tools/prompts/UI/hooks are not cleared automatically** — unavailable capabilities should return empty from `contributions()`/`ui()` based on availability.
 
-`SuperPIPlugin` lifecycle methods (`availability()` must be implemented; the rest have default empty implementations; callback exceptions are isolated by the host and never take the app down):
+`SoraPlugin` lifecycle methods (`availability()` must be implemented; the rest have default empty implementations; callback exceptions are isolated by the host and never take the app down):
 
 | Method | When it is called and what it must do |
 |---|---|
@@ -204,9 +204,9 @@ override fun contributionsFor(host: PluginHost, session: PluginSessionInfo?) = c
 The experimental capability added in v6: after declaring the `prompt` capability in the manifest and implementing `PromptOverridePlugin`, a plugin can override the preamble and rules of the agent system prompt, not just append sections. The API is marked `@PluginExperimentalApi`, needs an explicit opt-in, and may change while experimental.
 
 ```kotlin
-import io.github.whywood.superpi.plugin.api.promptOverride as promptOverrideOf
+import io.github.sadami3066.sora.plugin.api.promptOverride as promptOverrideOf
 
-class MyPlugin : SuperPIPlugin, PromptOverridePlugin {
+class MyPlugin : SoraPlugin, PromptOverridePlugin {
     override fun promptOverride(host: PluginHost): PromptOverride = promptOverrideOf(
         preamble = "You are a sync assistant.",
         rules = "- Confirm the target directory before syncing.",
@@ -334,7 +334,7 @@ if (linux == null || !linux.available) {
 | `goals()` | `observe()`, `get/create/edit/pause/resume/complete/clear` | returns null for invalid goal state |
 | `miniapp()` | Mini apps: `scan/load/create/edit/delete/run` | throws `PluginServiceUnavailable` when the host does not provide it |
 | `mcp()` | `servers()`, `probe(name)`, `tools(server)`, `call(server,tool,arguments)`, `callStructured(server,tool,arguments)` | returns an error result or throws when the server does not exist; `callStructured` gives text blocks and the structured result together |
-| `ui()` | Open URLs/sharing/Toast, pages and arguments, interactive pickers, Snackbar, `isDark` (see "UI extensions") | throws `PluginServiceUnavailable("ui.xxx")` for an individual unwired item; `openPage` only accepts this plugin's page ids, not `superpi://` deep links |
+| `ui()` | Open URLs/sharing/Toast, pages and arguments, interactive pickers, Snackbar, `isDark` (see "UI extensions") | throws `PluginServiceUnavailable("ui.xxx")` for an individual unwired item; `openPage` only accepts this plugin's page ids, not `sora://` deep links |
 | `app()` | `info: AppInfo` (versionName/versionCode/pluginApiLevel/uiApiLevel/language/androidSdkInt/deviceModel/installationId) | always available |
 | `bus()` | Plugin bus: `publish(event)` (built with `pluginBusEvent(...)`), `subscribe(topic?)` → `Flow<PluginBusEvent>` | throws `PluginServiceUnavailable` when the host does not provide it |
 | `logs()` | `log(level, message, error?)` + `debug/info/warn/error` | always available |
@@ -744,7 +744,7 @@ if (host.accessibility().enabled) {
 
 ### Migrating to the 2.0.2 SDK (API level 7)
 
-Host 2.0.0+ accepts only `apiLevel = 7`. Rebuild the module against `plugin-api 2.0.2` (which brings `design 1.1.0` through `api()`), use the `io.github.whywood.superpi.plugin.api` package and `SuperPIPlugin`, set `apiLevel: 7`, `minHostVersion: "2.0.0"` and `ui.apiLevel: 3`, then sign again with the same publisher key. There is no level 6 compatibility layer.
+Host 2.0.0+ accepts only `apiLevel = 7`. Rebuild the module against `plugin-api 2.0.2` (which brings `design 1.1.0` through `api()`), use the `io.github.sadami3066.sora.plugin.api` package and `SoraPlugin`, set `apiLevel: 7`, `minHostVersion: "2.0.0"` and `ui.apiLevel: 3`, then sign again with the same publisher key. There is no level 6 compatibility layer.
 
 `2.0.2` is a binary-compatible patch on the 2.0 line: `Cards.deliver` now also checks `TextBlock` content for an existing `present(...)` instruction, so rich-text plugin results do not append the hint twice. No signature changes; a plugin built against `2.0.1` keeps working and needs no rebuild unless it wants the fixed copy in its own artifact.
 
@@ -766,7 +766,7 @@ Host 2.0.0+ accepts only `apiLevel = 7`. Rebuild the module against `plugin-api 
 2. Raise `minHostVersion` to `"1.0.6"`; plugins that only run on older hosts and do not call the new 1.1.0 APIs can keep their previous threshold (such as `"1.0.4"`).
 3. Declare the new capabilities in `capabilities`; runtime permissions go in `permissions` and system components in `components`, declared in pairs with the matching capability (see "Permission declarations" and "Component declarations").
 4. When using experimental APIs (`components()` / `credentials()` / `accessibility()`, `PromptOverridePlugin`), add `@OptIn(PluginExperimentalApi::class)`.
-5. Wire page arguments, interactive pickers, notification actions and system events per the new sections; import design 0.7.0 components directly from `io.github.whywood.superpi.design`.
+5. Wire page arguments, interactive pickers, notification actions and system events per the new sections; import design components directly from `io.github.sadami3066.sora.design`.
 6. Bump the plugin version, sign again and update the marketplace entry; the runtime threshold is enforced by `minHostVersion` and the host's actual capabilities.
 
 ### Migrating from API level 5 to level 6
@@ -803,8 +803,8 @@ Manifest and project:
 
 - `apiLevel: 6`, `minHostVersion: "1.0.4"`, `ui.apiLevel: 2`; `entryClass` and the entry class's no-arg constructor are unchanged.
 - `capabilities` may add `prompt` (prompt override); all other wire names are unchanged.
-- Dependencies become `compileOnly("io.github.sadami3066.superpi:plugin-api:<version>")` (`<version>` from the latest `SuperPI-Maven` release), rebuilt against the host Kotlin/Compose versions; any change to `.ddp` contents requires a new signature.
-- Manifest parsing, validation and version comparison moved to the host (`apps/android/app/src/main/kotlin/io/github/whywood/superpi/plugin/host/external/`), and the SDK no longer has `PluginManifestCodec` / `PluginValidation` / `PluginVersion`; `PluginManifest` / `Provides` / `UiManifest` / `PublisherInfo` are host-constructed read-only interfaces that plugins do not construct.
+- Dependencies become `compileOnly("io.github.sadami3066.sora:plugin-api:<version>")` (`<version>` from the latest `Sora-Maven` release), rebuilt against the host Kotlin/Compose versions; any change to `.ddp` contents requires a new signature.
+- Manifest parsing, validation and version comparison moved to the host (`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/plugin/host/external/`), and the SDK no longer has `PluginManifestCodec` / `PluginValidation` / `PluginVersion`; `PluginManifest` / `Provides` / `UiManifest` / `PublisherInfo` are host-constructed read-only interfaces that plugins do not construct.
 - The compatibility promise applies from 1.0.0: within level 6 only binary-compatible additions; deleting or changing public APIs requires a new `apiLevel` (see `plugin-api/COMPATIBILITY.md`).
 
 ## ABI and versions
@@ -816,7 +816,7 @@ Manifest and project:
 |---|---|---|---|
 | 5 | 0.8.1 / 0.6.1 | ≤1.0.3 | Historical contract, rejected from 1.0.4 |
 | 6 | 1.0.x–1.4.x / 0.6.x–0.11.x | 1.0.4–1.4.3 | Factory construction, event interfaces, prompt override, device/system capabilities, renderers, plugin-side card delivery |
-| 7 | 2.0.x / 1.0.x–1.1.x | 2.0.0+ | SuperPI package and class names (`io.github.whywood.superpi`, `SuperPIPlugin`), plugin ids `io.github.whywood.superpi.plugin.*`, UI API level 3; 39 capabilities, 36 service accessors |
+| 7 | 2.0.x / 1.0.x–1.1.x | 2.0.0+ | Sora package and class names (`io.github.sadami3066.sora`, `SoraPlugin`), plugin ids `io.github.sadami3066.sora.plugin.*`, UI API level 3; 39 capabilities, 36 service accessors |
 
 - **Compatibility contract**: within one `apiLevel` only binary-compatible additions (new optional interfaces, methods with default implementations, value class constants, factory functions, optional manifest fields); deleting, renaming, changing signatures or changing runtime semantics requires a new `apiLevel`. Full rules in `plugin-api/COMPATIBILITY.md`.
 - `minHostVersion` compares only `major.minor.patch` and ignores suffixes (`2.0.0-dev` counts as `2.0.0`), so a development build is not blocked by its own threshold; the host version comes from the app's `BuildConfig.VERSION_NAME` and is currently 2.0.3.

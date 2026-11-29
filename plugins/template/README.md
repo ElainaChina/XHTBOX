@@ -1,13 +1,13 @@
-# Super PI Agent plugin template
+# Sora plugin template
 
-A standalone Gradle Android project for building external Super PI Agent plugins and packaging them into signed `.ddp` bundles. Copy this directory, change the plugin id, entry class and package name, and you can build your own plugin.
+A standalone Gradle Android project for building external Sora plugins and packaging them into signed `.ddp` bundles. Copy this directory, change the plugin id, entry class and package name, and you can build your own plugin.
 
 ## Requirements
 
 - JDK 17
 - Android SDK: compileSdk 36, minSdk 29
 - Gradle 9.8.2 (wrapper included)
-- Depends on `plugin-api` 2.0.x from <https://sadami3066.github.io/SuperPI-Maven>; this checkout pins `2.0.1`. Bump `pluginApiVersion` in `build.gradle.kts` when you need the 2.0.2 SDK release.
+- Depends on `plugin-api` 2.0.x from <https://sadami3066.github.io/Sora-Maven>; update `pluginApiVersion` in `build.gradle.kts` when targeting a newer release.
 
 Set `sdk.dir=/path/to/Android/Sdk` in `local.properties`, or set `ANDROID_HOME`.
 
@@ -24,7 +24,7 @@ Set `sdk.dir=/path/to/Android/Sdk` in `local.properties`, or set `ANDROID_HOME`.
 
 Changing the key changes the publisher identity: the marketplace treats it as a new publisher, and installed users cannot upgrade with the new key (PUBLISHER_MISMATCH).
 
-To install, transfer the `.ddp` and use "Plugins → Import plugin" in the PI App.
+To install, transfer the `.ddp` and use "Plugins → Import plugin" in the Sora App.
 
 ## Turn it into your plugin
 

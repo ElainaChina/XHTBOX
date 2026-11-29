@@ -4,13 +4,13 @@
 
 ```mermaid
 flowchart LR
-    U[用户消息<br/>+ attachments] --> S[系统提示词<br/>sections]
-    S --> M[模型请求]
-    T[工具定义<br/>schema / description] --> M
-    M --> R[工具结果<br/>文本 / 图片]
+    U["用户消息 + attachments"] --> S["系统提示词 sections"]
+    S --> M["模型请求"]
+    T["工具定义 schema / description"] --> M
+    M --> R["工具结果 text / image"]
     R --> M
-    R --> N[下一轮上下文]
-    H[会话历史<br/>JSONL 投影] --> M
+    R --> N["下一轮上下文"]
+    H["会话历史 JSONL 投影"] --> M
 ```
 
 ## 文件导航
@@ -43,7 +43,7 @@ flowchart LR
 
 | 层 | 当前状态 | 说明 |
 |---|---|---|
-| SDK 基础 preamble | 当前生效 | 宿主用 `.replace("SuperPI", "PI")` 后注入 |
+| SDK 基础 preamble | 当前生效 | 宿主直接注入或按需替换后注入 |
 | SDK `tools` / `rules` | 当前生效 | 由激活工具的 `promptSnippet` / `promptGuidelines` 生成 |
 | 宿主 `environment` / `paths` / `memory` | 当前生效 | 每次请求前可重新计算；变化时以 section patch 写入 |
 | `AGENTS.md` / `APPEND_SYSTEM.md` / `SKILL.md` | 当前生效 | 文件型内容，按目录规则加载 |
@@ -51,7 +51,7 @@ flowchart LR
 | `SYSTEM.md` | 当前未生效 | 建会话时删除 `agentDir/SYSTEM.md`，且宿主 preamble 覆盖 |
 | SDK `docs` section | 当前未生效 | 宿主 `docsPaths` 为空 |
 | SDK `ls` / `grep` / `find` | 当前未生效 | `PiSessionEngine` 显式过滤 |
-| SDK `bash` | 当前未生效 | 被宿主 `SuperPIBashTool` 替换 |
+| SDK `bash` | 当前未生效 | 被宿主 `SoraBashTool` 替换 |
 | SDK MCP `tool_search` | 当前未生效 | 宿主传入 `autoEnableToolSearch = false`，使用宿主版 |
 
 ## 一次请求的拼装顺序
@@ -64,14 +64,14 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    A[SDK 基础 preamble] --> B[SDK tools / rules]
-    B --> C[宿主 environment / instruction / plugins]
-    C --> D[宿主 memory / paths / plugin_context]
-    D --> E[文件型 addendum / project_context / skills]
-    E --> F[最终 system prompt]
-    F --> G[工具 schema]
-    G --> H[历史消息 + 当前用户消息]
-    H --> I[模型]
+    A["SDK 基础 preamble"] --> B["SDK tools / rules"]
+    B --> C["宿主 environment / instruction / plugins"]
+    C --> D["宿主 memory / paths / plugin_context"]
+    D --> E["文件型 addendum / project_context / skills"]
+    E --> F["最终 system prompt"]
+    F --> G["工具 schema"]
+    G --> H["历史消息 + 当前用户消息"]
+    H --> I["模型"]
 ```
 
 系统提示词的实际拼装细看 [01-system-prompt.md](01-system-prompt.md)。
@@ -84,6 +84,6 @@ flowchart TB
 
 ## 约定
 
-- 主仓路径以 `apps/android/`（本仓根）与同级 `../SuperPI-KotlinSDK/` 为基准。
-- 行号按 2026-11-23 工作区；代码变动后以符号名为准。
+- 主仓路径以 `core/runtime/`、`apps/host/`、`apps/android/`（本仓根）与同级 `../Sora-KotlinSDK/` 为基准。
+- 行号为重构梳理快照；代码变动后以符号名为准。
 - 外部插件、MCP 服务器、`AGENTS.md`、`APPEND_SYSTEM.md`、`SKILL.md` 的正文不复制，避免清单过期；只记录加载位置和注入格式。

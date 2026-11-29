@@ -23,7 +23,7 @@ flowchart LR
 - 工具结果进入摘要前截到 2,000 字符。
 - 压缩摘要以 user message 形式进入上下文，不是 system message。
 
-位置：`SuperPI-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/whywood/superpi/sdk/coding/compaction/SummaryPrompts.kt`
+位置：`Sora-KotlinSDK/pi-coding-agent/src/commonMain/kotlin/io/github/sadami3066/sora/sdk/coding/compaction/SummaryPrompts.kt`
 
 ## 摘要 system prompt
 
@@ -236,7 +236,7 @@ The conversation history before this point was compacted into the following summ
 
 ## 压缩输入如何序列化
 
-位置：`SuperPI-KotlinSDK/.../compaction/CompactionUtils.kt:103`
+位置：`Sora-KotlinSDK/.../compaction/CompactionUtils.kt:103`
 
 ```text
 [User]: <text>
@@ -255,7 +255,7 @@ The conversation history before this point was compacted into the following summ
 
 ## 会话标题生成
 
-位置：`apps/android/app/src/main/kotlin/io/github/whywood/superpi/core/SessionTitleService.kt:48`
+位置：`apps/android/app/src/main/kotlin/io/github/sadami3066/sora/core/SessionTitleService.kt:48`
 
 独立模型调用，不进入会话上下文：
 

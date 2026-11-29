@@ -1,104 +1,62 @@
-# Getting Started with SuperPI
+# Getting Started with Sora
 
-Applies to SuperPI 2.0.3. Where UI wording evolves, the app screen itself is authoritative.
+Applies to Sora 2.0.3+. Where UI wording evolves, the app screen itself is authoritative.
 
-## Android App
+## 1. Install & First Launch
 
-### Install & First Launch
+### Android App (`io.github.sadami3066.sora`)
 
 - Requires **Android 10 or newer**.
-- Download `PI-2.0.3.apk` (or the latest `PI-X.Y.Z.apk`) from [GitHub Releases](https://github.com/Sadami3066/SuperPI/releases/latest).
-- The first launch walks through onboarding (welcome, optional relay account, model providers, permissions, work environment, system access). You can skip any step and finish later in **Settings**.
-- SuperPI works **local-first**: no central cloud account is required, and API keys stay encrypted on your phone.
+- Download `Sora-2.0.3.apk` (or the latest `Sora-X.Y.Z.apk`) from [GitHub Releases](https://github.com/Sadami3066/Sora/releases/latest).
+- First launch walks through onboarding (provider keys, optional Relay pairing, permissions, Alpine Linux workspace setup). You can skip any step and adjust later in **Settings**.
+- Sora works **local-first**: API keys, session logs, and memories live on your device.
 
-### Updates
+### Desktop App (`apps/desktop`)
 
-- Automatic check runs at most once per 24 hours; manual check lives at **Settings → About → Software update**.
-- Updates install in place when signed by the same release key without deleting local sessions or credentials.
-- If GitHub is unreachable in your network, use **Open in browser** on the update screen to download the APK manually.
+- Install the `Sora-<version>-<arch>` package for Windows, macOS, or Linux, or run from source with `pnpm dev:desktop`.
+- Desktop embeds the React workbench, manages a local JVM `sora` Host daemon automatically, registers `sora://` deep links, and exposes the **Built-in Desktop Browser** and file/terminal/diff tools.
 
-### Models & Chat
+## 2. Models, Thinking Effort & Chat
 
-- 42 built-in providers (API key or OAuth) plus custom OpenAI-compatible endpoints (`https://`; plain `http://` only for loopback/LAN).
-- Models and thinking levels are selected per session; `/compact` summarizes long conversations, `/goal` tracks multi-step goals, `/skill:<name>` forces a skill into context.
-- Attachments support up to 20 files (1 GB max per file); the context ring shows token usage and cost.
-- Long conversations load in windows: use **Load earlier** at the top of the history instead of opening everything at once.
+- **42 built-in providers** (API key or OAuth) plus custom OpenAI-compatible endpoints (`https://`, or plain `http://` for loopback/LAN).
+- Pick model and **thinking effort** (`off` through `max`) per session; slash commands include `/compact`, `/goal`, and `/skill:<name>`.
+- Attach up to 20 files per message; inspect token/cost breakdowns via the context ring.
 
-### Bots & Workspaces
+## 3. Bots, Unified Settings & Workspaces
 
-- Each Bot in the drawer has its own name, avatar, summary, system instructions, workspace directory, sessions, and per-bot switches for skills, plugins, connectors, screen tools, and mini-apps.
-- **PI** is the default bot and cannot be deleted; new bots start with capabilities off so you choose what to grant.
-- Bot settings also choose the **memory scope**: all memory, work/study only, or off.
+- Open the drawer to manage local and remote bots — each bot has custom avatar presets (transparent 2D artworks or custom crop), description, system instructions, workspace folder, and per-bot tool policies (skills, `.ddp` plugins, connectors/MCP, screen/browser tools, mini-apps).
+- Both **Bot Settings** (local) and **Remote Bot Settings** (paired device) use the same clean settings layout rather than overflowing menus.
+- Choose **memory scope** per bot (`Personal`, `Work only`, or `Off`).
 
-### Super Mode
+## 4. Orch Mode (Multi-Device Orchestration & Host Handover)
 
-- Open the drawer and use the mode switch at the top to choose **Super Assistant**. The same conversation becomes a coordinator that can create and drive helper workers.
-- **Team**: pick which bots may be used as workers. Each bot can hold up to five persistent workers; the team page shows slot usage and lets you pause a bot.
-- **Workers**: the coordinator splits work into stages, starts local workers or workers on paired devices, and streams progress back into the chat. Open a worker chip to watch its steps, answer its questions, send it a message, change its model, or stop it.
-- **Queued follow-ups**: while a worker is waiting for approval or still running, keep typing in its chat; messages are queued and delivered in order when it resumes or finishes.
-- **Cards and files**: worker results and generated files appear as answer cards; `present` artifacts from a remote worker can be opened or saved locally.
-- **Archive & reset**: archives the coordinator conversation and starts a clean one; persistent workers stay available in the team list. Removing an idle worker clears its record and temporary files; a running worker must be stopped first.
+- Switch any conversation between **Bot** and **Orch** using the top pill switch.
+- **Team & Workers**: choose which local and paired remote bots can serve as workers (default up to 5 slots per bot). The coordinator decomposes tasks, launches persistent workers across your phone and desktop, and streams progress cards and artifacts back inline.
+- **Interactive controls**: open any worker chip to inspect live steps, approve tool prompts, send queued follow-ups while it runs/waits, switch its model, or pause/stop it.
+- **Live Host Handover (`mesh-v2`)**: paired devices sharing a Relay can switch which online device acts as the active **Orch Host** without losing workers or scheduled timers.
 
-### Memory v3
+## 5. Desktop Built-in Browser Workbench
 
-Open **Memory** from the drawer or **Settings → Memory**.
+- Open the **Browser** tab in the right workbench to preview `localhost` apps or browse live pages alongside your chat.
+- **Agent control & Take-Over**: when Sora drives the browser (`navigate`, `click`, `type`, `scroll`, `screenshot`), a status banner lets you click **Take over** at any time to pause automation immediately, and **Resume Sora** when ready.
+- **Visual Element Clipping**: pick any DOM element on the page, attach a comment and screenshot, and send it straight into either Bot chat or an Orch worker.
+- **Permission modes**: in `Workspace Auto` or `Full Auto`, non-blocked sites run smoothly without repetitive prompts while explicit site `Deny` rules remain enforced.
 
-- **Profile**: the living profile — long-lived facts about you, with pinned blocks, archived blocks, and suggested new blocks you can accept or dismiss.
-- **Relations**: people, places, projects and topics, with aliases, one-line summaries, typed relations, related events, and duplicate merging.
-- **Timeline**: recent events, commitments, goals and to-dos, grouped by upcoming, today, this week, this month and earlier. Items can be marked done, edited, pinned or deleted.
-- **Deep memory index**: a searchable index of older material; the assistant uses `memory_search` and related tools when it needs details beyond the four injected budgets.
-- **Memory settings**: choose automatic or fixed models for quick/deep consolidation, tune how much memory is injected into a conversation, and set per-section quotas for profile, relations, events and the deep index. **Reset to automatic** restores the default split.
-- **Activity**: every automatic or manual change is listed with a revert action; **Organize now** runs consolidation immediately, and **Export all** writes a Markdown archive.
-- **Per-conversation control**: use **Don't record in memory** in a chat to exclude that conversation, and optionally remove the memories already produced from it.
+## 6. Android Overlay, Virtual Screen & Linux
 
-### System Access & Screen Control
+- **Fluid Nebula Aura Overlay**: set Sora as your OS digital assistant (or tap the floating bubble) to summon the overlay over any app with multi-layered aurora animations.
+- **System Access Tiers**:
+  - **Normal**: bundled Alpine/`proot` Linux workspace, files, calendar, plugins.
+  - **Wireless debugging (ADB)**: UI inspection, tap/scroll/type, background virtual display (auto-pauses on protected payment/password screens).
+  - **Root**: native chroot shell with system root authorization.
+- **Mini-Apps & Plugins**: run agent-generated mini-apps with isolated SQLite state, or install signed `.ddp` plugins from **Sora-Market**.
 
-| Tier | Capabilities | Notes |
-|---|---|---|
-| **Normal** | In-app Alpine/proot Linux, files, network, calendar, plugins | `proot` user space, not a security sandbox |
-| **Wireless debugging (ADB)** | Normal + UI inspection, tap/scroll/type, background virtual display | Requires Developer Options → Wireless debugging pairing |
-| **Root** | Native chroot shell with root privileges | Managed via system root authorization |
+## 7. Memory v3 & Timers
 
-- **Virtual screen** defaults to background execution without hijacking the main display, and auto-closes after 15 minutes of inactivity. Protected payment/password screens block capture and return control to you.
-- Devices without Wireless Debugging UI (some HarmonyOS/EMUI builds) can run `adb tcpip 5555` from USB once, then connect via **Local ADB**.
-- Switching back to Normal mode or turning off wireless debugging stops the in-app ADB shell service instead of leaving it running.
+- **Memory v3** organizes long-term knowledge into **Profile**, **Relations**, **Timeline**, and **Deep index** (`memory_search` + FTS5), with per-turn quotas, reversible activity logs, and cross-device sync via Relay.
+- **Timers**: schedule one-time, daily, weekday, weekly, or cron prompts targeting any conversation, including Orch host handover preservation.
 
-### Linux Environment
+## 8. Multi-Device Relay & Updates
 
-- Initialize Alpine once under **Settings → System access → Linux environment**.
-- Install `bash`, `node`, `python`, or toolchains on demand; file tools expect absolute paths.
-
-### Extensions & Mini-Apps
-
-- **Plugins**: signed `.ddp` bundles imported via **Plugins → Import plugin** or installed from **SuperPI-Market** (`https://sadami3066.github.io/SuperPI-Market/`). Plugins pin the publisher's Ed25519 `keyId` on first install and share the app process (no sandbox).
-- **Skills**: zip packages with `SKILL.md`, typed via `/`.
-- **MCP**: Streamable HTTP servers with OAuth 2.1 and deferred `tool_search`.
-- **Mini-Apps**: agent-built HTML/CSS/JS tools with per-app SQLite storage and optional home-screen shortcuts. Leaving a mini-app releases its speech playback and recognition resources.
-
-### Timers & Reminders
-
-- Create one-time, daily, weekday, weekly or cron reminders under **Timers**. A reminder can target any conversation.
-- One-time reminders that fail to deliver show the reason inline and offer **Retry**; repeated transient failures back off instead of vanishing.
-- Daily reminders are recalculated after a reboot, app update or time-zone change; expired one-time reminders are cleaned up automatically.
-
-## Multi-Device Sync & Relay
-
-Pair Android phones through your own [Self-Hosted Relay](self-hosting-relay.md):
-
-- **End-to-end trust**: pairing QR/links embed the relay CA SHA-256 fingerprint (`#fp=...`), pinned on first contact.
-- **Cross-device Bots**: view online devices, start or manage bots remotely, attach workspace files, and stream `present` deliverables back on demand.
-- **Remote workers**: Super Mode can place a worker on a paired phone and monitor it from the coordinator, including approvals and queued follow-ups.
-- **Memory v3**: structured blocks, entities, events, relations and proposals sync incrementally (`/v3/memory/push`, `/v3/memory/pull`); a cooldown-aware lease (`/v3/memory/consolidation-lease`) prevents two phones from consolidating at once.
-- The relay never runs models or tools; it stores the account, device presence and shared memory, and routes messages between your devices.
-
-## Desktop Client (`apps/desktop`)
-
-The Electron/React desktop shell is being rebuilt. Its source remains in the repository, but 2.0.3 does not publish a desktop build and desktop behavior is not covered by this guide.
-
-## Data, Privacy & FAQ
-
-- **Backup before uninstalling**: `android:allowBackup="false"` is set for security. Always export important chats via **Export session** before uninstalling or switching APK signing keys.
-- **Wireless ADB disconnected after reboot?** Re-enable Wireless debugging in Developer Options and tap **Connect** (no re-pairing required unless keys were cleared).
-- **Command not found?** Initialize Alpine Linux first and install packages inside it.
-- **Plugin update rejected?** Publisher key mismatch blocks tampered updates; verify you are updating from the original publisher.
-- **Memory looks incomplete after switching accounts?** The first relay account change asks whether to merge or replace local memory; choose merge to keep both sides.
+- Pair phones and Desktop through your [Self-Hosting Relay](self-hosting-relay.md) using QR/deep links pinned by CA SHA-256 fingerprint (`#fp=...`).
+- Automatic Android update checks poll `Sadami3066/Sora` releases (no more than once every 24h) and verify APK SHA-256 digests before installing.

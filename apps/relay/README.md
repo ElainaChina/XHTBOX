@@ -1,65 +1,57 @@
-# SuperPI Remote
+# Sora Relay
 
-Relay, account, presence and shared-memory server for SuperPI devices.
+Relay, account, presence, cross-device Orch routing, and shared-memory server for Sora Android and Desktop devices.
 
-A single self-hosted service that lets multiple SuperPI Android devices act as one assistant: it keeps the account, tracks which devices are online, routes a request from one device to a bot or worker running on another, and holds the one shared memory all devices read and write.
+A single self-hosted service that lets multiple Sora devices act as one assistant: it tracks live presence, routes bot sessions, `super-worker` tasks, `mesh-v2` Orch host handovers, workspace files, and `present` media chunks, and holds shared Memory v3 state across your devices.
 
-## What it does
+## What It Does
 
-- **Account and devices** — one account per deployment, device tokens with revocation, pairing by short-lived codes or QR scan between phones.
-- **Presence** — online state derived from the live connection, never self-reported.
-- **Routing** — a device asks another device to run or manage one of its bots (`bot.*`, `session.*`), delegate `super-worker` tasks (`worker.*`), transfer workspace attachments (`file.*`), or stream `present` rich media artifacts (`artifact.read_chunk`); events stream back over the same channel.
-- **Shared memory** — incremental Memory v3 sync (`/v3/memory/push`, `/v3/memory/pull`) for structured blocks, entities, events, relations, and proposals with LWW resolution and canonical entity merging, plus a cooldown-aware consolidation lease (`/v3/memory/consolidation-lease`) to coordinate multi-device sleep consolidation.
-- **Limits** — WebSocket frames up to 8 MiB; a single route result up to 4 MiB, rejected with `payload_too_large` without closing the connection; unknown `route_error.code` values normalize to `internal`; HTTP JSON bodies up to 64 KiB (Memory v3 push up to 4 MiB) with a 30 s read timeout.
-- **Transport** — HTTPS and WSS under a self-signed CA whose fingerprint is pinned at pairing time.
+- **Account and devices**: one account per deployment, revocable device tokens, short-lived pairing codes and QR/link onboarding.
+- **Presence**: online state derived strictly from active WebSocket sessions, never self-reported.
+- **Routing & Orch (`mesh-v2`)**: routes remote bot actions (`bot.*`, `session.*`), persistent worker delegation (`worker.*`), workspace attachments (`file.*`), artifact streams (`artifact.read_chunk`), and live Orch host failover (`super.*`).
+- **Shared memory**: incremental Memory v3 sync (`/v3/memory/push`, `/v3/memory/pull`) for blocks, entities, events, relations, and proposals with LWW merge and consolidation leases (`/v3/memory/consolidation-lease`).
+- **Limits**: WebSocket frames up to 8 MiB; single route result up to 4 MiB (`payload_too_large` error without dropping the socket); HTTP JSON bodies up to 64 KiB (4 MiB for Memory v3 push) with 30 s body timeout.
+- **Transport**: HTTPS and WSS pinned by CA SHA-256 fingerprint (`#fp=...`).
 
-It does not run models, execute tools, or interpret conversations.
+It never runs models, executes tools, or inspects private chat payloads.
 
-## Repository layout
+## Repository Layout
 
-```
-packages/protocol/   wire protocol shared with SuperPI Android clients, plus JSON test vectors
-apps/relay/src/      HTTP and WebSocket server, configuration, entry point
-apps/relay/test/     server tests
-apps/relay/scripts/  deployment and certificate helpers
+```text
+packages/protocol/   Wire protocol shared with Sora clients + JSON test vectors
+apps/relay/src/      HTTP & WebSocket server, configuration, SQLite persistence
+apps/relay/test/     Server & realtime test suite
+apps/relay/scripts/  Deployment and certificate helper scripts
 ```
 
 ## Requirements
 
 - Node.js 24 or newer
-- A Linux host reachable by both devices (bare IP is fine)
+- Reachable Linux/container host
 
 ## Run
 
 ```bash
 pnpm install
-SUPERPI_PORT=8443 SUPERPI_HOST=0.0.0.0 pnpm start
+SORA_PORT=8443 SORA_HOST=0.0.0.0 pnpm --filter @sora/relay start
 ```
 
-`GET /v1/health` returns the running version and protocol version. Configuration is read from environment variables: `SUPERPI_HOST`, `SUPERPI_PORT`, `SUPERPI_DATA_DIR`, `SUPERPI_CERT`, `SUPERPI_KEY`, `SUPERPI_CA`, `SUPERPI_PUBLIC_ORIGIN`, `SUPERPI_LAN_ORIGIN`.
+`GET /v1/health` returns the active version, wire protocol version, CA fingerprint, and server capabilities. Reads `SORA_*` environment variables with automatic fallback to `SUPERPI_*` (`HOST`, `PORT`, `DATA_DIR`, `CERT`, `KEY`, `CA`, `PUBLIC_ORIGIN`, `LAN_ORIGIN`).
 
-For production deployment with Docker or systemd and TLS certificates, see [Self-Hosting Relay](../../docs/user/self-hosting-relay.md).
+For Docker or systemd (`sora-relay.service`) deployment and TLS setup, see [Self-Hosting Relay](../../docs/user/self-hosting-relay.md).
 
 ## Development
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm dev
+pnpm --filter @sora/relay typecheck
+pnpm --filter @sora/relay test
+pnpm --filter @sora/relay dev
 ```
 
 ## Protocol
 
-The wire format lives in `packages/protocol`: frame types, error codes, memory write operations and HTTP payloads, with JSON vectors under `packages/protocol/vectors` used by every client implementation. The `@superpi/protocol` package is the canonical source.
+Canonical wire definitions, validation rules, Memory v3 schemas, and cross-language test vectors live in [`packages/protocol`](../../packages/protocol) (`@sora/protocol`).
 
 ## License
 
 Apache-2.0. See [LICENSE](../../LICENSE).
-
-## Local pairing
-
-```bash
-./scripts/dev-relay.sh
-```
-
-The script generates a self-signed certificate for the LAN address, starts the relay, and prints the pairing link with the certificate fingerprint embedded. On first start it also prints the account login secret once. Enter or scan the link in your SuperPI Android devices; the first device can use the login secret alone, later devices use a pairing code (or QR code) or the same login secret while the account is single-user.

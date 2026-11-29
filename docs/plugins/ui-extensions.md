@@ -28,7 +28,7 @@ SlotIds.matches(slotId)                      // validates a full slot id
 Slots are "registered by exact tool name", which suits a plugin's own tools. To render **MCP tools** or a batch of tools with different names with a plugin card, use tool result renderers:
 
 ```kotlin
-class TravelPlugin : SuperPIPlugin {
+class TravelPlugin : SoraPlugin {
     override fun ui(host: PluginHost): PluginUiContributions =
         object : PluginUiContributions, ToolResultRendererContributor {
             override val bindings = emptyList<SlotBinding>()
@@ -183,7 +183,7 @@ override fun ui(host: PluginHost) = object : PluginUiContributions {
 
 ### Plugin UI uses only `:design`
 
-Plugin UI uses the app's design system `io.github.whywood.superpi.design` directly. `plugin-api 2.0.2` already carries `design 1.1.0` through `api()`, so plugin projects normally declare only `plugin-api`; if you need an explicit pin, use `compileOnly("io.github.sadami3066.superpi:design:1.1.0")`. Components are identical to the app's and inventing styles is forbidden:
+Plugin UI uses the app's design system `io.github.sadami3066.sora.design` directly. `plugin-api 2.0.2` already carries `design 1.1.0` through `api()`, so plugin projects normally declare only `plugin-api`; if you need an explicit pin, use `compileOnly("io.github.sadami3066.sora:design:1.1.0")`. Components are identical to the app's and inventing styles is forbidden:
 
 | Component | Purpose |
 |---|---|
@@ -201,7 +201,7 @@ Plugin UI uses the app's design system `io.github.whywood.superpi.design` direct
 | `DdEmptyState` / `DdLoadingBlock` / `DdSpinner` | Empty and loading states |
 | `DdHairline` | Divider |
 | `DdType` | Type scale: `pageTitle`/`heading`/`body`/`bodySmall`/`label`/`button` |
-| `superPiColors()` | Color tokens: `paper`/`surface`/`raised`/`ink`/`inkSecondary`/`inkTertiary`/`accent`/`accentSoft`/`danger`/`success`/`warning`/`hairline`/`wash` |
+| `soraColors()` | Color tokens (`SoraColors`): `paper`/`surface`/`raised`/`ink`/`inkSecondary`/`inkTertiary`/`accent`/`accentSoft`/`danger`/`success`/`warning`/`hairline`/`wash` |
 
 The current `design 1.1.0` SDK also includes:
 
@@ -223,9 +223,9 @@ The current `design 1.1.0` SDK also includes:
 | `DdStatusRow(label, value, tone, busy)` | Status summary row with `DdStatusTone` |
 | `DdNoticeBar(text, tone, actionLabel?, onAction?)` | Inline notice with `DdNoticeTone.INFO/SUCCESS/WARNING/DANGER` |
 | `DdProgressBar(progress: Float?)` | Determinate or indeterminate progress; respects reduce motion |
-| `DdSlider(...)` / `DdWordmark(...)` | Continuous-value slider and PI brand wordmark |
-| `SuperPITheme(colors, fontStyle)` | Wraps a page in a custom `SuperPIColors` (the host already sets it, so plugins usually do not call it) |
-| `DdTheme.lightPi()` / `DdTheme.darkPi()` | The default PI light and dark palettes; `lightClassicBlue()`, `lightSantorini()` and `darkOceanic()` remain available |
+| `DdSlider(...)` / `DdWordmark(...)` | Continuous-value slider and Sora wordmark |
+| `SoraTheme(colors, fontStyle)` | Wraps a page in a custom `SoraColors` (the host already sets it, so plugins usually do not call it) |
+| `DdTheme.lightPi()` / `DdTheme.darkPi()` | The default Sora light and dark palettes; `lightClassicBlue()`, `lightSantorini()` and `darkOceanic()` remain available |
 | `LocalDdMotionEnabled` | System "reduce motion" switch; custom animations skip when it is false |
 
 ```kotlin
@@ -250,7 +250,7 @@ if (error != null) {
 DdProgressBar(progress = if (downloading) percent else null)
 ```
 
-Import components such as `io.github.whywood.superpi.design.DdMarkdown` directly (or import the whole package); no extra dependency declaration is needed.
+Import components such as `io.github.sadami3066.sora.design.DdMarkdown` directly (or import the whole package); no extra dependency declaration is needed.
 
 ```kotlin
 DdPullToRefresh(isRefreshing = refreshing, onRefresh = { refreshing = true }) {
@@ -352,5 +352,5 @@ Plugin pages are the plugin's only interaction surface, and where the plugin kee
 - `PluginPage.content` does not receive a `SlotState`; when you need the active session call `host.sessions().active`, and when you need page arguments read `pageContext()`.
 - `host.requestContributionsRefresh()` is asynchronous and does not wait for completion; when the UI must confirm the result, use the plugin's own state marker and do not assume materialization has happened when it returns.
 - After leaving a page the host cancels its coroutines such as `LaunchedEffect`; long tasks go on `host.scope`, never relying on the page lifecycle to stay alive.
-- `network().get`/`post` and `PluginAvailability.isReady` are extension functions; with explicit imports you must import `get`/`post`/`isReady` separately (or import the whole `io.github.whywood.superpi.plugin.api.*` package).
+- `network().get`/`post` and `PluginAvailability.isReady` are extension functions; with explicit imports you must import `get`/`post`/`isReady` separately (or import the whole `io.github.sadami3066.sora.plugin.api.*` package).
 

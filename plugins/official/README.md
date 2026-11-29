@@ -1,12 +1,12 @@
-# Super PI Agent Official Plugins
+# Sora Official Plugins
 
 English | [简体中文](README.cn.md)
 
-The official external-plugin source repository maintained by the Super PI Agent project. It brings Feishu, WeCom, Xiaomi Cloud, standard IMAP/SMTP mailboxes, DiDi Ride, RollingGo Hotels, Amap Maps, 12306 Railway and Themes into PI, packaged as Ed25519-signed `.ddp` plugin bundles.
+The official external-plugin source repository maintained by the Sora project. It brings Feishu, WeCom, Xiaomi Cloud, standard IMAP/SMTP mailboxes, DiDi Ride, RollingGo Hotels, Amap Maps, 12306 Railway and Themes into Sora, packaged as Ed25519-signed `.ddp` plugin bundles.
 
 ## Overview
 
-Super PI Agent is a personal AI agent on Android ([host workspace](../../apps/android)). Plugins implement the host contract `plugin-api` in Kotlin, load inside the App process, and extend the agent with tools, skills, prompt sections and self-drawn pages. Plugins are installed only from `.ddp` files, and every plugin is a separate Android application module.
+Sora is a cross-platform personal AI agent ([Android workspace](../../apps/android)). Plugins implement the host contract `plugin-api` in Kotlin, load inside the App process, and extend the agent with tools, skills, prompt sections and self-drawn pages. Plugins are installed only from `.ddp` files, and every plugin is a separate Android application module.
 
 This repository contains nine market plugins plus the `mcpui-demo` development sample, published by `milous`:
 
@@ -23,7 +23,7 @@ This repository contains nine market plugins plus the `mcpui-demo` development s
 | `themes` | Themes | 1.0.1 | Provides eight light and dark colour themes that can be switched from the host appearance settings | Users who want a different visual mood |
 | `mcpui-demo` | MCP UI Demo | 0.1.1 | Development sample that renders MCP tool results with a plugin card; not listed in the market | Plugin authors learning the card/UI pipeline |
 
-`cli-common/` is an internal shared module (CLI update/install core plus text and JSON helpers). It is not a plugin, is not listed in manifests, and is not published to the market. Personal and campus-specific plugins (`sysu`, `wechat`, `zanao`) are maintained separately in `SuperPI-Personal-Plugins`.
+`cli-common/` is an internal shared module (CLI update/install core plus text and JSON helpers). It is not a plugin, is not listed in manifests, and is not published to the market. Personal and campus-specific plugins (`sysu`, `wechat`, `zanao`) are maintained separately in `Sora-Purge` and `sysu-materials-sora`.
 
 Versions follow `version` in each module's `src/main/assets/plugin.json`. All ten manifests declare `apiLevel` 7 and `minHostVersion` `2.0.0`, built against `plugin-api` 2.0.1 and `design` 1.0.0. Runtime dependencies: Feishu uses `lark-cli` 1.0.100, WeCom uses `wecom-cli` 1.3.4; Amap Maps uses the Amap MCP for places and routes with an Amap key; Trains queries 12306 directly; Hotels uses the official `rgh` CLI with OAuth (Node.js/npm required); Ride calls the Didi MCP HTTP API directly with a key configured on its plugin page; Xiaomi Cloud has no CLI and signs in through a WebView on its plugin page; the Mail plugin needs no CLI and connects to IMAP/SMTP directly over the JVM network stack (QQ, 163, 126, Tencent Exmail, Alibaba Mail, Gmail, iCloud, Fastmail, Yahoo, Zoho and custom servers).
 
@@ -33,7 +33,7 @@ Versions follow `version` in each module's `src/main/assets/plugin.json`. All te
 |---|---|
 | `feishu/`, `wecom/`, `micloud/`, `mail/`, `themes/`, `amap/`, `rail/`, `hotel/`, `ride/`, `mcpui-demo/` | The ten plugin modules: Kotlin sources, `src/main/assets/plugin.json` manifests, icons and pages |
 | `gradle/plugin-bundle.gradle.kts` | Shared packaging script providing the `assemblePlugin`, `signPlugin` and `verifyPlugin` tasks |
-| `settings.gradle.kts` | Module list and repositories; dependencies come from `io.github.sadami3066.superpi:plugin-api` on `https://sadami3066.github.io/SuperPI-Maven` (use the latest release there; `api()` brings in the matching `design`), Google and Maven Central |
+| `settings.gradle.kts` | Module list and repositories; dependencies come from `io.github.sadami3066.sora:plugin-api` on `https://sadami3066.github.io/Sora-Maven` (use the latest release there; `api()` brings in the matching `design`), Google and Maven Central |
 | `gradle/wrapper/`, `gradlew` | Gradle 9.8.2 wrapper; no local Gradle installation needed |
 | `scripts/gradlew-locked` | Serialized Gradle wrapper: flock build lock, single worker by default, capped JVM memory to avoid OOM on small machines |
 | `scripts/check.sh` | Builds, signs and verifies all nine plugins |
@@ -89,7 +89,7 @@ The task chain is `assemblePlugin → signPlugin → verifyPlugin`:
 - `signPlugin` signs the canonical entry digest with Ed25519 and produces `<module>/build/plugin/<module>.ddp`; the signature is stored in `META-INF/plugin-signature.json`. The task prints the `publisher keyId` and `bundle sha256`; market entries use that sha256 as `artifact.sha256`.
 - `verifyPlugin` recomputes the `keyId` from the embedded public key and verifies the bundle.
 
-`scripts/gradlew-locked` accepts `SUPERPI_GRADLE_WORKERS` (default 1) and `SUPERPI_GRADLE_JVMARGS` to tune the build.
+`scripts/gradlew-locked` accepts `SORA_GRADLE_WORKERS` (default 1) and `SORA_GRADLE_JVMARGS` (falling back to `SUPERPI_GRADLE_*`) to tune the build.
 
 ### Common failures
 
@@ -105,12 +105,12 @@ The task chain is `assemblePlugin → signPlugin → verifyPlugin`:
 
 ### Install from the plugin market
 
-Search and install from Super PI Agent's "Plugins → Market". Market entry versions match this repository, and artifacts are published in the GitHub Releases of [SuperPI-Market](https://github.com/Sadami3066/SuperPI-Market) (releases are named `plugins-YYYYMMDD`, assets look like `feishu-2.1.0.ddp`). Each entry records the official `keyId` as `publisherKeyId`.
+Search and install from Sora's "Plugins → Market". Market entry versions match this repository, and artifacts are published in the GitHub Releases of [Sora-Market](https://github.com/Sadami3066/Sora-Market) (releases are named `plugins-YYYYMMDD`, assets look like `feishu-2.1.0.ddp`). Each entry records the official `keyId` as `publisherKeyId`.
 
 ### Import a .ddp manually
 
 1. Download a `.ddp` from a market release, or build one as described above.
-2. In Super PI Agent, open the Plugins page, tap "Import plugin" and choose the file.
+2. In Sora, open the Plugins page, tap "Import plugin" and choose the file.
 3. The confirmation screen shows the publisher, `keyId`, whole-bundle sha256, size and declared `capabilities`; after you confirm, the key is pinned in the trust store and the plugin is installed and enabled.
 4. To update, import a newer `.ddp` with the same `id`: it must be signed by the same key. With no busy sessions the update activates immediately; otherwise it stays pending and activates when sessions go idle or the app restarts.
 
@@ -127,13 +127,13 @@ Both `plugin.publisherKeyId` in the market entry and `keyId` in the bundle's `ME
 
 ## Risks
 
-- **Same process, same permissions**: plugins load inside the PI process and have the same Android permissions and data access as the App. Only install plugins signed by a publisher you trust.
+- **Same process, same permissions**: plugins load inside the Sora process and have the same Android permissions and data access as the App. Only install plugins signed by a publisher you trust.
 - **Capabilities**: plugins declare what they need in `plugin.json` under `capabilities` (this repository uses `files`, `linux`, `logs`, `network`, `secrets`, `settings` and `ui`), and the first-install confirmation lists them. The Feishu and WeCom plugins install and run CLIs inside the App's Linux environment and need network access and account credentials; Xiaomi Cloud requests `secrets` and `ui`.
 - **Account credentials**: Feishu sign-in state lives in `/root/.lark-cli` and `/root/.local/share/lark-cli`, and WeCom credentials in `/root/.config/wecom`; Xiaomi Cloud and Mail store credentials in the App's encrypted secrets. Uninstalling a plugin invokes its cleanup logic (for example, Feishu and WeCom remove their CLIs and sign-in directories), but it is still a good idea to sign out and change passwords once you stop using them.
 - **Signing key**: losing the private key means no more updates as the official publisher; leaking it allows forged updates. The official public key maps to a fixed `keyId`, and a new key means a new publisher.
 - **Third-party services**: these plugins are third-party integrations maintained by an individual and are not affiliated with Feishu, Tencent, Xiaomi, DiDi, RollingGo, Amap or China Railway. Automated access to third-party services may be restricted by their terms of service and risks account limits or bans; API changes can also break features.
 - **Trusted sources**: get `.ddp` files only from this repository or the official market, and never install bundles from unknown sources.
-- **Pre-release stage**: Super PI Agent and the plugin contract are still evolving, so interfaces and behavior may change.
+- **Pre-release stage**: Sora and the plugin contract are still evolving, so interfaces and behavior may change.
 
 ## License
 
@@ -142,8 +142,8 @@ The source code and documentation in this repository are licensed under [Apache-
 ## Disclaimer and feedback
 
 - This is a third-party integration maintained by an individual, with no affiliation or endorsement from Feishu, Tencent, Xiaomi, DiDi, RollingGo, Amap, China Railway or their affiliates.
-- Please report problems, suggestions and feedback via [GitHub Issues](https://github.com/Sadami3066/SuperPI/issues). Do not post signing private keys, credentials or security vulnerabilities publicly; contact the maintainer privately on GitHub first.
+- Please report problems, suggestions and feedback via [GitHub Issues](https://github.com/Sadami3066/Sora/issues). Do not post signing private keys, credentials or security vulnerabilities publicly; contact the maintainer privately on GitHub first.
 - The project is provided as-is and maintained on a best-effort basis, with no guarantee of service availability, response time or continued availability of third-party APIs.
-- Related docs & repositories: [SuperPI](https://github.com/Sadami3066/SuperPI) · [Plugin Developer Docs](../../docs/plugins/README.md) · [SuperPI-Market](https://github.com/Sadami3066/SuperPI-Market) · [Plugin Template](../template/)
+- Related docs & repositories: [Sora](https://github.com/Sadami3066/Sora) · [Plugin Developer Docs](../../docs/plugins/README.md) · [Sora-Market](https://github.com/Sadami3066/Sora-Market) · [Plugin Template](../template/)
 
 Development sample: [`mcpui-demo/`](mcpui-demo/README.md) renders MCP tool results with a plugin card. It is not in the market and requires `plugin-api 2.0.1` / host 2.0.0+.

@@ -12,7 +12,7 @@ The manifest always lives at `assets/plugin.json` inside the package and is pars
 | `version` | string | Yes | `major.minor.patch`, optionally with a `-dev`/`+build` suffix; the host records the installed version and decides upgrades |
 | `apiLevel` | int | No (default 7) | Contract level the plugin requires; must be within `MIN_SUPPORTED_API_LEVEL..PLUGIN_API_LEVEL` (currently 7..7), otherwise loading is refused. Omitted means `BASELINE_API_LEVEL` (7); host 2.0.0+ accepts only level 7 |
 | `minHostVersion` | string | No | Minimum host version. The host version comes from `BuildConfig.VERSION_NAME`; comparison looks only at `major.minor.patch` and ignores suffixes. For the current 2.0.x contract line write `"2.0.0"`; plugins that still run on older hosts can keep their previous threshold |
-| `entryClass` | string | Yes | Fully qualified name of the class implementing `SuperPIPlugin`; it must have a no-arg constructor |
+| `entryClass` | string | Yes | Fully qualified name of the class implementing `SoraPlugin`; it must have a no-arg constructor |
 | `name` | LocalizedText | Yes | Plugin name, with at least `default` |
 | `summary` | LocalizedText | Yes | One-line description, with at least `default` |
 | `description` | LocalizedText | No | Detail text |
@@ -166,7 +166,7 @@ Example:
 
 ### Theme packs (`assets/themes.json`)
 
-Plugins can contribute fixed light or dark themes; the user switches them under Settings → Theme and they apply globally. Built-in themes are PI (the default, following the system light/dark setting), Classic Blue, Santorini and Oceanic. A theme pack only reads JSON from the install directory and never runs plugin code; when the plugin is disabled or the file is missing, the selection falls back to the default PI theme. `provides.themes` in `plugin.json` declares the theme ids and `assets/themes.json` defines them; the two must match exactly.
+Plugins can contribute fixed light or dark themes; the user switches them under Settings → Theme and they apply globally. Built-in themes are Sora (the default `pi` base palette, following the system light/dark setting), Classic Blue, Santorini and Oceanic (plus bundled VS Code themes). A theme pack only reads JSON from the install directory and never runs plugin code; when the plugin is disabled or the file is missing, the selection falls back to the default Sora theme. `provides.themes` in `plugin.json` declares the theme ids and `assets/themes.json` defines them; the two must match exactly.
 
 ```json
 {
@@ -197,7 +197,7 @@ Plugins can contribute fixed light or dark themes; the user switches them under 
 | `base` | string | Yes | `pi`, `classic`, `santorini` or `oceanic`; supplies defaults for tokens not overridden |
 | `tokens` | object | Yes | Color overrides; keys must be in the allowlist below and values must be `#RRGGBB` or `#AARRGGBB` |
 
-`base` is only a starting point: `pi` is the default PI palette, `classic` (Classic Blue) and `santorini` are light, and `oceanic` is dark; `dark` may differ from the `base` light/dark, and the final light/dark comes from `dark`. Tokens you do not write come from `base`.
+`base` is only a starting point: `pi` is the default Sora palette, `classic` (Classic Blue) and `santorini` are light, and `oceanic` is dark; `dark` may differ from the `base` light/dark, and the final light/dark comes from `dark`. Tokens you do not write come from `base`.
 
 Available tokens:
 

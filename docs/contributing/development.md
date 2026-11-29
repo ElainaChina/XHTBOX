@@ -1,36 +1,49 @@
 # Developer Guide
 
-For contributors modifying the Android app, Desktop client, Relay server, Wire Protocol, or Official Plugins. Plugin-only authors should start at [Plugin Developer Docs](../plugins/README.md).
+For contributors modifying the shared KMP core, Host daemon, Web/Desktop workbench, Android app, Relay server, Wire Protocol, or Official Plugins. Plugin-only authors should start at [Plugin Developer Docs](../plugins/README.md).
 
 ## Toolchains
 
 | Area | Requirements |
 |---|---|
-| **Android & Plugins** | JDK 17 (`jvmToolchain(17)`), Android SDK Platform 36 & Build-Tools `36.0.0` (~5.6 GB), ≥ 8 GB RAM, bash + `flock` (Linux, macOS, or WSL2) |
-| **Desktop / Relay / Protocol** | Node.js ≥ 24, `pnpm` 12+, `pi` (`@earendil-works/pi-coding-agent`) on `PATH` for desktop integration tests |
+| **Android, Core & Host** | JDK 21 (`JAVA_HOME`), Android SDK Platform 36 & Build-Tools `36.0.0` (only needed when building `:apps:android:*`), ≥ 8 GB RAM, bash + `flock` (Linux, macOS, or WSL2) |
+| **Desktop / Web / Relay / Protocol** | Node.js ≥ 24, `pnpm` 12+ |
 
 ## Quick Commands
 
 ### TypeScript Workspace (Repo Root)
 
 ```bash
-pnpm install             # install dependencies and prepare Electron binary cache
-pnpm typecheck           # tsc across @superpi/protocol, @superpi/relay, @superpi/desktop
-pnpm test                # run vitest suites (including live Desktop <-> Relay integration tests)
-pnpm build:desktop       # bundle main/preload (esbuild) and renderer (vite)
-pnpm dev:relay           # run relay in watch mode
-pnpm dev:desktop         # launch built Electron shell
+pnpm install                  # install workspace deps and link @sora/* packages
+pnpm typecheck                # tsc across @sora/protocol, @sora/relay, @sora/web, @sora/desktop
+pnpm test                     # run vitest suites (protocol vectors, relay, web contracts, desktop main)
+pnpm build:web                # bundle React renderer (apps/web/dist)
+pnpm build:desktop            # bundle Electron main/preload (esbuild) and renderer
+pnpm dev:relay                # run relay in watch mode
+pnpm dev:desktop              # launch built Electron shell
 ```
 
-### Android App (`apps/android/`)
+### Shared Core & JVM Host (`core/*`, `apps/host`)
 
-Always invoke Gradle through `scripts/gradlew-locked` or `scripts/build.sh` so concurrent builds are serialized with `flock` and heap usage stays bounded:
+When no Android SDK is configured — or to iterate fast on PC — enable host-only mode (`-Psora.hostOnly=true` or `SORA_HOST_ONLY=1`):
+
+```bash
+./scripts/gradlew-locked -Psora.hostOnly=true :verifyModuleBoundaries
+./scripts/gradlew-locked -Psora.hostOnly=true :core:runtime:jvmTest :core:relay:jvmTest :apps:host:check
+./scripts/gradlew-locked -Psora.hostOnly=true :apps:host:installDist
+```
+
+`:apps:host:installDist` syncs `apps/web/dist` (when built) and writes the runnable `sora` launcher into `apps/host/build/install/sora/bin/sora`.
+
+### Android App & Full Gradle Graph (`apps/android/`)
+
+Always run Gradle via `./scripts/gradlew-locked` or `./apps/android/scripts/build.sh` so concurrent daemons are serialized with `flock`:
 
 ```bash
 cd apps/android
-./scripts/dev-setup.sh            # first-time setup: verify JDK 17 & Android SDK 36, build debug APK
-./scripts/build.sh quick          # :app:compileDebugKotlin
-./scripts/build.sh test           # :app:testDebugUnitTest
+./scripts/dev-setup.sh            # verify JDK & Android SDK 36, build debug APK
+./scripts/build.sh quick          # :apps:android:app:compileDebugKotlin
+./scripts/build.sh test           # :apps:android:app:testDebugUnitTest
 ./scripts/check.sh                # compile + unit tests + lint + module/package boundaries + APK
 ./scripts/check.sh --full         # full delivery gate + plugin-api & design ABI compatibility
 ./scripts/check.sh --device       # full check + install & launch on ADB device
@@ -38,14 +51,13 @@ cd apps/android
 ./scripts/build.sh stop           # stop Gradle/Kotlin daemons to reclaim RAM
 ```
 
-### Local Co-Development with `SuperPI-KotlinSDK`
+### Local Co-Development with `Sora-KotlinSDK`
 
-If you have `SuperPI-KotlinSDK` checked out next to this repository (`../SuperPI-KotlinSDK`), link source changes directly without publishing to Maven:
+If `Sora-KotlinSDK` is checked out at `../Sora-KotlinSDK`, link source changes directly via Gradle composite build:
 
 ```bash
-cd apps/android
-./scripts/gradlew-locked -Psuperpi.localSdk=true :app:testDebugUnitTest
-# or export SUPERPI_LOCAL_SDK=1
+./scripts/gradlew-locked -Psora.localSdk=true :core:runtime:jvmTest
+# or export SORA_LOCAL_SDK=1
 ```
 
 ### Plugins (`plugins/`)
@@ -58,14 +70,14 @@ cd ../../plugins/sample
 ./gradlew verifyPlugin --no-daemon
 ```
 
-Device E2E suites (run from `apps/android/` with an ADB device attached):
+Device E2E suites (with an ADB device attached):
 
 ```bash
 ./apps/android/scripts/plugin-e2e.sh          # uses plugins/sample/build/plugin/sample.ddp
 ./apps/android/scripts/plugin-bundles-e2e.sh  # installs & updates official .ddp bundles
 ```
 
-### All-in-One Local Verification
+### All-in-One Monorepo Verification
 
 From repo root:
 
@@ -75,18 +87,24 @@ From repo root:
 
 ## Signing Keys & Local Secrets
 
-Private signing keys and keystore credentials NEVER belong in any git repository. Store maintainer secrets outside all repos at `~/.config/superpi/secrets/` (or set `SUPERPI_SECRETS_DIR`):
+Private signing keys and keystore credentials NEVER belong in git. Store maintainer secrets at `~/.config/sora/secrets/` (automatic read fallback from `~/.config/superpi/secrets/`, or override with `SORA_SECRETS_DIR`):
 
-- `~/.config/superpi/secrets/keystore.properties` & `android-release.keystore` — Android APK release signing (checked before `apps/android/keystore.properties`)
-- `~/.config/superpi/secrets/plugin-signing.pem` & `.pub` — Official Ed25519 `.ddp` signing (override with `-PpluginSigningKey=...` or `SUPERPI_PLUGIN_SIGNING_KEY`)
-- `~/.config/superpi/secrets/market-private.pem` — ECDSA key for signing `SuperPI-Market` `registry.json` locally
+- `keystore.properties` & `android-release.keystore` — Android APK release signing
+- `plugin-signing.pem` & `.pub` — Official Ed25519 `.ddp` signing (override with `-PpluginSigningKey=...` or `SORA_PLUGIN_SIGNING_KEY`)
+- `market-private.pem` — ECDSA key for signing `Sora-Market` `registry.json` locally
 
-If `keystore.properties` is absent, Android `release` builds fall back to the debug keystore so anyone can compile `assembleRelease` locally; never distribute debug-signed release APKs.
+If `keystore.properties` is absent, local `assembleRelease` falls back to debug signing; never distribute debug-signed release APKs.
+
+## Runtime Data & Compatibility Paths
+
+- **Home data directory**: `~/.sora` (falls back to `~/.super-pi` if present when migrating)
+- **Secrets directory**: `~/.config/sora/secrets` (falls back to `~/.config/superpi/secrets`)
+- **Environment variables**: `SORA_*` (with fallback reads for `SUPERPI_*` / `SUPER_PI_*` on host/relay)
 
 ## Conventions
 
-- One logical change per commit (`type(scope): summary`).
-- When replacing an architecture or UI path, delete the dead legacy code in the same change.
-- User-facing Android strings belong in `apps/android/app/src/main/res/values*/strings_*.xml` (`values` zh + `values-en` en), never concatenated in Kotlin code.
-- If updating `THIRD_PARTY_NOTICES.md` at repo root, keep `apps/android/app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md` byte-identical (`verifyDocFacts` enforces this).
+- Keep module and package boundaries clean (`:verifyModuleBoundaries`, `:verifyPackageBoundaries`).
+- Update `apps/web/src/__tests__/apiContract.test.ts` expectations cleanly whenever adding Host HTTP/SSE endpoints (`hostClient.ts` SSE subscriptions must cover every event in `SessionRoutes.kt`).
+- User-facing Android strings live in `apps/android/app/src/main/res/values*/strings_*.xml` (`values` zh + `values-en` en); Web strings live in `apps/web/src/i18n/{zh-CN,en}.ts`.
+- Keep `THIRD_PARTY_NOTICES.md` at repo root and `apps/android/app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md` byte-identical (`verifyDocFacts` enforces this).
 - Prompt & context engineering map lives in [Prompt & Context Reference](context/README.md).
