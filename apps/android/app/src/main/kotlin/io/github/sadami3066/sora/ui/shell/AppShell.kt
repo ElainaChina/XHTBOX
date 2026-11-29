@@ -179,24 +179,57 @@ internal fun AppShell(
     }
     val storedModelConfig by graph.modelConfigStore.config.collectAsStateWithLifecycle(initialValue = null)
     val defaultModelConfig = storedModelConfig ?: ModelConfig()
-    val defaultProvider = remember(catalogRevision, defaultModelConfig.providerId) {
-        graph.providerCatalog.summary(defaultModelConfig.providerId)
+    val hasConfiguredDefault = defaultModelConfig.providerId in configuredProviders
+    val defaultProvider = remember(catalogRevision, defaultModelConfig.providerId, hasConfiguredDefault) {
+        if (hasConfiguredDefault) graph.providerCatalog.summary(defaultModelConfig.providerId) else null
     }
-    val defaultModelLabel = remember(catalogRevision, defaultModelConfig) {
-        graph.providerCatalog.models(defaultModelConfig.providerId)
-            .firstOrNull { it.id == defaultModelConfig.modelId }
-            ?.displayName
-            ?: defaultModelConfig.modelId
+    val defaultModelLabel = remember(catalogRevision, defaultModelConfig, hasConfiguredDefault) {
+        if (!hasConfiguredDefault) {
+            ""
+        } else {
+            graph.providerCatalog.models(defaultModelConfig.providerId)
+                .firstOrNull { it.id == defaultModelConfig.modelId }
+                ?.displayName
+                ?: defaultModelConfig.modelId
+        }
     }
+    val activeLocalWorkspace = remember(state.workspaces, state.currentWorkspaceId) {
+        state.workspaces.firstOrNull { it.id == state.currentWorkspaceId }
+    }
+    val expectedEmptyModel = remember(
+        activeLocalWorkspace?.defaultModel,
+        storedModelConfig,
+        configuredProviders,
+    ) {
+        val botOverride = activeLocalWorkspace?.defaultModel
+            ?.takeIf { it.providerId in configuredProviders }
+        val globalDefault = storedModelConfig
+            ?.takeIf { it.providerId in configuredProviders }
+        botOverride ?: globalDefault
+    }
+    var lastAdoptedDefault by remember(state.conversationId) { mutableStateOf<ModelConfig?>(null) }
     val credentialsPreloaded by graph.credentials.preloaded.collectAsStateWithLifecycle()
-    LaunchedEffect(credentialsPreloaded, configuredProviders, storedModelConfig, state.providerId, state.conversationId, state.ready) {
+    LaunchedEffect(
+        credentialsPreloaded,
+        expectedEmptyModel,
+        state.conversationId,
+        state.ready,
+        state.historyLoaded,
+    ) {
         if (!credentialsPreloaded) return@LaunchedEffect
-        val config = storedModelConfig ?: return@LaunchedEffect
+        val target = expectedEmptyModel ?: return@LaunchedEffect
         val workspace = state.workspaces.firstOrNull { it.id == state.currentWorkspaceId }
         if (workspace?.remote != null) return@LaunchedEffect
-        if (!state.ready || state.providerId.isBlank() || configuredProviders.isEmpty()) return@LaunchedEffect
-        if (state.providerId in configuredProviders || config.providerId !in configuredProviders) return@LaunchedEffect
-        chatViewModel.adoptConfiguredModel(config)
+        if (!state.ready || !state.historyLoaded || state.messages.isNotEmpty() || state.sending) return@LaunchedEffect
+        val currentInvalid = state.providerId.isBlank() || state.providerId !in configuredProviders
+        val defaultChanged = lastAdoptedDefault != null && lastAdoptedDefault != target
+        val matchesTarget = state.providerId == target.providerId &&
+            state.modelId == target.modelId &&
+            state.thinkingLevel == target.thinkingLevel
+        if (!matchesTarget && (currentInvalid || defaultChanged || lastAdoptedDefault == null)) {
+            chatViewModel.adoptConfiguredModel(target)
+        }
+        lastAdoptedDefault = target
     }
     val timers by graph.timerService.timers.collectAsStateWithLifecycle()
     val remoteBots by graph.relayLive.remoteBots.collectAsStateWithLifecycle()

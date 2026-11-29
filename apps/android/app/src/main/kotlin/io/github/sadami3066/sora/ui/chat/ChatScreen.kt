@@ -147,6 +147,7 @@ import io.github.sadami3066.sora.runtime.QueuedInput
 import io.github.sadami3066.sora.runtime.RuntimeActivity
 import io.github.sadami3066.sora.runtime.ThinkingLevel
 import io.github.sadami3066.sora.ui.common.BotAvatar
+import io.github.sadami3066.sora.ui.common.SoraAtmosphereSurface
 import io.github.sadami3066.sora.ui.common.PiBrandMark
 import io.github.sadami3066.sora.ui.common.remoteChatControls
 import io.github.sadami3066.sora.ui.common.chat.ChatComposer
@@ -495,10 +496,10 @@ fun ChatScreen(
     }
 
 
+    SoraAtmosphereSurface(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
-            .background(colors.paper)
             .then(bottomInset)
             .onGloballyPositioned { rootOrigin = it.positionInWindow() }
             .pointerInput(selectionCoordinator, selectionClearMargin) {
@@ -888,6 +889,7 @@ fun ChatScreen(
             }
         }
         }
+    }
     }
 }
 

@@ -189,11 +189,25 @@ export function ChatWorkspace({
 
   const draftModel = !activeSessionId && activeBot ? draftModelByBot[activeBot.id] : undefined;
 
+  const hasConfiguredProvider = useMemo(
+    () => effectiveProviders.some((p) => p.configured),
+    [effectiveProviders],
+  );
+  const resolvedDefaultModel = useMemo(() => {
+    const candidate =
+      activeBot?.defaultModel ||
+      (hostSettings ? `${hostSettings.defaultProvider}/${hostSettings.defaultModel}` : "");
+    if (!candidate || !hasConfiguredProvider) return "";
+    const slash = candidate.indexOf("/");
+    const providerId = slash > 0 ? candidate.slice(0, slash) : "";
+    return effectiveProviders.some((p) => p.id === providerId && p.configured) ? candidate : "";
+  }, [activeBot?.defaultModel, effectiveProviders, hasConfiguredProvider, hostSettings]);
+
   const currentModel =
     draftModel?.model ||
-    transcript?.model ||
-    activeBot?.defaultModel ||
-    (hostSettings ? `${hostSettings.defaultProvider}/${hostSettings.defaultModel}` : "");
+    (transcript && transcript.turns.length > 0 ? transcript.model : "") ||
+    resolvedDefaultModel ||
+    (hasConfiguredProvider ? transcript?.model || "" : "");
 
   const currentThinking =
     draftModel?.thinking ??

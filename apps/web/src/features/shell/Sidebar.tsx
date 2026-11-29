@@ -6,6 +6,7 @@ import {
   IconLoader2,
   IconPinnedOff,
   IconPlugConnected,
+  IconTopologyStar3,
 } from "@tabler/icons-react";
 import { formatRelativeTime } from "../../api/mappers";
 import type { HostBotDto, HostWorkerDto, SessionSummary } from "../../api/types";
@@ -1287,7 +1288,7 @@ export function Sidebar({
                           : "var(--pi-ink-secondary)",
                     }}
                   >
-                    <BrandIcon name="ai/agent" size={14.5} />
+                    <IconTopologyStar3 size={15} stroke={1.65} />
                     <span className="min-w-0 flex-1 truncate text-left">{t("management.navSuper")}</span>
                     <span
                       className="text-[11px] tabular-nums"

@@ -13,6 +13,7 @@ const val FLOATING_DISMISSED_LIMIT = 50
 enum class FloatingBubbleMood {
     IDLE,
     THINKING,
+    WORKING,
     SLEEPY,
     WAITING,
     DONE,
@@ -140,9 +141,7 @@ fun reduceFloatingFeed(
         val titles = state.sessionTitles + runs
             .filter { it.title.isNotBlank() }
             .associate { it.sessionId to it.title }
-        val latest = runs.lastOrNull()
-        var manual = state.manualSubscription
-        var subscription = state.subscription?.let { current ->
+        val subscription = state.subscription?.let { current ->
             runs.firstOrNull { it.sessionId == current.sessionId }?.let { run ->
                 current.copy(
                     title = run.title.ifBlank { current.title },
@@ -151,31 +150,11 @@ fun reduceFloatingFeed(
                 )
             }
         }
-        val ended = state.subscription != null && subscription == null
-        when {
-            latest == null -> {
-                subscription = null
-                manual = false
-            }
-
-            ended -> {
-                manual = false
-                subscription = latest.toSubscription(now)
-            }
-
-            subscription == null -> {
-                if (!manual) subscription = latest.toSubscription(now)
-            }
-
-            !manual && latest.startedAt > subscription.startedAt -> {
-                subscription = latest.toSubscription(now)
-            }
-        }
         val next = state.copy(
             runs = runs,
             sessionTitles = titles,
             subscription = subscription,
-            manualSubscription = manual,
+            manualSubscription = subscription != null,
         )
         if (next.copy(lastEventAt = state.lastEventAt) == state) state else next.copy(lastEventAt = now)
     }
@@ -243,7 +222,7 @@ fun reduceFloatingFeed(
     is FloatingFeedEvent.Subscribe -> {
         val current = state.subscription
         if (current?.sessionId == event.sessionId) {
-            state.copy(subscription = null, manualSubscription = true)
+            state.copy(subscription = null, manualSubscription = false)
         } else {
             val run = state.runs.firstOrNull { it.sessionId == event.sessionId }
             state.copy(
@@ -329,15 +308,6 @@ fun reduceFloatingFeed(
     }
 }
 
-private fun FloatingRun.toSubscription(now: Long): FloatingSubscription = FloatingSubscription(
-    sessionId = sessionId,
-    title = title,
-    startedAt = startedAt,
-    activity = activity,
-    text = "",
-    updatedAt = now,
-)
-
 private fun liveDismissedKeys(
     keys: Set<String>,
     completed: List<FloatingCompletion>,
@@ -356,6 +326,7 @@ fun floatingPendingCount(state: FloatingFeedState): Int =
     state.questions.size + floatingVisibleCompletions(state).size
 
 fun floatingBubbleMood(state: FloatingFeedState, now: Long): FloatingBubbleMood = when {
+    state.runs.any { it.activity is RuntimeActivity.RunningTool } -> FloatingBubbleMood.WORKING
     state.runs.isNotEmpty() -> FloatingBubbleMood.THINKING
     state.questions.isNotEmpty() -> FloatingBubbleMood.WAITING
     floatingVisibleCompletions(state).isNotEmpty() ->

@@ -2074,40 +2074,17 @@ private fun DrawerModeSegmentedSwitcher(
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (option == AppMode.SUPER) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            DdIcon(
-                                icon = DdIcons.Sparkles,
-                                tint = textColor,
-                                size = 13.dp,
-                            )
-                            Text(
-                                text = "Orch",
-                                style = DdType.chip.copy(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = textColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = "Bot",
-                            style = DdType.chip.copy(
-                                fontSize = 12.5.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = textColor,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    Text(
+                        text = if (option == AppMode.SUPER) "Orch" else "Bot",
+                        style = DdType.chip.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = textColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

@@ -126,12 +126,20 @@ fun SettingsScreen(
     var crashRevision by remember { mutableStateOf(0) }
     val crashEntry = remember(crashLogs, crashRevision) { crashLogs?.latest() }
     var language by remember { mutableStateOf(languagePreferences.read()) }
-    val activeModel = listOfNotNull(
-        providerName?.takeIf { it.isNotBlank() },
-        modelName?.takeIf { it.isNotBlank() },
-    ).joinToString(" · ").ifBlank { stringResource(R.string.settings_account_no_model) }
-    val providerLabel = providerName?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.settings_status_unconfigured)
+    val activeModel = if (configured) {
+        listOfNotNull(
+            providerName?.takeIf { it.isNotBlank() },
+            modelName?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ").ifBlank { stringResource(R.string.settings_account_no_model) }
+    } else {
+        stringResource(R.string.settings_account_no_model)
+    }
+    val providerLabel = if (configured) {
+        providerName?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.settings_status_unconfigured)
+    } else {
+        stringResource(R.string.settings_status_unconfigured)
+    }
 
     DdPageScaffold(
         topBar = {
@@ -193,7 +201,7 @@ fun SettingsScreen(
                 )
                 DdRowDivider(leadingInset = SettingsDividerInset)
                 DdListRow(
-                    icon = DdIcons.Target,
+                    icon = DdIcon(R.drawable.ic_orch_constellation),
                     title = stringResource(R.string.settings_super),
                     onClick = onOpenSuperSettings,
                     showChevron = true,

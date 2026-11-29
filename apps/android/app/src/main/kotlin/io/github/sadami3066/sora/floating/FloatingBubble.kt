@@ -153,6 +153,7 @@ private fun FloatingLongPressRing(ring: FloatingBubbleRing) {
 internal fun FloatingBubbleMood.drawable(): Int = when (this) {
     FloatingBubbleMood.IDLE -> R.drawable.v2_wave
     FloatingBubbleMood.THINKING -> R.drawable.v2_thinking
+    FloatingBubbleMood.WORKING -> R.drawable.v2_working
     FloatingBubbleMood.SLEEPY -> R.drawable.v2_waiting
     FloatingBubbleMood.WAITING -> R.drawable.v2_confused
     FloatingBubbleMood.DONE -> R.drawable.v2_done

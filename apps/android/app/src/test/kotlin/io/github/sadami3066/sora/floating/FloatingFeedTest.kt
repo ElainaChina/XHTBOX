@@ -149,7 +149,7 @@ class FloatingFeedTest {
     }
 
     @Test
-    fun autoSubscribesLatestRunningSession() = runTest(dispatcher) {
+    fun doesNotAutoSubscribeRunningSessions() = runTest(dispatcher) {
         val runtime = FakeAgentRuntime()
         val runs = MutableStateFlow(
             mapOf(
@@ -161,9 +161,7 @@ class FloatingFeedTest {
         feed.start()
         runCurrent()
 
-        val subscription = feed.state.value.subscription!!
-        assertEquals("session-2", subscription.sessionId)
-        assertEquals("第二个", subscription.title)
+        assertNull(feed.state.value.subscription)
         assertFalse(feed.state.value.manualSubscription)
         feed.stop()
     }
@@ -177,11 +175,7 @@ class FloatingFeedTest {
         val feed = floatingFeed(runtime, runs)
         feed.start()
         runCurrent()
-
-        feed.subscribe("session-1")
-        runCurrent()
         assertNull(feed.state.value.subscription)
-        assertTrue(feed.state.value.manualSubscription)
 
         feed.subscribe("session-1")
         runCurrent()
@@ -208,12 +202,14 @@ class FloatingFeedTest {
         val feed = floatingFeed(runtime, runs)
         feed.start()
         runCurrent()
+        feed.subscribe("session-1")
+        runCurrent()
         assertEquals("session-1", feed.state.value.subscription?.sessionId)
 
         feed.subscribe("session-1")
         runCurrent()
         assertNull(feed.state.value.subscription)
-        assertTrue(feed.state.value.manualSubscription)
+        assertFalse(feed.state.value.manualSubscription)
         assertNull(floatingEventCard(feed.state.value))
 
         runs.value = mapOf(
@@ -232,6 +228,8 @@ class FloatingFeedTest {
         )
         val feed = floatingFeed(runtime, runs)
         feed.start()
+        runCurrent()
+        feed.subscribe("session-1")
         runCurrent()
 
         runtime.emitFor("session-2", RuntimeEvent.TextDelta("run-2", "别的会话"))
@@ -253,6 +251,8 @@ class FloatingFeedTest {
         )
         val feed = floatingFeed(runtime, runs)
         feed.start()
+        runCurrent()
+        feed.subscribe("session-1")
         runCurrent()
 
         runtime.emitFor("session-1", RuntimeEvent.TextDelta("run-1", "你"))
@@ -282,6 +282,8 @@ class FloatingFeedTest {
         )
         val feed = floatingFeed(runtime, runs)
         feed.start()
+        runCurrent()
+        feed.subscribe("session-1")
         runCurrent()
 
         runtime.emitFor("session-1", RuntimeEvent.TextDelta("run-1", "你好"))
@@ -313,6 +315,8 @@ class FloatingFeedTest {
         val feed = floatingFeed(runtime, runs)
         feed.start()
         runCurrent()
+        feed.subscribe("session-1")
+        runCurrent()
 
         runtime.emitFor(
             "session-1",
@@ -339,6 +343,8 @@ class FloatingFeedTest {
         )
         val feed = floatingFeed(runtime, runs)
         feed.start()
+        runCurrent()
+        feed.subscribe("session-1")
         runCurrent()
 
         runtime.emitFor("session-1", RuntimeEvent.ToolStarted("run-1", "call-1", "bash", emptyMap(), 10L))
@@ -370,6 +376,8 @@ class FloatingFeedTest {
         val feed = floatingFeed(runtime, runs)
         feed.start()
         runCurrent()
+        feed.subscribe("session-1")
+        runCurrent()
 
         runtime.emitFor("session-1", RuntimeEvent.TextDelta("run-1", "旧"))
         advanceTimeBy(FLOATING_TRACKING_TEXT_THROTTLE_MS + 1)
@@ -380,12 +388,11 @@ class FloatingFeedTest {
             "session-1" to ActiveRunView("session-1", "会话一", RuntimeActivity.Thinking, 100L),
             "session-2" to ActiveRunView("session-2", "会话二", RuntimeActivity.Thinking, 200L),
         )
+        feed.subscribe("session-2")
         runCurrent()
         assertEquals("session-2", feed.state.value.subscription?.sessionId)
 
-        runs.value = mapOf(
-            "session-1" to ActiveRunView("session-1", "会话一", RuntimeActivity.Thinking, 100L),
-        )
+        feed.subscribe("session-1")
         runCurrent()
         assertEquals("session-1", feed.state.value.subscription?.sessionId)
 
@@ -411,6 +418,8 @@ class FloatingFeedTest {
             processDetail = { mode },
         )
         feed.start()
+        runCurrent()
+        feed.subscribe("session-1")
         runCurrent()
 
         runtime.emitFor(

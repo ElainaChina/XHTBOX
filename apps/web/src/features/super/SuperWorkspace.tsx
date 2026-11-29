@@ -22,7 +22,7 @@ import { ContextMeter } from "../chat/ContextMeter";
 import { MessageList } from "../chat/MessageList";
 import { UsageSheet } from "../chat/UsageSheet";
 import type { ManagementSectionId } from "../management/ManagementWorkspace";
-import { BrandIcon, PiActivityIcon, PiMascot } from "../shared/BrandAssets";
+import { BotAvatar, BrandIcon, PiActivityIcon } from "../shared/BrandAssets";
 
 function workerPriority(w: HostWorkerDto): number {
   if (w.status === "waiting_input" || w.status === "waiting_approval" || w.status === "waiting") {
@@ -67,7 +67,6 @@ export function SuperWorkspace({
   const state = useSuperStore((s) => s.state);
   const hostInfo = useSuperStore((s) => s.hostInfo);
   const superModels = useSuperStore((s) => s.superModels);
-  const team = useSuperStore((s) => s.team);
   const loading = useSuperStore((s) => s.loading);
   const error = useSuperStore((s) => s.error);
   const composerText = useSuperStore((s) => s.composerText);
@@ -141,17 +140,25 @@ export function SuperWorkspace({
     [workers],
   );
 
-  const enabledTeamCount = useMemo(
-    () => team.filter((b) => b.enabledInSuper).length,
-    [team],
+  const effectiveProviders = superModels.length > 0 ? superModels : providers;
+  const hasConfiguredSuperProvider = useMemo(
+    () => effectiveProviders.some((p) => p.configured),
+    [effectiveProviders],
   );
-
-  const currentModel =
-    state?.providerId && state?.modelId
-      ? `${state.providerId}/${state.modelId}`
-      : hostSettings
-        ? `${hostSettings.defaultProvider}/${hostSettings.defaultModel}`
-        : "";
+  const currentModel = useMemo(() => {
+    if (!hasConfiguredSuperProvider) return "";
+    if (state?.providerId && state?.modelId) {
+      const configured = effectiveProviders.some((p) => p.id === state.providerId && p.configured);
+      if (configured) return `${state.providerId}/${state.modelId}`;
+    }
+    if (hostSettings) {
+      const configured = effectiveProviders.some(
+        (p) => p.id === hostSettings.defaultProvider && p.configured,
+      );
+      if (configured) return `${hostSettings.defaultProvider}/${hostSettings.defaultModel}`;
+    }
+    return "";
+  }, [effectiveProviders, hasConfiguredSuperProvider, hostSettings, state?.modelId, state?.providerId]);
   const currentThinking = normalizeThinkingLevel(
     state?.thinkingLevel || hostSettings?.defaultThinkingLevel,
   );
@@ -291,7 +298,6 @@ export function SuperWorkspace({
   const hostOffline = hostStatus?.mode === "remote_offline";
   const hostSwitching = hostStatus?.mode === "handover_switching";
   const readOnlyHost = hostOffline || hostSwitching;
-  const effectiveProviders = superModels.length > 0 ? superModels : providers;
 
   const isEmpty = turns.length === 0 && !hasLiveRun && !state?.pendingQuestion;
 
@@ -380,9 +386,17 @@ export function SuperWorkspace({
         className="pi-workspace-header flex h-[46px] shrink-0 items-center justify-between gap-2 px-5"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
-          <span className="text-[13.5px] font-semibold tracking-[-0.01em]" style={{ color: "var(--pi-ink)" }}>
-            {t("super.title")}
-          </span>
+          <div className="flex min-h-[26px] min-w-0 items-center gap-1.5 px-1 py-0.5">
+            <BotAvatar
+              avatar="preset:02-star"
+              name={t("super.title")}
+              dark={dark}
+              size={18}
+            />
+            <span className="text-[13.5px] font-semibold tracking-[-0.01em]" style={{ color: "var(--pi-ink)" }}>
+              {t("super.title")}
+            </span>
+          </div>
           {(hostOffline || hostSwitching) && hostStatus?.hostDeviceName && (
             <button
               type="button"
@@ -545,29 +559,20 @@ export function SuperWorkspace({
           className="pi-hero-shell flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-10"
         >
           <div className="flex w-full max-w-[680px] flex-col items-center">
-            <PiMascot
-              mood={loading ? "thinking" : "wave"}
-              size={44}
-              dark={dark}
-              className="mb-3 opacity-90"
-            />
+            <div className="mb-3">
+              <BotAvatar
+                avatar="preset:02-star"
+                name={t("super.title")}
+                dark={dark}
+                size={48}
+              />
+            </div>
             <h1 className="pi-hero-title mb-5 text-center" style={{ color: "var(--pi-ink)" }}>
               {userNickname
                 ? t(SUPER_NAMED_GREETINGS[greetingIndex], { name: userNickname })
                 : t(SUPER_PLAIN_GREETINGS[greetingIndex])}
             </h1>
             {composerElement("hero")}
-            {enabledTeamCount === 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="mt-4"
-                onClick={() => onOpenManagement("super")}
-              >
-                <BrandIcon name="ai/agent" size={14} />
-                <span>{t("super.configureTeam")}</span>
-              </Button>
-            )}
           </div>
         </div>
       ) : (

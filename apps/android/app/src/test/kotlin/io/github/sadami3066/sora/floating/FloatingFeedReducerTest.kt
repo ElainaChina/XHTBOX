@@ -450,7 +450,7 @@ class FloatingFeedReducerTest {
     }
 
     @Test
-    fun runsChangedAutoSubscribesLatestRun() {
+    fun runsChangedDoesNotAutoSubscribe() {
         val state = reduceFloatingFeed(
             baseState(),
             FloatingFeedEvent.RunsChanged(
@@ -461,37 +461,13 @@ class FloatingFeedReducerTest {
             ),
             3_000L,
         )
-        val subscription = state.subscription!!
-        assertEquals("session-b", subscription.sessionId)
-        assertEquals("第二个", subscription.title)
-        assertEquals(2_000L, subscription.startedAt)
-        assertEquals(3_000L, subscription.updatedAt)
-        assertEquals("", subscription.text)
+        assertNull(state.subscription)
         assertFalse(state.manualSubscription)
+        assertNull(floatingEventCard(state))
     }
 
     @Test
-    fun autoSubscriptionSwitchesToNewerRun() {
-        var state = reduceFloatingFeed(
-            baseState(),
-            FloatingFeedEvent.RunsChanged(listOf(run("session-a", "A", 1_000L))),
-            2_000L,
-        )
-        assertEquals("session-a", state.subscription?.sessionId)
-
-        state = reduceFloatingFeed(
-            state,
-            FloatingFeedEvent.RunsChanged(
-                listOf(run("session-a", "A", 1_000L), run("session-b", "B", 2_000L)),
-            ),
-            3_000L,
-        )
-        assertEquals("session-b", state.subscription?.sessionId)
-        assertFalse(state.manualSubscription)
-    }
-
-    @Test
-    fun manualSubscriptionSurvivesNewerRun() {
+    fun manualSubscriptionSurvivesNewerRunAndUpdatesMetadata() {
         var state = reduceFloatingFeed(
             baseState(),
             FloatingFeedEvent.RunsChanged(
@@ -499,15 +475,18 @@ class FloatingFeedReducerTest {
             ),
             3_000L,
         )
+        assertNull(state.subscription)
+
         state = reduceFloatingFeed(state, FloatingFeedEvent.Subscribe("session-a"), 4_000L)
         assertTrue(state.manualSubscription)
         assertEquals("session-a", state.subscription?.sessionId)
+        assertEquals("A", state.subscription?.title)
 
         state = reduceFloatingFeed(
             state,
             FloatingFeedEvent.RunsChanged(
                 listOf(
-                    run("session-a", "A", 1_000L),
+                    run("session-a", "A-updated", 1_000L),
                     run("session-b", "B", 2_000L),
                     run("session-c", "C", 3_000L),
                 ),
@@ -515,25 +494,23 @@ class FloatingFeedReducerTest {
             5_000L,
         )
         assertEquals("session-a", state.subscription?.sessionId)
+        assertEquals("A-updated", state.subscription?.title)
         assertTrue(state.manualSubscription)
     }
 
     @Test
     fun clickingSubscribedSessionUnsubscribesAndStaysOff() {
         val running = listOf(run("session-a", "A", 1_000L))
-        val auto = reduceFloatingFeed(
-            baseState(),
-            FloatingFeedEvent.RunsChanged(running),
-            2_000L,
-        )
-        assertEquals("session-a", auto.subscription?.sessionId)
-        val off = reduceFloatingFeed(auto, FloatingFeedEvent.Subscribe("session-a"), 2_100L)
+        var state = reduceFloatingFeed(baseState(), FloatingFeedEvent.RunsChanged(running), 2_000L)
+        state = reduceFloatingFeed(state, FloatingFeedEvent.Subscribe("session-a"), 2_050L)
+        assertEquals("session-a", state.subscription?.sessionId)
+
+        val off = reduceFloatingFeed(state, FloatingFeedEvent.Subscribe("session-a"), 2_100L)
         assertNull(off.subscription)
-        assertTrue(off.manualSubscription)
+        assertFalse(off.manualSubscription)
 
         val repeated = reduceFloatingFeed(off, FloatingFeedEvent.RunsChanged(running), 2_200L)
         assertNull(repeated.subscription)
-        assertTrue(repeated.manualSubscription)
 
         val newer = reduceFloatingFeed(
             repeated,
@@ -541,33 +518,32 @@ class FloatingFeedReducerTest {
             2_600L,
         )
         assertNull(newer.subscription)
-        assertTrue(newer.manualSubscription)
 
         val idle = reduceFloatingFeed(newer, FloatingFeedEvent.RunsChanged(emptyList()), 3_000L)
         assertNull(idle.subscription)
-        assertFalse(idle.manualSubscription)
 
         val next = reduceFloatingFeed(
             idle,
             FloatingFeedEvent.RunsChanged(listOf(run("session-c", "C", 3_500L))),
             3_600L,
         )
-        assertEquals("session-c", next.subscription?.sessionId)
-        assertFalse(next.manualSubscription)
+        assertNull(next.subscription)
     }
 
     @Test
-    fun unsubscribingWorksWithMultipleRunningSessions() {
+    fun switchingSubscriptionWorksWithMultipleRunningSessions() {
         val running = listOf(
             run("session-a", "A", 1_000L),
             run("session-b", "B", 2_000L),
         )
-        val auto = reduceFloatingFeed(baseState(), FloatingFeedEvent.RunsChanged(running), 3_000L)
-        assertEquals("session-b", auto.subscription?.sessionId)
+        val initial = reduceFloatingFeed(baseState(), FloatingFeedEvent.RunsChanged(running), 3_000L)
+        assertNull(initial.subscription)
 
-        val off = reduceFloatingFeed(auto, FloatingFeedEvent.Subscribe("session-b"), 3_100L)
+        val subB = reduceFloatingFeed(initial, FloatingFeedEvent.Subscribe("session-b"), 3_050L)
+        assertEquals("session-b", subB.subscription?.sessionId)
+
+        val off = reduceFloatingFeed(subB, FloatingFeedEvent.Subscribe("session-b"), 3_100L)
         assertNull(off.subscription)
-        assertTrue(off.manualSubscription)
         assertNull(floatingEventCard(off))
 
         val resubscribed = reduceFloatingFeed(off, FloatingFeedEvent.Subscribe("session-a"), 3_200L)
@@ -579,31 +555,7 @@ class FloatingFeedReducerTest {
     }
 
     @Test
-    fun endedSubscriptionFallsBackToLatestRemainingRun() {
-        var state = reduceFloatingFeed(
-            baseState(),
-            FloatingFeedEvent.RunsChanged(
-                listOf(run("session-a", "A", 1_000L), run("session-b", "B", 2_000L)),
-            ),
-            3_000L,
-        )
-        assertEquals("session-b", state.subscription?.sessionId)
-
-        state = reduceFloatingFeed(
-            state,
-            FloatingFeedEvent.RunsChanged(listOf(run("session-a", "A", 1_000L))),
-            4_000L,
-        )
-        assertEquals("session-a", state.subscription?.sessionId)
-        assertFalse(state.manualSubscription)
-
-        state = reduceFloatingFeed(state, FloatingFeedEvent.RunsChanged(emptyList()), 5_000L)
-        assertNull(state.subscription)
-        assertFalse(state.manualSubscription)
-    }
-
-    @Test
-    fun manualSubscriptionEndedClearsAndFollowsLatestRun() {
+    fun endedSubscriptionClearsWithoutAutoSwitching() {
         var state = reduceFloatingFeed(
             baseState(),
             FloatingFeedEvent.RunsChanged(
@@ -612,14 +564,14 @@ class FloatingFeedReducerTest {
             3_000L,
         )
         state = reduceFloatingFeed(state, FloatingFeedEvent.Subscribe("session-a"), 4_000L)
-        assertTrue(state.manualSubscription)
+        assertEquals("session-a", state.subscription?.sessionId)
 
         state = reduceFloatingFeed(
             state,
             FloatingFeedEvent.RunsChanged(listOf(run("session-b", "B", 2_000L))),
             5_000L,
         )
-        assertEquals("session-b", state.subscription?.sessionId)
+        assertNull(state.subscription)
         assertFalse(state.manualSubscription)
     }
 

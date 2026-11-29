@@ -11,54 +11,6 @@ const EFFORT_STARS = [
   { left: "86%", top: "68%", size: 1.8, delay: "0.3s" },
 ];
 
-function NodeGlyph({ active }: { active: boolean }) {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <circle
-        cx="8"
-        cy="8"
-        r="5.2"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        opacity={active ? 0.36 : 0.28}
-      />
-      <circle cx="8" cy="8" r="2.2" fill="currentColor" />
-    </svg>
-  );
-}
-
-function OrbitGlyph() {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <ellipse
-        cx="8"
-        cy="8"
-        rx="6.4"
-        ry="2.8"
-        transform="rotate(-26 8 8)"
-        stroke="currentColor"
-        strokeWidth="1.25"
-      />
-      <circle cx="8" cy="8" r="1.55" fill="currentColor" />
-      <circle cx="12.9" cy="5.5" r="1.05" fill="currentColor" />
-    </svg>
-  );
-}
-
 export function ModeSwitcher({
   activeView,
   onChange,
@@ -147,12 +99,11 @@ export function ModeSwitcher({
         role="tab"
         aria-selected={!isOrbit}
         onClick={() => onChange("chat")}
-        className="relative z-10 flex min-h-[22px] items-center justify-center gap-1.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap transition-colors duration-150 motion-safe:active:scale-[0.97]"
+        className="relative z-10 flex min-h-[22px] items-center justify-center rounded-full text-[11.5px] font-semibold whitespace-nowrap transition-colors duration-150 motion-safe:active:scale-[0.97]"
         style={{
           color: !isOrbit ? "var(--pi-ink)" : "var(--pi-ink-tertiary)",
         }}
       >
-        <NodeGlyph active={!isOrbit} />
         <span>{t("management.scopePi")}</span>
       </button>
 
@@ -166,7 +117,6 @@ export function ModeSwitcher({
           color: isOrbit ? "#F8FAFF" : "var(--pi-ink-tertiary)",
         }}
       >
-        <OrbitGlyph />
         <span>{t("management.scopeSuper")}</span>
         {activeWorkersCount > 0 && (
           <span

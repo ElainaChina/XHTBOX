@@ -98,13 +98,24 @@ internal fun SuperTopBar(
                 )
             },
             center = {
-                Text(
-                    text = "Orch",
-                    style = DdType.heading.copy(fontSize = 18.sp),
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = DdSpacing.Sm, vertical = DdSpacing.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    BotAvatar(
+                        name = "Orch",
+                        avatar = "preset:02-star",
+                        size = 24.dp,
+                    )
+                    Text(
+                        text = "Orch",
+                        style = DdType.label.copy(fontSize = 16.sp),
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             },
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {

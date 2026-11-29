@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { IconKeyboard, IconPlugConnected, IconUserCircle, IconWorld } from "@tabler/icons-react";
+import { IconKeyboard, IconPlugConnected, IconTopologyStar3, IconUserCircle, IconWorld } from "@tabler/icons-react";
 import { useI18n } from "../../i18n";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -147,7 +147,7 @@ export function ManagementWorkspace({
         group: "connect",
         label: t("management.navSuper"),
         desc: t("management.navSuperDesc"),
-        icon: <BrandIcon name="ai/agent" size={15} />,
+        icon: <IconTopologyStar3 size={15.5} stroke={1.65} />,
       },
       {
         id: "automations",

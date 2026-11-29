@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -11,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,10 +22,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,7 +100,8 @@ import io.github.sadami3066.sora.design.DdType
 import io.github.sadami3066.sora.design.LocalDdMotionEnabled
 import io.github.sadami3066.sora.design.soraColors
 import io.github.sadami3066.sora.runtime.ProviderSummary
-import io.github.sadami3066.sora.ui.common.PiBrandMark
+import io.github.sadami3066.sora.ui.common.BotAvatar
+import io.github.sadami3066.sora.ui.common.SoraAtmosphereSurface
 import io.github.sadami3066.sora.ui.common.chat.UsageSheet
 import io.github.sadami3066.sora.ui.common.shareChooser
 import io.github.sadami3066.sora.ui.common.chat.AskQuestionCard
@@ -261,10 +263,10 @@ internal fun SuperChatScreen(
         listState = listState,
     )
 
+    SoraAtmosphereSurface(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
-            .background(colors.paper)
             .then(bottomInset)
             .testTag("super_chat_screen"),
     ) {
@@ -368,9 +370,6 @@ internal fun SuperChatScreen(
                 SuperEmptyState(
                     sessionKey = ui.thread.archivedCount,
                     nickname = nickname,
-                    enabledTeamCount = ui.enabledTeamCount,
-                    onPickStarter = viewModel::onInputChange,
-                    onOpenTeam = onOpenTeam,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = with(density) { overlayHeightPx.toDp() }),
@@ -580,8 +579,8 @@ internal fun SuperChatScreen(
                                 value = ui.draft.input,
                                 ready = ui.thread.ready && !ui.hostStatus.isReadOnlyOffline,
                                 sending = ui.thread.busy,
-                                configured = threadConfigured || effectiveProviders.isNotEmpty(),
-                                modelLabel = ui.thread.modelLabel,
+                                configured = threadConfigured,
+                                modelLabel = if (threadConfigured) ui.thread.modelLabel else "",
                                 modelId = ui.thread.modelId,
                                 models = ui.models,
                                 providerId = ui.thread.providerId,
@@ -628,6 +627,7 @@ internal fun SuperChatScreen(
                 }
             }
         }
+    }
     }
 
     if (usageSheetOpen) {
@@ -699,85 +699,50 @@ internal fun SuperChatScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SuperEmptyState(
     sessionKey: Any?,
     nickname: String,
-    enabledTeamCount: Int,
-    onPickStarter: (String) -> Unit,
-    onOpenTeam: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = soraColors()
     val emptyCopy = rememberSuperEmptyCopy(sessionKey = sessionKey, nickname = nickname)
+    val motionEnabled = LocalDdMotionEnabled.current
+    var shown by remember { mutableStateOf(!motionEnabled) }
+    LaunchedEffect(Unit) { shown = true }
     Box(
         modifier = modifier.padding(horizontal = 28.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(DdSpacing.Md),
+        AnimatedVisibility(
+            visible = shown,
+            enter = if (motionEnabled) {
+                fadeIn(tween(300, easing = DdMotion.EaseOut)) +
+                    slideInVertically(
+                        animationSpec = tween(300, easing = DdMotion.EaseOut),
+                        initialOffsetY = { it / 40 },
+                    )
+            } else {
+                fadeIn(snap())
+            },
+            exit = ExitTransition.None,
         ) {
-            Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
-                PiBrandMark(size = 76.dp)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(3.dp)
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(colors.paper)
-                        .padding(2.5.dp)
-                        .clip(CircleShape)
-                        .background(colors.signal),
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BotAvatar(
+                    name = "Orch",
+                    avatar = "preset:02-star",
+                    size = 76.dp,
+                    modifier = Modifier.testTag("super_home_avatar"),
                 )
-            }
-            Text(
-                text = emptyCopy.greeting,
-                style = DdType.heading,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                emptyCopy.starters.forEach { prompt ->
-                    DdPressable(
-                        onClick = { onPickStarter(prompt) },
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .border(0.5.dp, colors.surfaceRim, CircleShape),
-                        shape = CircleShape,
-                        background = colors.surface,
-                        contentDescription = prompt,
-                    ) {
-                        Text(
-                            text = prompt,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            style = DdType.chip,
-                            color = colors.inkSecondary,
-                            maxLines = 2,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-            if (enabledTeamCount > 0) {
+                Spacer(Modifier.height(DdSpacing.Lg))
                 Text(
-                    text = stringResource(R.string.super_chat_empty_team_summary, enabledTeamCount),
-                    style = DdType.bodySmall,
-                    color = colors.inkTertiary,
+                    text = emptyCopy.greeting,
+                    modifier = Modifier.testTag("super_home_greeting"),
+                    style = DdType.heading,
+                    color = colors.ink,
                     textAlign = TextAlign.Center,
                 )
             }
-            DdTextAction(
-                text = stringResource(R.string.super_chat_empty_team_action),
-                onClick = onOpenTeam,
-                color = if (enabledTeamCount == 0) colors.accent else colors.inkSecondary,
-            )
         }
     }
 }

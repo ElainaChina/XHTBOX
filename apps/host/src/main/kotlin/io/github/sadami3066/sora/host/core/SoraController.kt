@@ -1158,6 +1158,7 @@ class SoraController(
         }
         if (superOrchestratorLazy.isInitialized()) {
             runCatching { superOrchestrator.refreshBlueprints() }
+            runCatching { superOrchestrator.syncDefaultModel(settingsStore.read()) }
         }
     }
 
