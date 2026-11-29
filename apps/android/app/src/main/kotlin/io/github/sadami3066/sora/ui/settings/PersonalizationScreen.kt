@@ -82,9 +82,7 @@ fun PersonalizationScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val avatarStore = remember(context) { ProfileAvatarStore(context) }
-    val storeRevision by ProfileAvatarStore.revision.collectAsStateWithLifecycle(
-        initialValue = ProfileAvatarStore.revision.value,
-    )
+    val storeRevision by ProfileAvatarStore.revision.collectAsStateWithLifecycle()
     var avatarStamp by remember { mutableLongStateOf(avatarStore.current()?.lastModified() ?: 0L) }
     val avatarFile = remember(avatarStamp, storeRevision) { avatarStore.current() }
     val avatarBitmap by rememberAvatarBitmap("personalization:$avatarStamp:$storeRevision") { avatarStore.load() }

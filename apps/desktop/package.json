@@ -4,6 +4,15 @@
   "version": "2.0.3",
   "type": "module",
   "description": "Cross-platform Electron desktop shell for Sora",
+  "author": {
+    "name": "whywood",
+    "email": "3066584511@qq.com"
+  },
+  "homepage": "https://github.com/Sadami3066/Sora",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sadami3066/Sora.git"
+  },
   "engines": {
     "node": ">=22"
   },

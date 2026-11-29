@@ -151,7 +151,8 @@ describe("host-manager", () => {
     expect(spec?.kind).toBe("sidecar");
     expect(spec?.command).toBe(javaBin);
     expect(spec?.args).toContain("serve");
-    expect(spec?.args).toContain(`-Dsora.launcher=${path.join(sidecar, "bin", "sora")}`);
+    const launcherName = process.platform === "win32" ? "sora.bat" : "sora";
+    expect(spec?.args).toContain(`-Dsora.launcher=${path.join(sidecar, "bin", launcherName)}`);
   });
 
   it("detects exited children across both exitCode and signalCode", () => {

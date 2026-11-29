@@ -153,6 +153,7 @@ internal fun AppShell(
     val switchThinkingFailedMessage = stringResource(R.string.chat_error_switch_thinking)
     val sessionMissingMessage = stringResource(R.string.chat_error_session_missing)
     val shareImportTimeoutMessage = stringResource(R.string.chat_share_import_timeout)
+    val forkSuffix = stringResource(R.string.chat_fork_suffix)
     val availableSkills by chatViewModel.availableSkills.collectAsStateWithLifecycle()
     val attachmentRoot = remember(state.conversationCwd) {
         resolveAttachmentRoot(state.conversationCwd, graph.homeDir)
@@ -1588,8 +1589,7 @@ internal fun AppShell(
                         },
                         onForkMessage = if (remoteWs == null) {
                             { messageId ->
-                                val suffix = context.getString(R.string.chat_fork_suffix)
-                                chatViewModel.forkFromMessage(messageId, suffix) { ok ->
+                                chatViewModel.forkFromMessage(messageId, forkSuffix) { ok ->
                                     Toast.makeText(
                                         context,
                                         if (ok) R.string.chat_fork_done else R.string.chat_fork_failed,
