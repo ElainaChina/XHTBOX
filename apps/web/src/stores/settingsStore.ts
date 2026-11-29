@@ -101,16 +101,16 @@ export interface SettingsStoreState {
   setRelayAllowRemote: (client: HostClient, allowRemote: boolean) => Promise<void>;
 }
 
-const initialLanguagePref = readStored<AppLanguagePreference>("superpi:language", "system");
-const initialCustomAccent = readStored<string>("superpi:customAccent", "") || null;
+const initialLanguagePref = readStored<AppLanguagePreference>("sora:language", "system");
+const initialCustomAccent = readStored<string>("sora:customAccent", "") || null;
 const initialSearchEngine = readStored<BrowserSearchEngine>(
-  "superpi:browserSearchEngine",
+  "sora:browserSearchEngine",
   "google",
 );
 const initialBrowserHomepage = (() => {
   if (typeof window === "undefined") return DEFAULT_BROWSER_HOMEPAGE;
   try {
-    const raw = window.localStorage.getItem("superpi:browserHomepage");
+    const raw = window.localStorage.getItem("sora:browserHomepage");
     return raw === null ? DEFAULT_BROWSER_HOMEPAGE : raw;
   } catch {
     return DEFAULT_BROWSER_HOMEPAGE;
@@ -118,9 +118,9 @@ const initialBrowserHomepage = (() => {
 })();
 
 export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
-  themePreset: normalizeThemePresetId(readStored<string>("superpi:themePreset", "pi")),
-  appearance: readStored<AppearanceMode>("superpi:appearance", "system"),
-  fontStyle: readStored<FontStyleId>("superpi:fontStyle", "manrope"),
+  themePreset: normalizeThemePresetId(readStored<string>("sora:themePreset", "pi")),
+  appearance: readStored<AppearanceMode>("sora:appearance", "system"),
+  fontStyle: readStored<FontStyleId>("sora:fontStyle", "manrope"),
   customAccent: initialCustomAccent,
   browserSearchEngine: initialSearchEngine,
   browserHomepage: initialBrowserHomepage,
@@ -148,46 +148,46 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   },
 
   setThemePreset: (themePreset) => {
-    writeStored("superpi:themePreset", themePreset);
+    writeStored("sora:themePreset", themePreset);
     set({ themePreset });
     get().applyLocalTheme();
   },
 
   setAppearance: (appearance) => {
-    writeStored("superpi:appearance", appearance);
+    writeStored("sora:appearance", appearance);
     set({ appearance });
     get().applyLocalTheme();
   },
 
   setFontStyle: (fontStyle) => {
-    writeStored("superpi:fontStyle", fontStyle);
+    writeStored("sora:fontStyle", fontStyle);
     set({ fontStyle });
     get().applyLocalTheme();
   },
 
   setCustomAccent: (hex) => {
     const clean = hex && /^#[0-9a-fA-F]{6}$/.test(hex.trim()) ? hex.trim() : null;
-    writeStored("superpi:customAccent", clean ?? "");
+    writeStored("sora:customAccent", clean ?? "");
     set({ customAccent: clean });
     get().applyLocalTheme();
   },
 
   setBrowserSearchEngine: (browserSearchEngine) => {
-    writeStored("superpi:browserSearchEngine", browserSearchEngine);
+    writeStored("sora:browserSearchEngine", browserSearchEngine);
     set({ browserSearchEngine });
   },
 
   setBrowserHomepage: (url) => {
     const clean = url.trim();
-    writeStored("superpi:browserHomepage", clean);
+    writeStored("sora:browserHomepage", clean);
     set({ browserHomepage: clean });
   },
 
   resetAppearance: () => {
-    writeStored("superpi:themePreset", "pi");
-    writeStored("superpi:appearance", "system");
-    writeStored("superpi:fontStyle", "manrope");
-    writeStored("superpi:customAccent", "");
+    writeStored("sora:themePreset", "pi");
+    writeStored("sora:appearance", "system");
+    writeStored("sora:fontStyle", "manrope");
+    writeStored("sora:customAccent", "");
     set({
       themePreset: "pi",
       appearance: "system",
@@ -198,7 +198,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   },
 
   setLanguagePref: async (client, pref) => {
-    writeStored("superpi:language", pref);
+    writeStored("sora:language", pref);
     const locale = resolveLocale(pref);
     set({ languagePref: pref, locale });
     if (typeof document !== "undefined") {
@@ -224,7 +224,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         ? (settings.language as AppLanguagePreference)
         : get().languagePref;
     const locale = resolveLocale(nextPref);
-    writeStored("superpi:language", nextPref);
+    writeStored("sora:language", nextPref);
     if (typeof document !== "undefined") {
       document.documentElement.lang = locale;
       document.documentElement.style.setProperty(

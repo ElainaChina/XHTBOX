@@ -75,10 +75,6 @@ internal object HostServiceManagers {
         return 0
     }
 
-    fun defaultLogFile(paths: PathLayout): File {
-        val current = File(paths.logsDir, "${AppBrand.CLI_NAME}-service.log")
-        if (current.isFile) return current
-        val legacy = File(paths.logsDir, "${AppBrand.LEGACY_CLI_NAME}-service.log")
-        return if (legacy.isFile) legacy else current
-    }
+    fun defaultLogFile(paths: PathLayout): File =
+        File(paths.logsDir, "${AppBrand.CLI_NAME}-service.log")
 }

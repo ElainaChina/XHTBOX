@@ -156,14 +156,14 @@ private class CallbackServer<T>(
 
     private fun successPage(providerName: String): String = page(
         title = "Signed in",
-        message = "${escape(providerName)} · Signed in, returning to PI…",
-        button = "Back to PI",
+        message = "${escape(providerName)} · Signed in, returning to Sora…",
+        button = "Back to Sora",
     )
 
     private fun errorPage(message: String): String = page(
         title = "Sign-in failed",
         message = escape(message),
-        button = "Back to PI",
+        button = "Back to Sora",
     )
 
     private fun page(title: String, message: String, button: String): String = """

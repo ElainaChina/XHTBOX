@@ -137,8 +137,8 @@ class BundledSkillsTest {
     fun marksOwnedDirectories() = runTest {
         skills().sync()
 
-        assertTrue(File(repoDir, "alpha/.superpi-bundled").isFile)
-        assertTrue(File(activeDir, "alpha/.superpi-bundled").isFile)
+        assertTrue(File(repoDir, "alpha/.sora-bundled").isFile)
+        assertTrue(File(activeDir, "alpha/.sora-bundled").isFile)
     }
 
     @Test
@@ -168,6 +168,6 @@ class BundledSkillsTest {
 
     private fun pluginOwned(directory: File) {
         directory.mkdirs()
-        File(directory, ".superpi-plugin").writeText("plugin-id")
+        File(directory, ".sora-plugin").writeText("plugin-id")
     }
 }

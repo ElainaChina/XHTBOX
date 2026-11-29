@@ -1309,7 +1309,7 @@ internal fun Route.installWorkspaceFileRoutes(controller: SoraController) {
 private const val MAX_RAW_SERVE_BYTES = 100L * 1024L * 1024L
 private const val MAX_STREAM_ATTACHMENT_BYTES = 100L * 1024L * 1024L
 private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
-private const val ATTACHMENTS_DIR_NAME = ".superpi-attachments"
+private const val ATTACHMENTS_DIR_NAME = ".sora-attachments"
 private val ALLOWED_HOME_ARTIFACT_SUBDIRS = setOf("remote-artifacts", "artifacts", "attachments")
 
 private fun applyRawFileHeaders(
@@ -1479,7 +1479,7 @@ private fun deleteSafeRecursively(target: Path, rootReal: Path) {
     Files.deleteIfExists(real)
 }
 
-private val SEARCH_SKIP_DIRS = setOf(".git", "node_modules", ".superpi-attachments", ".gradle", "build", "target", "dist")
+private val SEARCH_SKIP_DIRS = setOf(".git", "node_modules", ".sora-attachments", ".gradle", "build", "target", "dist")
 
 private fun searchLocalWorkspace(rootReal: Path, startDir: Path, query: String): List<WorkspaceFileEntryDto> {
     val needle = query.lowercase(Locale.US)

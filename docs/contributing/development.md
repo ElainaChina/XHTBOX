@@ -87,7 +87,7 @@ From repo root:
 
 ## Signing Keys & Local Secrets
 
-Private signing keys and keystore credentials NEVER belong in git. Store maintainer secrets at `~/.config/sora/secrets/` (automatic read fallback from `~/.config/superpi/secrets/`, or override with `SORA_SECRETS_DIR`):
+Private signing keys and keystore credentials NEVER belong in git. Store maintainer secrets at `~/.config/sora/secrets/` (or override with `SORA_SECRETS_DIR`):
 
 - `keystore.properties` & `android-release.keystore` — Android APK release signing
 - `plugin-signing.pem` & `.pub` — Official Ed25519 `.ddp` signing (override with `-PpluginSigningKey=...` or `SORA_PLUGIN_SIGNING_KEY`)
@@ -97,9 +97,9 @@ If `keystore.properties` is absent, local `assembleRelease` falls back to debug 
 
 ## Runtime Data & Compatibility Paths
 
-- **Home data directory**: `~/.sora` (falls back to `~/.super-pi` if present when migrating)
-- **Secrets directory**: `~/.config/sora/secrets` (falls back to `~/.config/superpi/secrets`)
-- **Environment variables**: `SORA_*` (with fallback reads for `SUPERPI_*` / `SUPER_PI_*` on host/relay)
+- **Home data directory**: `~/.sora`
+- **Secrets directory**: `~/.config/sora/secrets`
+- **Environment variables**: `SORA_*`
 
 ## Conventions
 

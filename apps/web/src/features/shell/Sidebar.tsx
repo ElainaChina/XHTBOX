@@ -35,8 +35,8 @@ import {
 import { BotAvatar, BrandIcon, DevicePlatformIcon, PiBrandMark } from "../shared/BrandAssets";
 import { ModeSwitcher } from "./ModeSwitcher";
 
-const SIDEBAR_WIDTH_KEY = "superpi:sidebarWidth";
-const SIDEBAR_TOOLS_OPEN_KEY = "superpi:sidebarToolsOpen";
+const SIDEBAR_WIDTH_KEY = "sora:sidebarWidth";
+const SIDEBAR_TOOLS_OPEN_KEY = "sora:sidebarToolsOpen";
 const DEFAULT_SIDEBAR_WIDTH = 256;
 const MIN_SIDEBAR_WIDTH = 210;
 const MAX_SIDEBAR_WIDTH = 380;

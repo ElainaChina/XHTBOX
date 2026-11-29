@@ -28,7 +28,7 @@
 
 ## 页面 bridge
 
-页面启动前注入 `window.sora`，别名 `window.app`（旧页面用的 `window.superpi` 仍可用）。所有异步接口返回 Promise。
+页面启动前注入 `window.sora`，别名 `window.app`。所有异步接口返回 Promise。
 
 ### app.info()
 

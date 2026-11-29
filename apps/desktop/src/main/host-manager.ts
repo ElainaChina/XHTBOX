@@ -28,13 +28,9 @@ export function resolveSoraHome(
   env: NodeJS.ProcessEnv = process.env,
   homeRoot: string = os.homedir(),
 ): string {
-  const envHome = readEnv("SORA_HOME", "SUPER_PI_HOME", env);
+  const envHome = readEnv("SORA_HOME", env);
   if (envHome) return envHome;
-  const primary = homeRoot ? path.join(homeRoot, ".sora") : path.resolve(".sora");
-  const legacy = homeRoot ? path.join(homeRoot, ".super-pi") : path.resolve(".super-pi");
-  if (fs.existsSync(primary)) return primary;
-  if (fs.existsSync(legacy)) return legacy;
-  return primary;
+  return homeRoot ? path.join(homeRoot, ".sora") : path.resolve(".sora");
 }
 
 export function normalizePathForJvm(inputPath: string): string {
@@ -379,7 +375,7 @@ export class HostManager {
         homeDir: this.homeDir,
         resourceDir: this.resourceDir,
         repoRoot: this.repoRoot,
-        envHostBin: readEnv("SORA_HOST_BIN", "SUPER_PI_HOST_BIN") ?? null,
+        envHostBin: readEnv("SORA_HOST_BIN") ?? null,
       });
       if (!spec) {
         throw new Error(

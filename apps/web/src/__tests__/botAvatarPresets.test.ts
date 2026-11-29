@@ -32,7 +32,7 @@ describe("botAvatarPresets", () => {
   });
 
   it("assigns cloud preset to home bot and deterministic presets to other bots", () => {
-    expect(defaultBotAvatarPresetId("PI", true)).toBe("01-cloud");
+    expect(defaultBotAvatarPresetId("Sora", true)).toBe("01-cloud");
     const first = defaultBotAvatarPresetId("Code Reviewer", false);
     const second = defaultBotAvatarPresetId("Code Reviewer", false);
     expect(first).toBe(second);

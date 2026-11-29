@@ -10,6 +10,6 @@ if ! flock -n 9; then
 fi
 
 exec ./gradlew \
-  --max-workers="${SORA_GRADLE_WORKERS:-${SUPERPI_GRADLE_WORKERS:-1}}" \
-  -Dorg.gradle.jvmargs="${SORA_GRADLE_JVMARGS:-${SUPERPI_GRADLE_JVMARGS:--Xmx1536m -XX:MaxMetaspaceSize=512m}}" \
+  --max-workers="${SORA_GRADLE_WORKERS:-1}" \
+  -Dorg.gradle.jvmargs="${SORA_GRADLE_JVMARGS:--Xmx1536m -XX:MaxMetaspaceSize=512m}" \
   "$@"

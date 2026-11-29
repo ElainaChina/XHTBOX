@@ -9,7 +9,7 @@ import type {
   PermissionMode,
 } from "../api/types";
 
-const COLLAPSED_BOTS_KEY = "superpi:collapsedBots";
+const COLLAPSED_BOTS_KEY = "sora:collapsedBots";
 
 function loadCollapsedBots(): Record<string, boolean> {
   if (typeof window === "undefined") return {};

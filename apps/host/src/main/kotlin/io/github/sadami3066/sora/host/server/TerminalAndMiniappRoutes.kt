@@ -402,7 +402,7 @@ $cspMeta
   window.addEventListener("message", function(ev) {
     if (ev.source !== window.parent) return;
     var msg = ev.data;
-    if (!msg || (msg.__soraBridgeReply !== true && msg.__superpiBridgeReply !== true)) return;
+    if (!msg || msg.__soraBridgeReply !== true) return;
     var cb = pending[msg.id];
     if (!cb) return;
     delete pending[msg.id];
@@ -415,7 +415,6 @@ $cspMeta
       pending[id] = { resolve: resolve, reject: reject };
       window.parent.postMessage({
         __soraBridgeRequest: true,
-        __superpiBridgeRequest: true,
         miniappId: "$safeId",
         payload: JSON.stringify({ id: id, method: method, params: params || {} })
       }, "*");
@@ -435,7 +434,6 @@ $cspMeta
     }
   };
   window.sora = sora;
-  window.superpi = sora;
 })();
 </script>
 """.trimIndent()

@@ -1,7 +1,7 @@
 package io.github.sadami3066.sora.runtime
 
-const val CAPABILITIES_NOTICE_CUSTOM_TYPE: String = "superpi.capabilities"
-const val CAPABILITIES_BASELINE_CUSTOM_TYPE: String = "superpi.capabilities.baseline"
+const val CAPABILITIES_NOTICE_CUSTOM_TYPE: String = "sora.capabilities"
+const val CAPABILITIES_BASELINE_CUSTOM_TYPE: String = "sora.capabilities.baseline"
 
 data class CapabilityDelta(
     val toolsAdded: List<String> = emptyList(),

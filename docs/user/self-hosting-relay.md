@@ -34,7 +34,7 @@ pnpm install
 ./apps/relay/scripts/dev-relay.sh
 ```
 
-Or invoke directly with environment variables (`SORA_*` preferred, automatic fallback to `SUPERPI_*` for existing deployments):
+Or invoke directly with `SORA_*` environment variables:
 
 ```bash
 SORA_HOST=0.0.0.0 \
@@ -79,20 +79,18 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
-When migrating an existing `/opt/superpi-relay` installation, preserve your `data/` directory and `certs/` files verbatim so existing paired devices keep their trust fingerprint and device tokens without re-pairing.
-
 ## 3. Environment Variables
 
-| Variable | Fallback | Default | Purpose |
-|---|---|---|---|
-| `SORA_HOST` | `SUPERPI_HOST` | `0.0.0.0` | Listen address |
-| `SORA_PORT` | `SUPERPI_PORT` | `8443` | Listen port (`0` for ephemeral test port) |
-| `SORA_DATA_DIR` | `SUPERPI_DATA_DIR` | `./data` (`data/`) | SQLite (`relay.db`) storage directory |
-| `SORA_CERT` | `SUPERPI_CERT` | unset | Server TLS certificate PEM path |
-| `SORA_KEY` | `SUPERPI_KEY` | unset | Server TLS private key PEM path |
-| `SORA_CA` | `SUPERPI_CA` | unset | CA certificate PEM returned at `GET /v1/ca` for fingerprint pinning |
-| `SORA_PUBLIC_ORIGIN` | `SUPERPI_PUBLIC_ORIGIN` | unset | Public `https://...` origin advertised in pairing links |
-| `SORA_LAN_ORIGIN` | `SUPERPI_LAN_ORIGIN` | unset | LAN `https://...` origin advertised in pairing links |
+| Variable | Default | Purpose |
+|---|---|---|
+| `SORA_HOST` | `0.0.0.0` | Listen address |
+| `SORA_PORT` | `8443` | Listen port (`0` for ephemeral test port) |
+| `SORA_DATA_DIR` | `./data` (`data/`) | SQLite (`relay.db`) storage directory |
+| `SORA_CERT` | unset | Server TLS certificate PEM path |
+| `SORA_KEY` | unset | Server TLS private key PEM path |
+| `SORA_CA` | unset | CA certificate PEM returned at `GET /v1/ca` for fingerprint pinning |
+| `SORA_PUBLIC_ORIGIN` | unset | Public `https://...` origin advertised in pairing links |
+| `SORA_LAN_ORIGIN` | unset | LAN `https://...` origin advertised in pairing links |
 
 ## 4. Health & Pairing
 

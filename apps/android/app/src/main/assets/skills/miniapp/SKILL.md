@@ -51,7 +51,7 @@ description: 在 Sora「小程序」里创建或修改 HTML/CSS/JS 轻量小应�
 
 ## 页面基础能力
 
-页面脚本运行前会注入 `window.sora`（别名 `window.app`；旧页面用的 `window.superpi` 仍可用），全部返回 Promise：
+页面脚本运行前会注入 `window.sora`（别名 `window.app`），全部返回 Promise：
 
 ```js
 const todos = await app.data.get("todos");

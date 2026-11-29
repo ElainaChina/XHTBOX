@@ -105,7 +105,7 @@ class AppErrorBoundary extends Component<
   }
 }
 
-const ONBOARDING_STORAGE_KEY = "superpi:onboardingCompleted:v1";
+const ONBOARDING_STORAGE_KEY = "sora:onboardingCompleted:v1";
 
 function readOnboardingCompleted(): boolean {
   if (typeof window === "undefined") return true;

@@ -127,8 +127,6 @@ flowchart LR
 2. 按首次引导添加模型服务商（支持 42 家内置 Provider 或自定义 OpenAI 兼容端点）并初始化内置 Alpine Linux 环境。
 3. 如需让智能体操作手机屏幕，可在 **设置 → 系统访问** 开启无线调试或 Root；将 Sora 设为默认数字助理后即可全局长按电源键唤起流体星云浮层。
 
-> 说明：由于应用包名从 `io.github.whywood.superpi` 升级为 `io.github.sadami3066.sora`，旧包升级前请先导出重要会话记录。
-
 ### 2. 安装或源码运行桌面端
 
 1. 从 [GitHub Releases](https://github.com/Sadami3066/Sora/releases?q=desktop-v) 下载对应平台安装包（`AppImage` / `deb` / `dmg` / Windows `nsis` 安装包）。
@@ -141,7 +139,7 @@ pnpm --filter @sora/web build
 pnpm dev:desktop
 ```
 
-本地用户数据默认位于 `~/.sora`（启动时自动兼容回退 `~/.super-pi`），发布与签名密钥默认读取 `~/.config/sora/secrets`（兼容 `~/.config/superpi/secrets`）。
+本地用户数据默认位于 `~/.sora`，发布与签名密钥默认读取 `~/.config/sora/secrets`。
 
 ### 3. 自部署多端中继（`apps/relay`）
 

@@ -267,7 +267,7 @@ Date/time components use `java.time` (`LocalDate`/`LocalTime`). The current cont
 
 Conventions:
 
-- Do not hardcode colors or type sizes; use only `DdType.*` and `superPiColors()`; do not use Material3's `Card`/`Button`/`OutlinedButton`/`TextButton`/`Switch`/`OutlinedTextField` directly — they look inconsistent with the app.
+- Do not hardcode colors or type sizes; use only `DdType.*` and `soraColors()`; do not use Material3's `Card`/`Button`/`OutlinedButton`/`TextButton`/`Switch`/`OutlinedTextField` directly — they look inconsistent with the app.
 - The page is its own scroll container: `Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp))`; do not add a title bar (the host already has a 64dp top bar), and add 24dp where bottom spacing is needed.
 - State changes must be stable: do not clear known values into loading on init; keep old values while refreshing and mark only the affected area busy, to avoid page flicker.
 - Show errors inline near where they happen (`DdType.bodySmall` + `danger` color) with the last part of the CLI/API output; do not show only an exit code and do not use a Toast.
@@ -275,7 +275,7 @@ Conventions:
 ```kotlin
 @Composable
 private fun StatusCard(host: PluginHost, status: Status) {
-    val colors = superPiColors()
+    val colors = soraColors()
     DdGroupCard {
         DdListRow(title = "Runtime", value = status.runtime)
         DdListRow(title = "Sign-in status", value = if (status.authorized) "Connected" else "Not connected")

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { OpenPreviewTarget } from "../api/types";
 import { browserCloseTab } from "../platform/bridge";
 
-const WIDTH_STORAGE_KEY = "superpi:workbenchWidth";
+const WIDTH_STORAGE_KEY = "sora:workbenchWidth";
 const DEFAULT_WIDTH = 520;
 const MIN_WIDTH = 360;
 const MAX_WIDTH = 1080;

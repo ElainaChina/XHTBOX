@@ -39,8 +39,8 @@ internal data class DesktopBrowserEndpoint(
 
 class DesktopBrowserBridgeClient(
     private val homeDir: File,
-    private val envUrlProvider: () -> String? = { AppBrand.envWithLegacyPrefixes("DESKTOP_BROWSER_URL") },
-    private val envTokenProvider: () -> String? = { AppBrand.envWithLegacyPrefixes("DESKTOP_BROWSER_TOKEN") },
+    private val envUrlProvider: () -> String? = { AppBrand.envByPrefix("DESKTOP_BROWSER_URL") },
+    private val envTokenProvider: () -> String? = { AppBrand.envByPrefix("DESKTOP_BROWSER_TOKEN") },
     private val pidAliveCheck: (Long) -> Boolean = { pid ->
         ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
     },

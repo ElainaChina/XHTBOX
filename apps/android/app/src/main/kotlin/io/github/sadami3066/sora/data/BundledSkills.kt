@@ -13,8 +13,8 @@ import kotlinx.coroutines.withContext
 
 private const val ASSET_ROOT = "skills"
 private const val SKILL_FILE = "SKILL.md"
-private const val PLUGIN_MARKER = ".superpi-plugin"
-private const val BUNDLED_MARKER = ".superpi-bundled"
+private const val PLUGIN_MARKER = ".sora-plugin"
+private const val BUNDLED_MARKER = ".sora-bundled"
 
 class BundledSkills(
     private val repoDir: File,
@@ -42,19 +42,10 @@ class BundledSkills(
                     failures += error
                 }
             }
-            pruneLegacyBundledSkills()
             if (failures.isNotEmpty()) {
                 throw IOException("bundled skill sync failed for ${failures.size} skill(s)", failures.first())
             }
             synced
-        }
-    }
-
-    private fun pruneLegacyBundledSkills() {
-        LEGACY_BUNDLED_IDS.forEach { id ->
-            listOf(File(repoDir, id), File(activeDir, id)).forEach { directory ->
-                if (ownership(directory) == Ownership.BUNDLED) directory.deleteRecursively()
-            }
         }
     }
 
@@ -164,7 +155,6 @@ class BundledSkills(
     companion object {
         const val SCREEN_OPS_SKILL = "sora-gui"
         const val MINIAPP_SKILL = "miniapp"
-        private val LEGACY_BUNDLED_IDS = listOf("deepdeep-gui")
 
         fun fromAssets(assets: AssetManager, repoDir: File, activeDir: File): BundledSkills = BundledSkills(
             repoDir = repoDir,

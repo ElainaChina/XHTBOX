@@ -198,4 +198,4 @@ internal class NotificationPluginService(
 internal fun pluginNotificationKey(pluginId: String, notificationId: String): String =
     "plugin:$pluginId:$notificationId"
 
-internal fun pluginChannelId(pluginId: String, kind: String): String = "superpi_plugin_${pluginId}_$kind"
+internal fun pluginChannelId(pluginId: String, kind: String): String = "sora_plugin_${pluginId}_$kind"

@@ -412,7 +412,7 @@ class MailRuntimeIntegrationTest {
             assertFalse(draftResult.text.orEmpty(), draftResult.isError)
             val draft = rig.runtime.state.value.drafts.single()
             assertTrue(draftResult.text.orEmpty().contains(draft.id))
-            val draftCard = draftResult.details?.get("superpi.card")?.jsonObject
+            val draftCard = draftResult.details?.get("sora.card")?.jsonObject
             assertNotNull(draftCard)
             assertFalse(draftCard!!.containsKey("customType"))
             assertFalse(draftCard.containsKey("payload"))
@@ -1041,7 +1041,7 @@ class MailRuntimeIntegrationTest {
             assertTrue(text, Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}").containsMatchIn(text))
             assertTrue(text, text.contains("含附件"))
             assertFalse(text, text.contains("卡片 id："))
-            val card = result.details?.get("superpi.card")?.jsonObject
+            val card = result.details?.get("sora.card")?.jsonObject
             assertNotNull(card)
             assertFalse(card!!.containsKey("customType"))
             assertEquals(MailChatCardTypes.SEARCH, (result.details?.get("cardType") as? JsonPrimitive)?.contentOrNull)
@@ -1085,7 +1085,7 @@ class MailRuntimeIntegrationTest {
             assertTrue(text, text.contains("附件：1 个"))
             assertTrue(text, text.contains("report.pdf（application/pdf，9 B，id=att-0）"))
             assertFalse(text, text.contains("卡片 id："))
-            val card = result.details?.get("superpi.card")?.jsonObject
+            val card = result.details?.get("sora.card")?.jsonObject
             assertNotNull(card)
             assertFalse(card!!.containsKey("customType"))
             assertEquals(MailChatCardTypes.READ, (result.details?.get("cardType") as? JsonPrimitive)?.contentOrNull)
@@ -1175,7 +1175,7 @@ class MailRuntimeIntegrationTest {
             val text = page.text.orEmpty()
             assertTrue(text, text.contains("匹配 7 封，返回 3 封"))
             assertTrue(text, text.contains("可用 offset 继续（offset=5）"))
-            val pageCard = page.details?.get("superpi.card")?.jsonObject
+            val pageCard = page.details?.get("sora.card")?.jsonObject
             assertNotNull(pageCard)
             val pagePayload = mailCardJson.decodeFromJsonElement(
                 MailSearchCardPayload.serializer(),
@@ -1192,7 +1192,7 @@ class MailRuntimeIntegrationTest {
                 ),
             )
             assertFalse(all.text.orEmpty(), all.isError)
-            val card = all.details?.get("superpi.card")?.jsonObject
+            val card = all.details?.get("sora.card")?.jsonObject
             assertNotNull(card)
             val payload = mailCardJson.decodeFromJsonElement(
                 MailSearchCardPayload.serializer(),
@@ -1238,7 +1238,7 @@ class MailRuntimeIntegrationTest {
             assertTrue(text, text.contains("<p>Hello <b>HTML</b> world</p>"))
             assertTrue(text, text.contains(paragraph))
             assertTrue(text, text.contains("Message-ID：<html-1@example.com>"))
-            val card = result.details?.get("superpi.card")?.jsonObject
+            val card = result.details?.get("sora.card")?.jsonObject
             assertNotNull(card)
             val payload = mailCardJson.decodeFromJsonElement(
                 MailReadCardPayload.serializer(),

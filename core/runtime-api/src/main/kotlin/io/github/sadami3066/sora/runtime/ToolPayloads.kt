@@ -42,10 +42,10 @@ fun fileRefDisplayText(path: String, mimeType: String?): String =
     if (mimeType.isNullOrBlank()) "file: $path" else "file: $path ($mimeType)"
 
 object ToolResultDetails {
-    const val FILE_REFS_KEY = "superpi.fileRefs"
+    const val FILE_REFS_KEY = "sora.fileRefs"
 
     // Persisted tool-result details key; keep the legacy value so existing session history stays readable.
-    const val SORA_KEY = "superpi"
+    const val SORA_KEY = "sora"
     const val STRUCTURED_CONTENT_KEY = "structuredContent"
     const val STRUCTURED_CONTENT_OMITTED_KEY = "structuredContentOmitted"
 

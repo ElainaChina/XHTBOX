@@ -376,7 +376,7 @@ function configureApplicationMenu(): void {
 }
 
 function createMainWindow(): void {
-  const devUrl = readEnv("SORA_DEV_URL", "SUPERPI_DEV_URL");
+  const devUrl = readEnv("SORA_DEV_URL");
   const bounds = loadWindowState(hostManager.homeDir);
   const appIconPath = resolveIconPath(repoRoot, "icon.png");
   const isMac = process.platform === "darwin";
@@ -943,7 +943,7 @@ if (!gotSingleInstanceLock) {
       }
     }
     configureApplicationMenu();
-    if (!readEnv("SORA_DEV_URL", "SUPERPI_DEV_URL")) {
+    if (!readEnv("SORA_DEV_URL")) {
       registerAppProtocol(resolveWebDistDir(repoRoot));
     }
     registerIpcHandlers();

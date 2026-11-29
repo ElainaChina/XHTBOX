@@ -32,7 +32,7 @@ git push origin main v2.1.0
 - **Required Secrets on `Sadami3066/Sora`**:
   - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
 - **Certificate Continuity**: Changing the release keystore prevents in-place upgrades (`android:allowBackup="false"`, so uninstalling removes local sessions/keys). Keep `~/.config/sora/secrets/android-release.keystore` backed up offline.
-- **Note on Legacy Package Migration**: Moving from `io.github.whywood.superpi` to `io.github.sadami3066.sora` changes Android `applicationId`, so the old and new apps install side-by-side without overwriting each other.
+- **Android Application ID**: `io.github.sadami3066.sora`.
 
 ## Desktop Multi-Platform Release (`desktop-vX.Y.Z`)
 
@@ -52,7 +52,7 @@ Both `Sora` (`release-plugin-api.yml`) and `Sora-KotlinSDK` (`release-maven.yml`
 ## Local Release Smoke Commands
 
 ```bash
-# Local signed release APK (reads ~/.config/sora/secrets/keystore.properties or ~/.config/superpi/secrets fallback)
+# Local signed release APK (reads ~/.config/sora/secrets/keystore.properties)
 cd apps/android && ./scripts/build.sh release
 
 # Local signed plugin verification

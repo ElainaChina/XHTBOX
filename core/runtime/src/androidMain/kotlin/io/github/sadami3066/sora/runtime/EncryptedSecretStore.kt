@@ -122,7 +122,7 @@ class EncryptedSecretStore(context: Context) : SecretStore {
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "superpi.api_key"
+        const val KEY_ALIAS = "sora.api_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
     }

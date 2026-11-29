@@ -7,10 +7,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 public object Cards {
-    public const val KEY: String = "superpi.card"
-    public const val RAW_KEY: String = "superpi.raw"
-    public const val GUIDANCE_KEY: String = "superpi.guidance"
-    public const val DISPLAY_KEY: String = "superpi.display"
+    public const val KEY: String = "sora.card"
+    public const val RAW_KEY: String = "sora.raw"
+    public const val GUIDANCE_KEY: String = "sora.guidance"
+    public const val DISPLAY_KEY: String = "sora.display"
 
     private const val RAW_HEADING = "Full return (upstream, verbatim):"
     private const val GUIDANCE_HEADING = "Usage:"

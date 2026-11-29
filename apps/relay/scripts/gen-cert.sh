@@ -2,8 +2,8 @@
 set -euo pipefail
 
 out_dir=${1:-./certs}
-extra_ips=${SORA_CERT_IPS:-${SUPERPI_CERT_IPS:-}}
-days=${SORA_CERT_DAYS:-${SUPERPI_CERT_DAYS:-3650}}
+extra_ips=${SORA_CERT_IPS:-}
+days=${SORA_CERT_DAYS:-3650}
 
 mkdir -p "$out_dir"
 

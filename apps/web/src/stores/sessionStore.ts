@@ -52,7 +52,7 @@ export function draftComposerKey(botId: string): string {
   return `__draft__:${botId}`;
 }
 
-const ACTIVE_SESSION_STORAGE_KEY = "superpi:activeSessionId";
+const ACTIVE_SESSION_STORAGE_KEY = "sora:activeSessionId";
 
 function loadStoredSessionId(): string {
   if (typeof window === "undefined") return "";

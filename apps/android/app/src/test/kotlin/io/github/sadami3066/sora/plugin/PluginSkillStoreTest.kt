@@ -33,7 +33,7 @@ class PluginSkillStoreTest {
         )
         listOf(File(repoDir, "sora-feishu"), File(activeDir, "sora-feishu")).forEach { dir ->
             assertTrue(File(dir, "SKILL.md").isFile)
-            assertEquals("feishu", File(dir, ".superpi-plugin").readText())
+            assertEquals("feishu", File(dir, ".sora-plugin").readText())
         }
     }
 
@@ -50,7 +50,7 @@ class PluginSkillStoreTest {
         store.sync("feishu", listOf(pluginSkill("a", "x")), emptyList(), active = false)
         store.setActive("feishu", listOf(pluginSkill("a", "x")), enabled = true)
         assertTrue(File(activeDir, "a/SKILL.md").isFile)
-        assertEquals("feishu", File(activeDir, "a/.superpi-plugin").readText())
+        assertEquals("feishu", File(activeDir, "a/.sora-plugin").readText())
 
         store.setActive("feishu", listOf(pluginSkill("a", "x")), enabled = false)
         assertFalse(File(activeDir, "a").exists())
@@ -73,12 +73,12 @@ class PluginSkillStoreTest {
         val active = File(activeDir, "sora-feishu")
         active.mkdirs()
         File(active, "SKILL.md").writeText("old body")
-        File(active, ".superpi-plugin").writeText("feishu")
+        File(active, ".sora-plugin").writeText("feishu")
 
         store().ensureRepo("feishu", listOf(pluginSkill("sora-feishu", "new body")))
 
         assertTrue(File(repoDir, "sora-feishu/SKILL.md").isFile)
-        assertEquals("feishu", File(repoDir, "sora-feishu/.superpi-plugin").readText())
+        assertEquals("feishu", File(repoDir, "sora-feishu/.sora-plugin").readText())
         assertTrue(File(active, "SKILL.md").isFile)
     }
 
@@ -99,7 +99,7 @@ class PluginSkillStoreTest {
 
         assertEquals(listOf("taken"), skipped)
         assertEquals("user skill", File(foreign, "SKILL.md").readText())
-        assertFalse(File(foreign, ".superpi-plugin").exists())
+        assertFalse(File(foreign, ".sora-plugin").exists())
         assertFalse(File(activeDir, "taken").exists())
     }
 
@@ -113,7 +113,7 @@ class PluginSkillStoreTest {
 
         assertEquals(listOf("taken"), skipped)
         assertEquals("user skill", File(foreign, "SKILL.md").readText())
-        assertFalse(File(foreign, ".superpi-plugin").exists())
+        assertFalse(File(foreign, ".sora-plugin").exists())
     }
 
     @Test
@@ -126,16 +126,16 @@ class PluginSkillStoreTest {
         val skipped = store().sync("feishu", listOf(pluginSkill("claimed", "body")), emptyList(), active = true)
 
         assertTrue(skipped.isEmpty())
-        assertEquals("feishu", File(foreign, ".superpi-plugin").readText())
+        assertEquals("feishu", File(foreign, ".sora-plugin").readText())
         assertFalse(File(foreign, "extra.txt").exists())
-        assertEquals("feishu", File(activeDir, "claimed/.superpi-plugin").readText())
+        assertEquals("feishu", File(activeDir, "claimed/.sora-plugin").readText())
     }
 
     @Test
     fun setActiveClaimsForeignActiveSkillWithMatchingContent() = runTest {
         val store = store()
         store.sync("feishu", listOf(pluginSkill("claimed", "body")), emptyList(), active = false)
-        File(repoDir, "claimed/.superpi-plugin").delete()
+        File(repoDir, "claimed/.sora-plugin").delete()
         val foreign = File(activeDir, "claimed")
         foreign.mkdirs()
         File(foreign, "SKILL.md").writeText("body")
@@ -143,7 +143,7 @@ class PluginSkillStoreTest {
         val skipped = store.setActive("feishu", listOf(pluginSkill("claimed", "body")), enabled = true)
 
         assertTrue(skipped.isEmpty())
-        assertEquals("feishu", File(foreign, ".superpi-plugin").readText())
+        assertEquals("feishu", File(foreign, ".sora-plugin").readText())
     }
 
     @Test
@@ -190,7 +190,7 @@ class PluginSkillStoreTest {
             assertEquals("# Skill", File(dir, "SKILL.md").readText())
             assertEquals("# API", File(dir, "references/api.md").readText())
             assertEquals("<html></html>", File(dir, "examples/01-hello.html").readText())
-            assertEquals("miniapp", File(dir, ".superpi-plugin").readText())
+            assertEquals("miniapp", File(dir, ".sora-plugin").readText())
         }
     }
 
@@ -231,6 +231,6 @@ class PluginSkillStoreTest {
 
         assertFalse(File(foreign, "old.md").exists())
         assertEquals("# New", File(foreign, "references/new.md").readText())
-        assertEquals("miniapp", File(foreign, ".superpi-plugin").readText())
+        assertEquals("miniapp", File(foreign, ".sora-plugin").readText())
     }
 }

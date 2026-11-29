@@ -182,7 +182,7 @@ export function createMockDataBundle(): MockDataBundle {
     {
       id: "home",
       name: "Orbit Bot",
-      cwd: "/home/whywood/project/SuperPI_Space/Sora",
+      cwd: "/workspace/sora",
       isHome: true,
       intro: "主力开发与日常协作 Bot",
       defaultModel: "anthropic/claude-sonnet-4-5",
@@ -196,7 +196,7 @@ export function createMockDataBundle(): MockDataBundle {
     {
       id: "bot-arch",
       name: "前端架构师",
-      cwd: "/home/whywood/project/SuperPI_Space/Sora/apps/web",
+      cwd: "/workspace/sora/apps/web",
       isHome: false,
       intro: "专注桌面端信息架构、排印层次与无障碍审查",
       defaultModel: "openai/gpt-5.2",
@@ -267,7 +267,7 @@ export function createMockDataBundle(): MockDataBundle {
         title: "桌面端去 AI 味视觉方案对比",
         updatedAt: NOW - 4 * MIN,
         filePath: "/home/whywood/.sora/sessions/mock-sess-design-review.jsonl",
-        cwd: "/home/whywood/project/SuperPI_Space/Sora",
+        cwd: "/workspace/sora",
         pinned: true,
         archived: false,
         memoryExcluded: false,
@@ -279,7 +279,7 @@ export function createMockDataBundle(): MockDataBundle {
         title: "跨端 Super 主设备切换状态确认",
         updatedAt: NOW - 48 * MIN,
         filePath: "/home/whywood/.sora/sessions/mock-sess-mesh-sync.jsonl",
-        cwd: "/home/whywood/project/SuperPI_Space/Sora",
+        cwd: "/workspace/sora",
         pinned: false,
         archived: false,
         memoryExcluded: false,
@@ -292,7 +292,7 @@ export function createMockDataBundle(): MockDataBundle {
         title: "排版行高与无边框层次审阅",
         updatedAt: NOW - 2 * HOUR,
         filePath: "/home/whywood/.sora/sessions/mock-sess-type-scale.jsonl",
-        cwd: "/home/whywood/project/SuperPI_Space/Sora/apps/web",
+        cwd: "/workspace/sora/apps/web",
         pinned: false,
         archived: false,
         memoryExcluded: false,
@@ -320,7 +320,7 @@ export function createMockDataBundle(): MockDataBundle {
     [richSessionId]: {
       sessionId: richSessionId,
       title: "桌面端去 AI 味视觉方案对比",
-      cwd: "/home/whywood/project/SuperPI_Space/Sora",
+      cwd: "/workspace/sora",
       busy: false,
       model: {
         providerId: "anthropic",
@@ -435,7 +435,7 @@ export function createMockDataBundle(): MockDataBundle {
     [quickSessionId]: {
       sessionId: quickSessionId,
       title: "跨端 Super 主设备切换状态确认",
-      cwd: "/home/whywood/project/SuperPI_Space/Sora",
+      cwd: "/workspace/sora",
       busy: false,
       model: {
         providerId: "anthropic",
@@ -483,7 +483,7 @@ export function createMockDataBundle(): MockDataBundle {
     [archSessionId]: {
       sessionId: archSessionId,
       title: "排版行高与无边框层次审阅",
-      cwd: "/home/whywood/project/SuperPI_Space/Sora/apps/web",
+      cwd: "/workspace/sora/apps/web",
       busy: false,
       model: {
         providerId: "openai",
@@ -1198,7 +1198,7 @@ export function createMockDataBundle(): MockDataBundle {
         days: [1, 2, 3, 4, 5],
         enabled: true,
         sessionId: richSessionId,
-        cwd: "/home/whywood/project/SuperPI_Space/Sora",
+        cwd: "/workspace/sora",
         nextRunAt: NOW + 11 * HOUR,
         lastDeliveredAt: NOW - 13 * HOUR,
       },
@@ -1211,7 +1211,7 @@ export function createMockDataBundle(): MockDataBundle {
         days: [1],
         enabled: false,
         sessionId: quickSessionId,
-        cwd: "/home/whywood/project/SuperPI_Space/Sora",
+        cwd: "/workspace/sora",
         nextRunAt: NOW + 3 * 24 * HOUR,
       },
     ],

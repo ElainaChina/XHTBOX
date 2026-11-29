@@ -425,14 +425,13 @@ class ShadowCheckpointStore(
             .git/
             .git
             .sora/
-            .super-pi/
             node_modules/
             build/
             target/
             .gradle/
             dist/
             .next/
-            .superpi-attachments/
+            .sora-attachments/
             *.hprof
         """.trimIndent() + "\n"
     }

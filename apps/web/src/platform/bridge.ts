@@ -273,7 +273,7 @@ declare global {
   }
 }
 
-const SESSION_TOKEN_KEY = "superpi:browserToken";
+const SESSION_TOKEN_KEY = "sora:browserToken";
 
 function getElectronBridge(): ElectronPreloadBridge | null {
   if (typeof window === "undefined") return null;

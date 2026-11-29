@@ -208,6 +208,6 @@ class PluginSkillStore(
 
     private companion object {
         const val SKILL_FILE = "SKILL.md"
-        const val MARKER = ".superpi-plugin"
+        const val MARKER = ".sora-plugin"
     }
 }

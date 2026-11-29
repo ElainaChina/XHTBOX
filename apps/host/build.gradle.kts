@@ -172,7 +172,6 @@ setlocal
 for %%I in ("%~dp0..") do set "APP_HOME=%%~fI"
 set "JAVA_BIN=%APP_HOME%\runtime\bin\java.exe"
 set "JVM_OPTS=%SORA_JVM_OPTS%"
-if not defined JVM_OPTS set "JVM_OPTS=%SUPER_PI_JVM_OPTS%"
 if not defined JVM_OPTS set "JVM_OPTS=-Xms64m -Xmx1g"
 "%JAVA_BIN%" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dsora.launcher="%APP_HOME%\bin\sora.bat" %JVM_OPTS% -cp "%APP_HOME%\lib\*" ${mainClassName.get()} %*
 exit /b %errorlevel%
@@ -196,7 +195,7 @@ while [ -h "${'$'}SOURCE" ]; do
 done
 APP_HOME="$(cd -P "$(dirname "${'$'}SOURCE")/.." && pwd)"
 JAVA_BIN="${'$'}APP_HOME/runtime/bin/java"
-exec "${'$'}JAVA_BIN" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dsora.launcher="${'$'}APP_HOME/bin/sora" ${'$'}{SORA_JVM_OPTS:-${'$'}{SUPER_PI_JVM_OPTS:--Xms64m -Xmx1g}} -cp "${'$'}APP_HOME/lib/*" ${mainClassName.get()} "${'$'}@"
+exec "${'$'}JAVA_BIN" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dsora.launcher="${'$'}APP_HOME/bin/sora" ${'$'}{SORA_JVM_OPTS:--Xms64m -Xmx1g} -cp "${'$'}APP_HOME/lib/*" ${mainClassName.get()} "${'$'}@"
 """.trimIndent() + "\n",
             )
             launcher.setExecutable(true, false)

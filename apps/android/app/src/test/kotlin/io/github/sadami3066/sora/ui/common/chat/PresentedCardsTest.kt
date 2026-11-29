@@ -75,14 +75,14 @@ class PresentedCardsTest {
 
     private fun titleOnlyCardDetails() = buildJsonObject {
         put(
-            "superpi.card",
+            "sora.card",
             buildJsonObject { put("title", "高德地点") },
         )
     }
 
     private fun cardDetails(customType: String) = buildJsonObject {
         put(
-            "superpi.card",
+            "sora.card",
             buildJsonObject {
                 put("customType", customType)
                 put("title", "课表")

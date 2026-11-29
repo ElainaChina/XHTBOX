@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(desktopDir, "..", "..");
-const devPort = Number(process.env.SORA_VITE_PORT || process.env.SUPERPI_VITE_PORT || 1420);
+const devPort = Number(process.env.SORA_VITE_PORT || 1420);
 const devUrl = `http://127.0.0.1:${devPort}`;
 
 function runPnpm(args, cwd) {
@@ -59,7 +59,7 @@ process.on("SIGTERM", cleanup);
 try {
   await waitForUrl(devUrl);
   const electronArgs = ["exec", "electron"];
-  if ((process.env.SORA_NO_SANDBOX || process.env.SUPERPI_NO_SANDBOX) === "1") {
+  if (process.env.SORA_NO_SANDBOX === "1") {
     electronArgs.push("--no-sandbox");
   }
   electronArgs.push(".");

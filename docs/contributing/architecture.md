@@ -86,7 +86,7 @@ sequenceDiagram
 
 ## Runtime Invariants
 
-- **JSONL authority**: session JSONL files under `~/.sora` (with `~/.super-pi` fallback) are the single source of truth; session lists, pins, archives, and unread counts are derived projections.
+- **JSONL authority**: session JSONL files under `~/.sora` are the single source of truth; session lists, pins, archives, and unread counts are derived projections.
 - **Dynamic environment resolution**: `HostEnvironmentProvider` resolves Android execution tiers (`Normal` / `Wireless ADB` / `Root`) per tool call via `DynamicShellExecutor` / `DynamicFileSystem` rather than caching a fixed snapshot at session creation.
 - **Process steps vs Answer cards**: tool calls stream execution status/arguments/output inline, while rich structured deliverables from plugins (`present` / cards) render as clean cards in the response surface.
 - **Desktop Browser safety & live take-over**: `DesktopBrowserTools` strips model-supplied `"approved"` bypass flags, enforces per-site policies (`allow` / `ask` / `deny`) and user pause/take-over state (`userPaused`), and automatically allows routine browsing in `WORKSPACE_AUTO` / `FULL_AUTO` permission modes while still blocking `deny` sites.
@@ -107,7 +107,7 @@ sequenceDiagram
 ## Relay & Protocol (`apps/relay`, `packages/protocol`)
 
 - **`@sora/protocol` (`0.2.0`)**: canonical TypeScript definitions, runtime frame validators, `super.*` / `worker.*` / `mesh-v2` methods, Memory v3 schemas, and shared JSON test vectors under `vectors/`.
-- **`@sora/relay` (`0.2.0`)**: Node 24 HTTPS/WSS service with `node:sqlite`. Connection-derived device presence, CA fingerprint pinning (`#fp=...`), max 8 MiB WebSocket frames, 4 MiB route results (`payload_too_large` structured errors), 64 KiB JSON HTTP limit (4 MiB for Memory v3 push), 30 s body timeout. Configuration prefers `SORA_*` env vars with automatic fallback to `SUPERPI_*`.
+- **`@sora/relay` (`0.2.0`)**: Node 24 HTTPS/WSS service with `node:sqlite`. Connection-derived device presence, CA fingerprint pinning (`#fp=...`), max 8 MiB WebSocket frames, 4 MiB route results (`payload_too_large` structured errors), 64 KiB JSON HTTP limit (4 MiB for Memory v3 push), 30 s body timeout. Configured via `SORA_*` environment variables.
 
 ## External Companion Repositories
 

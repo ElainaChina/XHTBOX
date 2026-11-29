@@ -33,7 +33,7 @@ export const UI_STYLE_OPTIONS: Array<{
   },
 ];
 
-const UI_STYLE_KEY = "superpi:uiStyle:v1";
+const UI_STYLE_KEY = "sora:uiStyle:v1";
 
 export function isMockMode(): boolean {
   if (!import.meta.env.DEV || typeof window === "undefined") return false;

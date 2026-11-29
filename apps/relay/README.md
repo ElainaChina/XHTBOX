@@ -36,7 +36,7 @@ pnpm install
 SORA_PORT=8443 SORA_HOST=0.0.0.0 pnpm --filter @sora/relay start
 ```
 
-`GET /v1/health` returns the active version, wire protocol version, CA fingerprint, and server capabilities. Reads `SORA_*` environment variables with automatic fallback to `SUPERPI_*` (`HOST`, `PORT`, `DATA_DIR`, `CERT`, `KEY`, `CA`, `PUBLIC_ORIGIN`, `LAN_ORIGIN`).
+`GET /v1/health` returns the active version, wire protocol version, CA fingerprint, and server capabilities. Reads `SORA_*` environment variables (`HOST`, `PORT`, `DATA_DIR`, `CERT`, `KEY`, `CA`, `PUBLIC_ORIGIN`, `LAN_ORIGIN`).
 
 For Docker or systemd (`sora-relay.service`) deployment and TLS setup, see [Self-Hosting Relay](../../docs/user/self-hosting-relay.md).
 

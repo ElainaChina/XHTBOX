@@ -31,7 +31,7 @@ pnpm install
 SORA_PORT=8443 SORA_HOST=0.0.0.0 pnpm --filter @sora/relay start
 ```
 
-`GET /v1/health` 返回服务版本、协议版本、CA 指纹与支持能力列表。环境变量优先读取 `SORA_*`，并自动回退兼容 `SUPERPI_*`（`HOST`、`PORT`、`DATA_DIR`、`CERT`、`KEY`、`CA`、`PUBLIC_ORIGIN`、`LAN_ORIGIN`）。
+`GET /v1/health` 返回服务版本、协议版本、CA 指纹与支持能力列表。环境变量读取 `SORA_*`（`HOST`、`PORT`、`DATA_DIR`、`CERT`、`KEY`、`CA`、`PUBLIC_ORIGIN`、`LAN_ORIGIN`）。
 
 生产 Docker 与 systemd（`sora-relay.service`）配置见 [中继部署指南](../../docs/user/self-hosting-relay.md)。
 

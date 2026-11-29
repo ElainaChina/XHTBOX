@@ -1022,7 +1022,7 @@ export class MockHostClient extends HostClient {
       cronExpression: body.cronExpression ?? null,
       enabled: body.enabled ?? true,
       sessionId: body.sessionId ?? "mock-sess-design-review",
-      cwd: "/home/whywood/project/SuperPI_Space/Sora",
+      cwd: "/workspace/sora",
       nextRunAt: Date.now() + 3_600_000,
     };
     this.data.timers.push(created);
@@ -1067,7 +1067,7 @@ export class MockHostClient extends HostClient {
   override async listBotFiles(botId: string, relPath = ""): Promise<HostWorkspaceFileListResponse> {
     return {
       botId,
-      root: "/home/whywood/project/SuperPI_Space/Sora",
+      root: "/workspace/sora",
       path: relPath,
       entries: [
         { name: "apps", path: "apps", isDirectory: true, sizeBytes: 0, modifiedAt: Date.now() - 300_000 },

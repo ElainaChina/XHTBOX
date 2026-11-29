@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-port=${SORA_PORT:-${SUPERPI_PORT:-8443}}
-data_dir=${SORA_DATA_DIR:-${SUPERPI_DATA_DIR:-./data}}
-cert_dir=${SORA_CERT_DIR:-${SUPERPI_CERT_DIR:-./certs}}
+port=${SORA_PORT:-8443}
+data_dir=${SORA_DATA_DIR:-./data}
+cert_dir=${SORA_CERT_DIR:-./certs}
 
 cd "$(dirname "$0")/.."
 

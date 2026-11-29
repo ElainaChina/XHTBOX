@@ -119,17 +119,12 @@ class PathLayout(
 
     companion object {
         fun defaultHomeDir(): File {
-            val envOverride = AppBrand.env(AppBrand.ENV_HOME, AppBrand.LEGACY_ENV_HOMES)
+            val envOverride = AppBrand.env(AppBrand.ENV_HOME)
             if (envOverride != null) return File(envOverride).absoluteFile
             val userHome = System.getProperty("user.home").orEmpty()
                 .ifBlank { System.getenv("USERPROFILE").orEmpty() }
                 .ifBlank { "." }
-            val preferred = File(userHome, AppBrand.HOME_DIR_NAME)
-            if (!preferred.exists()) {
-                val legacy = File(userHome, AppBrand.LEGACY_HOME_DIR_NAME)
-                if (legacy.isDirectory) return legacy.absoluteFile
-            }
-            return preferred.absoluteFile
+            return File(userHome, AppBrand.HOME_DIR_NAME).absoluteFile
         }
     }
 }

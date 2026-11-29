@@ -13,15 +13,12 @@ internal data class CommandExecOutput(
  */
 internal object LinuxServiceManager : HostServiceManager {
     private const val SERVICE_FILE_NAME = "${AppBrand.CLI_NAME}.service"
-    private const val LEGACY_SERVICE_FILE_NAME = "super-pi.service"
 
     override val label: String = "Linux systemd --user ($SERVICE_FILE_NAME)"
 
-    fun unitFile(): File = unitFile(SERVICE_FILE_NAME)
-
-    private fun unitFile(name: String): File {
+    fun unitFile(): File {
         val home = System.getProperty("user.home").orEmpty().ifBlank { "." }
-        return File(home, ".config/systemd/user/$name")
+        return File(home, ".config/systemd/user/$SERVICE_FILE_NAME")
     }
 
     fun resolveExecutable(): List<String> = LauncherLocator.resolveExecutable(windows = false)
@@ -56,7 +53,6 @@ internal object LinuxServiceManager : HostServiceManager {
     override fun install(paths: PathLayout, port: Int): Result<File> = install(paths.homeDir, port)
 
     fun install(homeDir: File, port: Int): Result<File> = runCatching {
-        removeLegacyUnit()
         val unit = unitFile()
         unit.parentFile?.mkdirs()
         unit.writeText(renderUnitContent(homeDir, port), Charsets.UTF_8)
@@ -74,7 +70,6 @@ internal object LinuxServiceManager : HostServiceManager {
         runSystemctl("stop", SERVICE_FILE_NAME)
         runSystemctl("disable", SERVICE_FILE_NAME)
         unitFile().delete()
-        removeLegacyUnit()
         runSystemctl("daemon-reload")
     }
 
@@ -97,13 +92,6 @@ internal object LinuxServiceManager : HostServiceManager {
         if (follow) args += "-f"
         val proc = ProcessBuilder(args).inheritIO().start()
         return proc.waitFor()
-    }
-
-    private fun removeLegacyUnit() {
-        runSystemctl("stop", LEGACY_SERVICE_FILE_NAME)
-        runSystemctl("disable", LEGACY_SERVICE_FILE_NAME)
-        unitFile(LEGACY_SERVICE_FILE_NAME).delete()
-        runSystemctl("daemon-reload")
     }
 
     private fun runSystemctl(vararg args: String): CommandExecOutput {

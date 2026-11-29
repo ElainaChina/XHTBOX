@@ -127,8 +127,6 @@ flowchart LR
 2. Follow onboarding to add a model provider (42 built-in providers or custom OpenAI-compatible endpoints) and initialize the in-app Alpine Linux environment.
 3. Optionally enable **Wireless debugging** or **Root** under **Settings → System access** to allow virtual-screen UI automation, and set Sora as your default assistant app to invoke the **Nebula Aura Overlay**.
 
-> Note: Upgrading from older `io.github.whywood.superpi` builds uses the new `io.github.sadami3066.sora` application ID — export important sessions before uninstalling an old package.
-
 ### 2. Install or Run on Desktop
 
 1. Download the `Sora-<version>-<arch>` installer (`AppImage`/`deb`, `dmg`, or `nsis` `.exe`) from [GitHub Releases](https://github.com/Sadami3066/Sora/releases?q=desktop-v).
@@ -141,7 +139,7 @@ pnpm --filter @sora/web build
 pnpm dev:desktop
 ```
 
-User data is stored in `~/.sora` (with automatic compatibility fallback for `~/.super-pi`) and maintainer secrets read `~/.config/sora/secrets` (fallback `~/.config/superpi/secrets`).
+User data is stored in `~/.sora` and maintainer secrets read `~/.config/sora/secrets`.
 
 ### 3. Self-Host the Relay (`apps/relay`)
 

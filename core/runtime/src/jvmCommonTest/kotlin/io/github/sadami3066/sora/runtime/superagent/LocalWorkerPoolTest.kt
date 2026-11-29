@@ -328,7 +328,7 @@ class LocalWorkerPoolTest {
                                         content = listOf(TextContent("Sunny 24C")),
                                         details = buildJsonObject {
                                             put(
-                                                "superpi.card",
+                                                "sora.card",
                                                 buildJsonObject {
                                                     put("customType", "weather.card")
                                                     put("title", "Weather")

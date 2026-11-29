@@ -377,7 +377,7 @@ class RemoteSessionHandleTest {
 
         val file = File(handle.sessionFile!!)
         assertTrue(file.isFile)
-        assertTrue(file.readLines().any { it.contains("superpi.remote") && it.contains(FakeRemoteTransport.PEER_SESSION_ID) })
+        assertTrue(file.readLines().any { it.contains("sora.remote") && it.contains(FakeRemoteTransport.PEER_SESSION_ID) })
 
         val next = launch { handle.prompt("again") }
         runCurrent()

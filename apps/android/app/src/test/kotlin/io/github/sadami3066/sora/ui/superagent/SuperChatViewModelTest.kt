@@ -25,7 +25,7 @@ class SuperChatViewModelTest {
             title = "Forecast",
             argsJson = """{"city":"Tokyo"}""",
             outputText = "Sunny",
-            detailsJson = """{"superpi.card":{"customType":"weather.card","title":"Tokyo Weather","payload":{"temp":22}}}""",
+            detailsJson = """{"sora.card":{"customType":"weather.card","title":"Tokyo Weather","payload":{"temp":22}}}""",
             createdAt = 100L,
         )
         val fallbackCard = WorkerCardRef(

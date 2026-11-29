@@ -2285,7 +2285,7 @@ class RemoteWorkerClient(
         private const val MAX_SUMMARY_CHARS = 4_000
         private const val PROGRESS_BUFFER = 512
         private const val MILESTONE_BUFFER = 128
-        private const val CARD_DESCRIPTOR_KEY = "superpi.card"
+        private const val CARD_DESCRIPTOR_KEY = "sora.card"
         private val STAGEABLE_ARTIFACT_TYPES = setOf("file", "image", "video", "html")
         private val JSON = Json { ignoreUnknownKeys = true }
     }

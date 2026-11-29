@@ -26,19 +26,13 @@ fun defaultExternalSkillDirs(
     userHome: File = File(System.getProperty("user.home").orEmpty()),
 ): List<SkillSourceDir> {
     if (userHome.path.isBlank() || !userHome.isDirectory) return emptyList()
-    if (envWithLegacyPrefix("SORA_DISABLE_EXTERNAL_SKILLS") == "1") return emptyList()
+    if (System.getenv("SORA_DISABLE_EXTERNAL_SKILLS") == "1") return emptyList()
     return listOf(
         SkillSourceDir(File(userHome, ".agents/skills"), "~/.agents/skills"),
         SkillSourceDir(File(userHome, ".codex/skills"), "~/.codex/skills"),
         SkillSourceDir(File(userHome, ".claude/skills"), "~/.claude/skills"),
         SkillSourceDir(File(userHome, ".pi/agent/skills"), "~/.pi/agent/skills"),
     )
-}
-
-private fun envWithLegacyPrefix(name: String): String? {
-    val suffix = name.removePrefix("SORA")
-    return (listOf(name) + listOf("SUPERPI", "SUPER_PI").map { "$it$suffix" })
-        .firstNotNullOfOrNull { System.getenv(it) }
 }
 
 /**

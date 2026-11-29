@@ -139,7 +139,7 @@ class LinuxRootfsInstaller(
         const val VERSION = "3.24.2"
         const val ROOTFS_ASSET = "alpine-minirootfs-3.24.2-aarch64.rootfs"
         const val EXPECTED_SHA256 = "9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773"
-        const val MARKER_FILE = ".superpi-rootfs"
+        const val MARKER_FILE = ".sora-rootfs"
         const val WORKSPACE_DIR = "workspace"
     }
 }

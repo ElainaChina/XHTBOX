@@ -59,7 +59,7 @@ internal object HostSecretEnv {
                 System.getenv(varName)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
             }
             val normalized = id.uppercase().replace(Regex("[^A-Z0-9]+"), "_")
-            AppBrand.envWithLegacyPrefixes("API_KEY_$normalized")?.let { return it }
+            AppBrand.envByPrefix("API_KEY_$normalized")?.let { return it }
             PROVIDER_FALLBACK_ENV_VARS[lower].orEmpty().forEach { fallbackVar ->
                 System.getenv(fallbackVar)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
             }
@@ -78,9 +78,9 @@ internal object HostSecretEnv {
             PROVIDER_ENV_VARS.forEach { (id, varName) ->
                 System.getenv(varName)?.trim()?.takeIf { it.isNotEmpty() }?.let { put(id, it) }
             }
-            val dynamicPrefixes = (listOf(AppBrand.ENV_PREFIX) + AppBrand.LEGACY_ENV_PREFIXES).map { "${it}_API_KEY_" }
+            val dynamicPrefix = "${AppBrand.ENV_PREFIX}_API_KEY_"
             System.getenv().forEach { (envName, value) ->
-                val dynamicPrefix = dynamicPrefixes.firstOrNull { envName.startsWith(it) } ?: return@forEach
+                if (!envName.startsWith(dynamicPrefix)) return@forEach
                 val trimmed = value.trim()
                 val suffix = envName.removePrefix(dynamicPrefix).lowercase()
                 val providerId = suffix.replace('_', '-')
@@ -99,7 +99,7 @@ internal object HostSecretEnv {
 
 internal object LauncherLocator {
     fun resolveExecutable(windows: Boolean): List<String> {
-        val explicitLauncher = (System.getProperty("sora.launcher") ?: System.getProperty("superpi.launcher"))
+        val explicitLauncher = System.getProperty("sora.launcher")
             ?.trim()?.takeIf { it.isNotEmpty() }
         if (explicitLauncher != null) {
             val file = File(explicitLauncher)

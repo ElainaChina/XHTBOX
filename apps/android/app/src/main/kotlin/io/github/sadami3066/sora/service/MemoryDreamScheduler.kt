@@ -37,6 +37,6 @@ internal class MemoryDreamScheduler(private val context: Context) {
     }
 
     private companion object {
-        private const val UNIQUE_WORK_NAME = "superpi_memory_dream"
+        private const val UNIQUE_WORK_NAME = "sora_memory_dream"
     }
 }

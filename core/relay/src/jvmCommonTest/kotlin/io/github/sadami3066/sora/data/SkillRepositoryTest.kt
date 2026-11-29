@@ -150,7 +150,7 @@ class SkillRepositoryTest {
     @Test
     fun syncSkipsPluginMarkedActiveCopies() = runTest {
         val pluginSkill = writeActiveSkill(agentSkillsDir(), "sora-feishu", "Plugin skill")
-        File(pluginSkill, ".superpi-plugin").writeText("feishu")
+        File(pluginSkill, ".sora-plugin").writeText("feishu")
 
         assertEquals(0, repository.syncActiveSkills())
         assertFalse(File(repoDir, "sora-feishu").exists())

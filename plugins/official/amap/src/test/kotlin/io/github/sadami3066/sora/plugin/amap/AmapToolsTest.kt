@@ -56,7 +56,7 @@ class AmapToolsTest {
     }
 
     private fun card(result: PluginToolResult): JsonObject =
-        result.details?.get("superpi.card") as JsonObject
+        result.details?.get("sora.card") as JsonObject
 
     private fun items(result: PluginToolResult): JsonArray =
         result.details?.get("items") as JsonArray
@@ -181,7 +181,7 @@ class AmapToolsTest {
         assertFalse(raw(result).contains("secret-key"))
         assertTrue(raw(result).contains("***"))
         assertTrue(guidance(result).contains("服务凭证"))
-        assertNull(result.details?.get("superpi.card"))
+        assertNull(result.details?.get("sora.card"))
         assertNull(result.details?.get("kind"))
     }
 
@@ -219,7 +219,7 @@ class AmapToolsTest {
         assertTrue(result.isError)
         assertTrue(raw(result).contains("Invalid params"))
         assertTrue(guidance(result).contains("参数"))
-        assertNull(result.details?.get("superpi.card"))
+        assertNull(result.details?.get("sora.card"))
     }
 
     @Test
@@ -362,8 +362,8 @@ class AmapToolsTest {
 
         assertTrue(result.isError)
         assertTrue(guidance(result).contains("关键词"))
-        assertNull(result.details?.get("superpi.raw"))
-        assertNull(result.details?.get("superpi.card"))
+        assertNull(result.details?.get("sora.raw"))
+        assertNull(result.details?.get("sora.card"))
     }
 
     @Test

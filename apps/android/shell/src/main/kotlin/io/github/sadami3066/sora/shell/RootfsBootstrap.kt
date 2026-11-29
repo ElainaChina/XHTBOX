@@ -165,10 +165,10 @@ class RootfsBootstrap internal constructor(
 
     internal val bootstrapScriptFile: File get() = File(scratchDir, "rootfs-bootstrap.sh")
     internal val runScriptFile: File get() = File(scratchDir, "run.sh")
-    internal val profileFile: File get() = File(scratchDir, "superpi-profile.sh")
+    internal val profileFile: File get() = File(scratchDir, "sora-profile.sh")
 
     companion object {
-        const val DEFAULT_LINUX_DIR = "/data/adb/superpi/linux"
+        const val DEFAULT_LINUX_DIR = "/data/adb/sora/linux"
         private const val ROOTFS_DIR_NAME = "rootfs"
         private const val TEMP_ROOTFS_DIR_NAME = "rootfs.tmp"
         private const val PREPARE_TIMEOUT_MILLIS = 10 * 60 * 1000L
@@ -197,7 +197,7 @@ class RootfsBootstrap internal constructor(
             appendLine("chmod 700 \"\$LINUX\" 2>/dev/null || true")
             appendLine("SHELL_BIN=\"\"")
             appendLine("if [ -x \"\$ROOT/bin/bash\" ]; then SHELL_BIN=/bin/bash; elif [ -x \"\$ROOT/bin/sh\" ]; then SHELL_BIN=/bin/sh; fi")
-            appendLine("if [ -f \"\$ROOT/.superpi-ready\" ] && [ -n \"\$SHELL_BIN\" ] && /system/bin/chroot \"\$ROOT\" \"\$SHELL_BIN\" -c 'echo SORA_PROBE_OK' >/dev/null 2>&1; then")
+            appendLine("if [ -f \"\$ROOT/.sora-ready\" ] && [ -n \"\$SHELL_BIN\" ] && /system/bin/chroot \"\$ROOT\" \"\$SHELL_BIN\" -c 'echo SORA_PROBE_OK' >/dev/null 2>&1; then")
             appendLine("  cp \"\$RUN_SCRIPT\" \"\$LINUX/run.sh\" || { echo $PREPARE_COPY_FAILED; exit 12; }")
             appendLine("  chmod 700 \"\$LINUX/run.sh\"")
             appendLine("  mkdir -p \"\$ROOT/etc/profile.d\" 2>/dev/null || true")
@@ -214,7 +214,7 @@ class RootfsBootstrap internal constructor(
             appendLine("rm -rf \"\$TMP\"")
             appendLine("mkdir -p \"\$TMP\"")
             appendLine("\"\$BB\" cp -a \"\$APP_ROOT/.\" \"\$TMP/\" || { echo $PREPARE_COPY_FAILED; exit 12; }")
-            appendLine("mkdir -p \"\$TMP/data\" \"\$TMP/system\" \"\$TMP/vendor\" \"\$TMP/product\" \"\$TMP/system_ext\" \"\$TMP/odm\" \"\$TMP/proc\" \"\$TMP/sys\" \"\$TMP/dev\" \"\$TMP/.superpi-empty\" \"\$TMP/storage/emulated/0\" \"\$TMP/etc/profile.d\"")
+            appendLine("mkdir -p \"\$TMP/data\" \"\$TMP/system\" \"\$TMP/vendor\" \"\$TMP/product\" \"\$TMP/system_ext\" \"\$TMP/odm\" \"\$TMP/proc\" \"\$TMP/sys\" \"\$TMP/dev\" \"\$TMP/.sora-empty\" \"\$TMP/storage/emulated/0\" \"\$TMP/etc/profile.d\"")
             appendLine("rm -rf \"\$TMP/sdcard\"")
             appendLine("ln -s /storage/emulated/0 \"\$TMP/sdcard\"")
             appendLine("cp \"\$PROFILE\" \"\$TMP/etc/profile.d/sora.sh\"")
@@ -226,7 +226,7 @@ class RootfsBootstrap internal constructor(
             appendLine("SHELL_BIN=\"\"")
             appendLine("if [ -x \"\$ROOT/bin/bash\" ]; then SHELL_BIN=/bin/bash; elif [ -x \"\$ROOT/bin/sh\" ]; then SHELL_BIN=/bin/sh; fi")
             appendLine("[ -n \"\$SHELL_BIN\" ] && /system/bin/chroot \"\$ROOT\" \"\$SHELL_BIN\" -c 'echo SORA_PROBE_OK' >/dev/null 2>&1 || { echo $PREPARE_PROBE_FAILED; exit 11; }")
-            appendLine("touch \"\$ROOT/.superpi-ready\"")
+            appendLine("touch \"\$ROOT/.sora-ready\"")
             appendLine("echo $PREPARE_READY")
         }
 
@@ -253,11 +253,11 @@ class RootfsBootstrap internal constructor(
                 appendLine("mount -t sysfs sysfs \"\$ROOT/sys\"")
                 appendLine("mount --rbind /dev \"\$ROOT/dev\"")
                 appendLine("if [ -d /dev/binderfs ]; then mount --rbind /dev/binderfs \"\$ROOT/dev/binderfs\" 2>/dev/null || true; fi")
-                appendLine("mkdir -p \"\$ROOT/.superpi-empty\" \"\$ROOT/data\" \"\$ROOT/system\" \"\$ROOT/vendor\" \"\$ROOT/product\" \"\$ROOT/system_ext\" \"\$ROOT/odm\" \"\$ROOT/proc\" \"\$ROOT/sys\" \"\$ROOT/dev\" \"\$ROOT/storage/emulated/0\"")
+                appendLine("mkdir -p \"\$ROOT/.sora-empty\" \"\$ROOT/data\" \"\$ROOT/system\" \"\$ROOT/vendor\" \"\$ROOT/product\" \"\$ROOT/system_ext\" \"\$ROOT/odm\" \"\$ROOT/proc\" \"\$ROOT/sys\" \"\$ROOT/dev\" \"\$ROOT/storage/emulated/0\"")
                 appendLine("mount --rbind /data \"\$ROOT/data\"")
                 appendLine("mkdir -p \"\$ROOT/data/user/0\"")
                 appendLine("mount --bind /data/user/0 \"\$ROOT/data/user/0\" 2>/dev/null || true")
-                appendLine("mount --bind \"\$ROOT/.superpi-empty\" \"\$ROOT/data/adb/superpi\"")
+                appendLine("mount --bind \"\$ROOT/.sora-empty\" \"\$ROOT/data/adb/sora\"")
                 appendLine("for d in system vendor product system_ext odm; do if [ -d \"/\$d\" ]; then mkdir -p \"\$ROOT/\$d\"; mount --rbind \"/\$d\" \"\$ROOT/\$d\"; mount -o remount,bind,ro \"\$ROOT/\$d\" 2>/dev/null || true; fi; done")
                 appendLine("mkdir -p \"\$ROOT/apex/com.android.runtime\" \"\$ROOT/apex/com.android.tzdata\" \"\$ROOT/linkerconfig\"")
                 appendLine("if [ -d /apex/com.android.runtime ]; then mount --rbind /apex/com.android.runtime \"\$ROOT/apex/com.android.runtime\"; mount -o remount,bind,ro \"\$ROOT/apex/com.android.runtime\" 2>/dev/null || true; fi")

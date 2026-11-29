@@ -847,7 +847,7 @@ class LocalControlServerApiTest {
         assertEquals(payloadBytes.size.toLong(), stagedObj["size"]!!.jsonPrimitive.content.toLong())
         val stagedFile = File(stagedObj["path"]!!.jsonPrimitive.content)
         assertTrue(stagedFile.isFile)
-        assertTrue(stagedFile.parentFile.name == ".superpi-attachments")
+        assertTrue(stagedFile.parentFile.name == ".sora-attachments")
         assertTrue(stagedFile.readBytes().contentEquals(payloadBytes))
 
         http.newCall(

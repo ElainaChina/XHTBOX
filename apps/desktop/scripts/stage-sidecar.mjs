@@ -71,7 +71,7 @@ function copyDereferenced(src, dst) {
   }
 }
 
-const requestedTarget = process.env.SORA_TARGET_PLATFORM || process.env.SUPERPI_TARGET_PLATFORM || detectHostPlatform();
+const requestedTarget = process.env.SORA_TARGET_PLATFORM || detectHostPlatform();
 const sourceBundle = findBundleDir(requestedTarget);
 console.log(`Staging sidecar from ${sourceBundle} -> ${targetSidecarDir}`);
 

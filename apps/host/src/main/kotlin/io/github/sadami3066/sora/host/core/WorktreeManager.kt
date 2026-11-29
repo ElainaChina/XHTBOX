@@ -18,7 +18,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-private val WORKTREE_BRANCH_PREFIXES = listOf("sora/", "superpi/")
+private val WORKTREE_BRANCH_PREFIXES = listOf("sora/")
 
 @Serializable
 data class WorktreeRecord(

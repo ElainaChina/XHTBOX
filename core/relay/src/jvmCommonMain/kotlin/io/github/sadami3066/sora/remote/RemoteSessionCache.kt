@@ -293,7 +293,7 @@ class RemoteSessionCache internal constructor(
     }
 
     companion object {
-        internal const val CUSTOM_TYPE = "superpi.remote"
+        internal const val CUSTOM_TYPE = "sora.remote"
         private const val MAX_MIRROR_IMAGE_CHARS = 8_000_000
         private val ALLOWED_IMAGE_MIMES = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
         private val sessionHeaderJson = Json { encodeDefaults = true }

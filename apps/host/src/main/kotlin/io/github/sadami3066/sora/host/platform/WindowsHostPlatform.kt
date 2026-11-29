@@ -185,7 +185,6 @@ class WindowsHostPlatform(
 
 internal object WindowsServiceManager : HostServiceManager {
     const val TASK_NAME = "Sora-Serve"
-    private const val LEGACY_TASK_NAME = "SuperPI-Serve"
 
     override val label: String = "Windows Scheduled Task ($TASK_NAME)"
 
@@ -244,7 +243,6 @@ internal object WindowsServiceManager : HostServiceManager {
     }
 
     override fun install(paths: PathLayout, port: Int): Result<File> = runCatching {
-        removeLegacyTask()
         paths.cacheDir.mkdirs()
         paths.logsDir.mkdirs()
         val xmlFile = taskXmlFile(paths)
@@ -265,12 +263,6 @@ internal object WindowsServiceManager : HostServiceManager {
         if (existsBefore && del.exitCode != 0) {
             error(del.output.ifBlank { "schtasks /Delete failed" })
         }
-        removeLegacyTask()
-    }
-
-    private fun removeLegacyTask() {
-        runSchtasks("/End", "/TN", LEGACY_TASK_NAME)
-        runSchtasks("/Delete", "/TN", LEGACY_TASK_NAME, "/F")
     }
 
     override fun start(paths: PathLayout): CommandExecOutput =

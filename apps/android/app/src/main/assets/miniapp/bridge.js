@@ -17,8 +17,7 @@
 
   function call(method, params, onEvent) {
     return new Promise(function (resolve, reject) {
-      var native = window.SoraNative || window.SuperPINative;
-      if (native && !window.SuperPINative) window.SuperPINative = native;
+      var native = window.SoraNative;
       if (!native || typeof native.postMessage !== 'function') {
         reject(bridgeError('Native bridge is unavailable', 'bridge_unavailable'));
         return;
@@ -403,9 +402,7 @@
   };
 
   window.sora = sora;
-  window.superpi = sora;
   window.app = sora;
-  if (window.SoraNative && !window.SuperPINative) window.SuperPINative = window.SoraNative;
   window.alert = function (message) {
     sora.toast(String(message));
   };

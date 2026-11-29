@@ -10,14 +10,14 @@ class ChrootExecutorTest {
     @Test
     fun buildCommandQuotesEveryArgument() {
         val command = ChrootExecutor.buildCommand(
-            script = File("/data/adb/superpi/linux/run.sh"),
+            script = File("/data/adb/sora/linux/run.sh"),
             workspaceDir = File("/data/user/0/app/files/workspace with space"),
             sharedStorage = true,
             resolvConf = File("/data/user/0/app/cache/root-bash/resolv.conf"),
         )
 
         assertEquals(
-            "'/data/adb/superpi/linux/run.sh' '/data/data/app/files/workspace with space' 1 '/data/data/app/cache/root-bash/resolv.conf'",
+            "'/data/adb/sora/linux/run.sh' '/data/data/app/files/workspace with space' 1 '/data/data/app/cache/root-bash/resolv.conf'",
             command,
         )
     }

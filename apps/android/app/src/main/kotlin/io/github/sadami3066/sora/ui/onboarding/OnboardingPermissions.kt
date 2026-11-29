@@ -91,4 +91,4 @@ internal fun openBatteryOptimizationSettings(context: Context) {
 private fun permissionGranted(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-internal const val ASSISTANT_SHORTCUT_ID = "superpi_assistant"
+internal const val ASSISTANT_SHORTCUT_ID = "sora_assistant"

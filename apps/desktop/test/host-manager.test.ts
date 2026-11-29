@@ -31,24 +31,11 @@ afterEach(() => {
 });
 
 describe("host-manager", () => {
-  it("resolves ~/.sora first and falls back to ~/.super-pi only when ~/.sora is absent", () => {
+  it("resolves ~/.sora by default and honors SORA_HOME", () => {
     const homeRoot = makeTempDir("sora-home-root-");
 
     expect(resolveSoraHome({}, homeRoot)).toBe(path.join(homeRoot, ".sora"));
-
-    fs.mkdirSync(path.join(homeRoot, ".super-pi"));
-    expect(resolveSoraHome({}, homeRoot)).toBe(path.join(homeRoot, ".super-pi"));
-
-    fs.mkdirSync(path.join(homeRoot, ".sora"));
-    expect(resolveSoraHome({}, homeRoot)).toBe(path.join(homeRoot, ".sora"));
-
     expect(resolveSoraHome({ SORA_HOME: "/custom/sora-home" }, homeRoot)).toBe("/custom/sora-home");
-    expect(resolveSoraHome({ SUPER_PI_HOME: "/custom/legacy-home" }, homeRoot)).toBe(
-      "/custom/legacy-home",
-    );
-    expect(
-      resolveSoraHome({ SORA_HOME: "/custom/sora-home", SUPER_PI_HOME: "/custom/legacy-home" }, homeRoot),
-    ).toBe("/custom/sora-home");
   });
 
   it("parses valid serve.lock and rejects malformed payloads", () => {

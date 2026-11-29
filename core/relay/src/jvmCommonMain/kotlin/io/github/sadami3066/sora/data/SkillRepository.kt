@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 
 private const val SKILLS_DIRECTORY = "skills"
 private const val PROJECT_SKILLS_DIRECTORY = ".pi/skills"
-private const val PLUGIN_SKILL_MARKER = ".superpi-plugin"
+private const val PLUGIN_SKILL_MARKER = ".sora-plugin"
 private const val MAX_SKILL_ID_LENGTH = 64
 
 data class InstalledSkill(

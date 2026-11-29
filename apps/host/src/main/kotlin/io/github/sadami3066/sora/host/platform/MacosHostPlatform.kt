@@ -142,15 +142,12 @@ class MacosHostPlatform(
 
 internal object MacosServiceManager : HostServiceManager {
     const val LABEL = "io.github.sadami3066.sora"
-    private const val LEGACY_LABEL = "io.github.whywood.super-pi"
 
     override val label: String = "macOS LaunchAgent ($LABEL)"
 
-    fun plistFile(): File = plistFile(LABEL)
-
-    private fun plistFile(label: String): File {
+    fun plistFile(): File {
         val home = System.getProperty("user.home").orEmpty().ifBlank { "." }
-        return File(home, "Library/LaunchAgents/$label.plist")
+        return File(home, "Library/LaunchAgents/$LABEL.plist")
     }
 
     fun renderPlistContent(
@@ -200,7 +197,6 @@ internal object MacosServiceManager : HostServiceManager {
     }
 
     override fun install(paths: PathLayout, port: Int): Result<File> = runCatching {
-        removeLegacyAgent()
         paths.logsDir.mkdirs()
         val plist = plistFile()
         plist.parentFile?.mkdirs()
@@ -224,16 +220,6 @@ internal object MacosServiceManager : HostServiceManager {
         if (plist.exists()) {
             runLaunchctl("unload", "-w", plist.absolutePath)
             plist.delete()
-        }
-        removeLegacyAgent()
-    }
-
-    private fun removeLegacyAgent() {
-        runLaunchctl("bootout", "${guiDomain()}/$LEGACY_LABEL")
-        val legacy = plistFile(LEGACY_LABEL)
-        if (legacy.exists()) {
-            runLaunchctl("unload", "-w", legacy.absolutePath)
-            legacy.delete()
         }
     }
 

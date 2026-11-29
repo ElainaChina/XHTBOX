@@ -9,15 +9,12 @@ plugins {
 val userHome = System.getProperty("user.home")
 val secretsDir = listOfNotNull(
     System.getenv("SORA_SECRETS_DIR")?.let(::File),
-    System.getenv("SUPERPI_SECRETS_DIR")?.let(::File),
     File(userHome, ".config/sora/secrets"),
-    File(userHome, ".config/superpi/secrets"),
 ).firstOrNull { it.isDirectory } ?: File(userHome, ".config/sora/secrets")
 val keystorePropertiesFile = listOfNotNull(
     rootProject.file("apps/android/keystore.properties").takeIf { it.isFile },
     rootProject.file("keystore.properties").takeIf { it.isFile },
     System.getenv("SORA_KEYSTORE_PROPERTIES")?.let(::File)?.takeIf { it.isFile },
-    System.getenv("SUPERPI_KEYSTORE_PROPERTIES")?.let(::File)?.takeIf { it.isFile },
     File(secretsDir, "keystore.properties").takeIf { it.isFile },
 ).firstOrNull()
 val keystoreProperties = Properties().apply {

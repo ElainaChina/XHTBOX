@@ -3,7 +3,7 @@ set -euo pipefail
 PACKAGE="${PACKAGE:-io.github.sadami3066.sora}"
 if [[ -z "${KEY_FILE:-}" ]]; then
   KEY_FILE="$HOME/.config/sora/deepseek.key"
-  [[ -f "$KEY_FILE" ]] || KEY_FILE="$HOME/.config/superpi/deepseek.key"
+  [[ -f "$KEY_FILE" ]] || KEY_FILE="$HOME/.config/sora/deepseek.key"
 fi
 DEVICE_TMP="/data/local/tmp/deepseek.key"
 

@@ -13,7 +13,7 @@ class RootfsBootstrapTest {
     fun bootstrapScriptChecksBusyboxAndMarksReady() {
         val script = RootfsBootstrap.buildBootstrapScript(
             appRootfs = File("/data/user/0/app/files/linux/rootfs"),
-            linuxDir = File("/data/adb/superpi/linux"),
+            linuxDir = File("/data/adb/sora/linux"),
             runScript = File("/data/user/0/app/cache/root-bash/run.sh"),
             profileFile = File("/data/user/0/app/cache/root-bash/profile.sh"),
         )
@@ -22,7 +22,7 @@ class RootfsBootstrapTest {
         assertTrue(script.contains("/data/adb/magisk/busybox"))
         assertTrue(script.contains("SORA_NO_BUSYBOX"))
         assertTrue(script.contains("SORA_READY"))
-        assertTrue(script.contains(".superpi-ready"))
+        assertTrue(script.contains(".sora-ready"))
         assertTrue(script.contains("cp -a"))
         assertTrue(script.contains("ln -s /storage/emulated/0"))
         assertTrue(script.contains("\$TMP/data"))
@@ -30,7 +30,7 @@ class RootfsBootstrapTest {
         assertTrue(script.contains("\$TMP/proc"))
         assertTrue(script.contains("\$TMP/sys"))
         assertTrue(script.contains("\$TMP/dev"))
-        assertTrue(script.contains(".superpi-empty"))
+        assertTrue(script.contains(".sora-empty"))
         assertTrue(script.contains("cp \"\$RUN_SCRIPT\" \"\$LINUX/run.sh\""))
 
         val probe = "/system/bin/chroot \"\$ROOT\" \"\$SHELL_BIN\" -c 'echo SORA_PROBE_OK' >/dev/null 2>&1"
@@ -38,12 +38,12 @@ class RootfsBootstrapTest {
         assertTrue(script.contains("\$ROOT/bin/sh"))
         assertTrue(script.contains(probe))
         assertTrue(script.indexOf(probe) < script.indexOf("echo SORA_ALREADY"))
-        assertTrue(script.lastIndexOf(probe) < script.indexOf("touch \"\$ROOT/.superpi-ready\""))
+        assertTrue(script.lastIndexOf(probe) < script.indexOf("touch \"\$ROOT/.sora-ready\""))
     }
 
     @Test
     fun runScriptPrivatizesMountsAndBindsAndroidData() {
-        val script = RootfsBootstrap.buildRunScript(File("/data/adb/superpi/linux"))
+        val script = RootfsBootstrap.buildRunScript(File("/data/adb/sora/linux"))
 
         assertTrue(script.contains("nsenter -t 1 -m --"))
         assertTrue(script.contains("unshare -m"))
@@ -52,7 +52,7 @@ class RootfsBootstrapTest {
         assertTrue(script.contains("mount --rbind /data"))
         assertTrue(script.contains("mount --bind /data/user/0 \"\$ROOT/data/user/0\""))
         assertTrue(script.contains("mount --rbind /dev/binderfs"))
-        assertTrue(script.contains("mount --bind \"\$ROOT/.superpi-empty\" \"\$ROOT/data/adb/superpi\""))
+        assertTrue(script.contains("mount --bind \"\$ROOT/.sora-empty\" \"\$ROOT/data/adb/sora\""))
         assertTrue(script.contains("ln -s /storage/emulated/0"))
         assertTrue(script.contains("mount --bind /storage/emulated/0 \"\$ROOT/storage/emulated/0\""))
         assertFalse(script.contains("/android"))

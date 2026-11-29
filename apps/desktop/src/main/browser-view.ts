@@ -18,7 +18,7 @@ import {
 } from "../shared/bridge.js";
 import { BrowserDataStore } from "./browser-store.js";
 
-const BROWSER_PERSIST_PARTITION = "persist:superpi-browser";
+const BROWSER_PERSIST_PARTITION = "persist:sora-browser";
 const BROWSER_EPHEMERAL_PARTITION = "sora-browser-ephemeral";
 const MAX_TABS = 12;
 
