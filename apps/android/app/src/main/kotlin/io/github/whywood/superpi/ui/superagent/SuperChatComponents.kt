@@ -53,8 +53,10 @@ import io.github.whywood.superpi.design.DdType
 import io.github.whywood.superpi.design.SuperPIColors
 import io.github.whywood.superpi.design.superPiColors
 import io.github.whywood.superpi.runtime.PendingQuestion
+import io.github.whywood.superpi.runtime.PendingToolApproval
 import io.github.whywood.superpi.runtime.QuestionAnswer
 import io.github.whywood.superpi.runtime.SessionUsage
+import io.github.whywood.superpi.runtime.ToolApprovalDecision
 import io.github.whywood.superpi.runtime.WorkerRunRecord
 import io.github.whywood.superpi.runtime.WorkerStatus
 import io.github.whywood.superpi.ui.common.BotAvatar
@@ -97,10 +99,7 @@ internal fun SuperTopBar(
             },
             center = {
                 Text(
-                    text = buildAnnotatedString {
-                        append("Super PI")
-                        withStyle(SpanStyle(color = colors.signal)) { append(".") }
-                    },
+                    text = "Orch",
                     style = DdType.heading.copy(fontSize = 18.sp),
                     color = colors.ink,
                     maxLines = 1,
@@ -173,6 +172,7 @@ internal fun SuperTopBar(
 @Composable
 internal fun ActiveWorkersStrip(
     workers: List<WorkerRunRecord>,
+    selfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
     onOpenWorkerMonitor: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -197,7 +197,7 @@ internal fun ActiveWorkersStrip(
                         worker.title.takeIf { it.isNotBlank() && it != worker.workerId }
                             ?: worker.botName,
                     )
-                    if (worker.isRemote && worker.deviceName.isNotBlank()) {
+                    if (!worker.isOnDevice(selfDeviceId) && worker.deviceName.isNotBlank()) {
                         append(" · ")
                         append(worker.deviceName)
                     }
@@ -268,6 +268,7 @@ internal fun ActiveWorkersStrip(
 internal fun WorkerApprovalBanner(
     worker: WorkerRunRecord,
     question: PendingQuestion,
+    selfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
     onOpenWorkerMonitor: (String) -> Unit,
     onAnswer: (List<QuestionAnswer>) -> Unit,
     onDismiss: () -> Unit,
@@ -276,7 +277,7 @@ internal fun WorkerApprovalBanner(
     val colors = superPiColors()
     val botLabel = buildString {
         append(worker.botName)
-        if (worker.isRemote && worker.deviceName.isNotBlank()) {
+        if (!worker.isOnDevice(selfDeviceId) && worker.deviceName.isNotBlank()) {
             append(" · ")
             append(worker.deviceName)
         }
@@ -334,6 +335,96 @@ internal fun WorkerApprovalBanner(
             submitted = false,
             onAnswer = onAnswer,
         )
+    }
+}
+
+@Composable
+internal fun WorkerToolApprovalBanner(
+    worker: WorkerRunRecord?,
+    approval: PendingToolApproval,
+    selfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+    onOpenWorkerMonitor: ((String) -> Unit)? = null,
+    onResolve: (ToolApprovalDecision) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = superPiColors()
+    val botLabel = buildString {
+        append(worker?.botName?.ifBlank { approval.workerId ?: "Worker" } ?: (approval.workerId ?: "Worker"))
+        if (worker != null && !worker.isOnDevice(selfDeviceId) && worker.deviceName.isNotBlank()) {
+            append(" · ")
+            append(worker.deviceName)
+        }
+    }
+    val detailText = approval.detail.ifBlank { approval.command ?: approval.path ?: "" }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 780.dp)
+            .clip(DdShapes.Card)
+            .background(colors.raised)
+            .border(1.dp, colors.hairline.copy(alpha = DdAlpha.Secondary), DdShapes.Card)
+            .padding(DdSpacing.Md)
+            .testTag("super_worker_tool_approval_${approval.id}"),
+        verticalArrangement = Arrangement.spacedBy(DdSpacing.Sm),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DdSpacing.Sm),
+        ) {
+            if (worker != null) {
+                BotAvatar(
+                    name = worker.botName,
+                    avatar = worker.botAvatar,
+                    size = 24.dp,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.super_worker_tool_approval_title, botLabel, approval.toolName),
+                    style = DdType.label,
+                    color = colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (detailText.isNotBlank()) {
+                    Text(
+                        text = detailText,
+                        style = DdType.bodySmall,
+                        color = colors.inkSecondary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (onOpenWorkerMonitor != null && approval.workerId != null) {
+                DdTextAction(
+                    text = stringResource(R.string.super_chat_worker_approval_open),
+                    onClick = { onOpenWorkerMonitor(approval.workerId!!) },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DdSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DdTextAction(
+                text = stringResource(R.string.super_tool_approve_once),
+                onClick = { onResolve(ToolApprovalDecision.ALLOW_ONCE) },
+                color = colors.accent,
+            )
+            DdTextAction(
+                text = stringResource(R.string.super_tool_approve_session),
+                onClick = { onResolve(ToolApprovalDecision.ALLOW_SESSION) },
+                color = colors.ink,
+            )
+            DdTextAction(
+                text = stringResource(R.string.super_tool_deny),
+                onClick = { onResolve(ToolApprovalDecision.DENY) },
+                color = colors.danger,
+            )
+        }
     }
 }
 

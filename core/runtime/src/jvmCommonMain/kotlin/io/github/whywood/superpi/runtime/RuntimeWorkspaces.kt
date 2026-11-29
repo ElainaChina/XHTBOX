@@ -174,8 +174,14 @@ internal class RuntimeWorkspaces(
         return directory.startsWith(root + File.separator)
     }
 
-    private fun normalizeAvatar(raw: String?): String? =
-        raw?.trim().takeUnless { it.isNullOrEmpty() }?.take(MAX_AVATAR_PATH_LENGTH)
+    private fun normalizeAvatar(raw: String?): String? {
+        val clean = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (clean.startsWith("data:image/")) {
+            clean.takeIf { it.length <= MAX_AVATAR_DATA_URL_LENGTH && it.contains(";base64,") }
+        } else {
+            clean.take(MAX_AVATAR_PATH_LENGTH)
+        }
+    }
 
     private fun normalizeIntro(raw: String?): String? =
         raw?.trim().takeUnless { it.isNullOrEmpty() }?.take(MAX_INTRO_LENGTH)
@@ -205,6 +211,7 @@ internal class RuntimeWorkspaces(
 
     companion object {
         private const val MAX_AVATAR_PATH_LENGTH = 512
+        private const val MAX_AVATAR_DATA_URL_LENGTH = 65_536
         const val MAX_INTRO_LENGTH = 200
     }
 }

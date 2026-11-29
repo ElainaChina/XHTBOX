@@ -9,6 +9,7 @@ import {
 } from "../api/mappers";
 import type {
   AttachmentChip,
+  BrowserElementComment,
   ChatTurn,
   ComposerAttachment,
   HostBotDto,
@@ -168,6 +169,8 @@ const pendingDeleteRecords = new Map<
 let localSeq = 0;
 let refreshSeq = 0;
 let createInFlight = false;
+const RECENTLY_CREATED_TTL_MS = 15_000;
+const recentlyCreatedAt = new Map<string, number>();
 
 function pickMostRecentFallbackSessionId(
   summariesById: Record<string, SessionSummary>,
@@ -206,6 +209,7 @@ export interface SessionStoreState {
   actionError: string | null;
   composerTextBySession: Record<string, string>;
   quotedTextBySession: Record<string, string | null>;
+  elementCommentsBySession: Record<string, BrowserElementComment[]>;
   slashStatusBySession: Record<string, SlashCommandStatus>;
 
   clearActionError: () => void;
@@ -317,6 +321,9 @@ export interface SessionStoreState {
   ) => Promise<void>;
   setComposerText: (sessionId: string, value: string) => void;
   setQuotedText: (sessionId: string, value: string | null) => void;
+  addElementComment: (sessionId: string, item: BrowserElementComment) => void;
+  removeElementComment: (sessionId: string, commentId: string) => void;
+  clearElementComments: (sessionId: string) => void;
   setSessionBusy: (sessionId: string, busy: boolean) => void;
   markSessionUnread: (sessionId: string) => void;
   clearSessionUnread: (sessionId: string) => void;
@@ -445,6 +452,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   actionError: null,
   composerTextBySession: {},
   quotedTextBySession: {},
+  elementCommentsBySession: {},
   slashStatusBySession: {},
 
   clearActionError: () => set({ actionError: null }),
@@ -559,18 +567,44 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           }
         }
       }
+      const validBotIds = new Set(bots.map((b) => b.id));
+      const nowMs = Date.now();
+      for (const [recentId, createdMs] of recentlyCreatedAt.entries()) {
+        if (nowMs - createdMs > RECENTLY_CREATED_TTL_MS) {
+          recentlyCreatedAt.delete(recentId);
+        } else if (!summariesById[recentId] && s.summariesById[recentId]) {
+          const prevSum = s.summariesById[recentId];
+          if (!pendingDeleteRecords.has(recentId) && validBotIds.has(prevSum.botId)) {
+            summariesById[recentId] = prevSum;
+            const prevList = sessionIdsByBot[prevSum.botId] ?? [];
+            if (!prevList.includes(recentId)) {
+              sessionIdsByBot[prevSum.botId] = [recentId, ...prevList];
+            }
+          }
+        }
+      }
       const curActive = s.activeSessionId;
       if (!curActive && s.draftBotId) {
-        return { summariesById, sessionIdsByBot };
+        if (validBotIds.has(s.draftBotId)) {
+          return { summariesById, sessionIdsByBot };
+        }
+        const fallbackId = pickMostRecentFallbackSessionId(summariesById);
+        if (fallbackId) {
+          saveStoredSessionId(fallbackId);
+          return { summariesById, sessionIdsByBot, activeSessionId: fallbackId, draftBotId: null };
+        }
+        return { summariesById, sessionIdsByBot, activeSessionId: "", draftBotId: bots[0]?.id ?? null };
       }
-      const nextActive =
-        curActive && summariesById[curActive]
-          ? curActive
-          : pickMostRecentFallbackSessionId(summariesById) || curActive;
-      if (nextActive && nextActive !== curActive) {
-        saveStoredSessionId(nextActive);
+      if (curActive && summariesById[curActive]) {
+        return { summariesById, sessionIdsByBot, activeSessionId: curActive };
       }
-      return { summariesById, sessionIdsByBot, activeSessionId: nextActive };
+      const fallbackId = pickMostRecentFallbackSessionId(summariesById);
+      if (fallbackId) {
+        saveStoredSessionId(fallbackId);
+        return { summariesById, sessionIdsByBot, activeSessionId: fallbackId, draftBotId: null };
+      }
+      saveStoredSessionId("");
+      return { summariesById, sessionIdsByBot, activeSessionId: "", draftBotId: bots[0]?.id ?? null };
     });
   },
 
@@ -598,7 +632,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         const existingTranscript = get().transcriptsById[sessionId];
         const limit =
           existingTranscript && existingTranscript.turns.length > DEFAULT_SESSION_PAGE_SIZE
-            ? Math.min(500, existingTranscript.turns.length + 10)
+            ? Math.min(5000, existingTranscript.turns.length + 10)
             : DEFAULT_SESSION_PAGE_SIZE;
         const detail = await client.getSession(sessionId, { limit });
 
@@ -789,7 +823,12 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   },
 
   refreshQuestions: async (client) => {
-    const list = await client.listQuestions().catch(() => [] as HostPendingQuestionDto[]);
+    let list: HostPendingQuestionDto[];
+    try {
+      list = await client.listQuestions();
+    } catch {
+      return;
+    }
     const bySession = new Map(list.map((q) => [q.sessionId, q]));
     set((s) => {
       let changed = false;
@@ -811,8 +850,12 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   },
 
   refreshApprovals: async (client) => {
-    const list = await client.listApprovals().catch(() => [] as HostPendingToolApprovalDto[]);
-    set({ pendingApprovals: list });
+    try {
+      const list = await client.listApprovals();
+      set({ pendingApprovals: list });
+    } catch {
+      return;
+    }
   },
 
   selectSession: async (client, sessionId, locale) => {
@@ -840,6 +883,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     try {
       const created = await client.createSession(botId);
       const id = created.sessionId;
+      refreshSeq += 1;
+      recentlyCreatedAt.set(id, Date.now());
       const summary: SessionSummary = {
         id,
         botId,
@@ -1700,12 +1745,18 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   },
 
   stopSession: async (client, sessionId) => {
+    set({ actionError: null });
+    try {
+      await client.abortSession(sessionId);
+    } catch (err) {
+      set({ actionError: err instanceof Error ? err.message : "Failed to stop session" });
+      return;
+    }
     const cur = useStreamStore.getState().activeBySession[sessionId];
     if (cur) {
       useStreamStore.getState().finishRun(sessionId, cur.runId, "stopped");
     }
     get().setSessionBusy(sessionId, false);
-    await client.abortSession(sessionId).catch(() => void 0);
   },
 
   retrySession: async (client, sessionId) => {
@@ -1780,6 +1831,43 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       quotedTextBySession: { ...s.quotedTextBySession, [sessionId]: value },
       composerFocusTick: value ? s.composerFocusTick + 1 : s.composerFocusTick,
     }));
+  },
+
+  addElementComment: (sessionId, item) => {
+    set((s) => {
+      const existing = s.elementCommentsBySession[sessionId] ?? [];
+      return {
+        elementCommentsBySession: {
+          ...s.elementCommentsBySession,
+          [sessionId]: [...existing, item],
+        },
+        composerFocusTick: s.composerFocusTick + 1,
+      };
+    });
+  },
+
+  removeElementComment: (sessionId, commentId) => {
+    set((s) => {
+      const existing = s.elementCommentsBySession[sessionId];
+      if (!existing || existing.length === 0) return s;
+      const next = existing.filter((c) => c.id !== commentId);
+      const nextMap = { ...s.elementCommentsBySession };
+      if (next.length === 0) {
+        delete nextMap[sessionId];
+      } else {
+        nextMap[sessionId] = next;
+      }
+      return { elementCommentsBySession: nextMap };
+    });
+  },
+
+  clearElementComments: (sessionId) => {
+    set((s) => {
+      if (!s.elementCommentsBySession[sessionId]) return s;
+      const nextMap = { ...s.elementCommentsBySession };
+      delete nextMap[sessionId];
+      return { elementCommentsBySession: nextMap };
+    });
   },
 
   setSessionBusy: (sessionId, busy) => {

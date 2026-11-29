@@ -291,8 +291,9 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
             val workerUi by viewModel.state.collectAsStateWithLifecycle()
             val relayState by dependencies.relayLive.state.collectAsStateWithLifecycle()
             val worker = workerUi.worker
+            val isRemoteWorker = worker != null && !worker.isOnDevice(workerUi.selfDeviceId)
             val remotePresentContext = rememberRemotePresentContext(
-                deviceId = worker?.deviceId?.takeIf { worker.isRemote },
+                deviceId = worker?.deviceId?.takeIf { isRemoteWorker },
                 deviceName = worker?.deviceName.orEmpty(),
                 botId = worker?.botId,
                 attachmentRoot = workerUi.attachmentRoot,

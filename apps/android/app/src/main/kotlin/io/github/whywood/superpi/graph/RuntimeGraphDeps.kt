@@ -74,8 +74,11 @@ internal class RuntimeGraphDeps(
     val remoteWorkerGateway: () -> RemoteWorkerGateway? = { null },
     val remoteBotsProvider: suspend () -> List<BotBlueprint> = { emptyList() },
     val localDeviceNameProvider: () -> String = { "This phone" },
+    val selfDeviceIdProvider: () -> String = { "local" },
     val onSuperSettingsChanged: () -> Unit = {},
     val memoryDeviceIdProvider: () -> String? = { null },
+    val multiDeviceSuperModeProvider: () -> Boolean = { false },
+    val activeSuperHostNameProvider: () -> String = { "This phone" },
     val memoryConsolidationCoordinator: () -> io.github.whywood.superpi.runtime.memory.MemoryConsolidationCoordinator = {
         io.github.whywood.superpi.runtime.memory.MemoryConsolidationCoordinator.NOOP
     },

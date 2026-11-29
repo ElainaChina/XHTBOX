@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IconLayoutSidebarRight, IconSparkles } from "@tabler/icons-react";
+import { IconLayoutSidebarRight } from "@tabler/icons-react";
 import {
   computeContextPercent,
   mapHostMessageToTurn,
@@ -16,11 +16,12 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { useStreamStore } from "../../stores/streamStore";
 import { SUPER_SESSION_ID, useSuperStore } from "../../stores/superStore";
 import { useWorkbenchStore } from "../../stores/workbenchStore";
-import { Badge, Button, ConfirmDialog, IconButton, NoticeBar, Popover } from "../../ui";
+import { Button, ConfirmDialog, IconButton, NoticeBar, Popover, Skeleton, StatusDot } from "../../ui";
 import { Composer } from "../chat/Composer";
 import { ContextMeter } from "../chat/ContextMeter";
 import { MessageList } from "../chat/MessageList";
 import { UsageSheet } from "../chat/UsageSheet";
+import type { ManagementSectionId } from "../management/ManagementWorkspace";
 import { BrandIcon, PiActivityIcon, PiMascot } from "../shared/BrandAssets";
 
 function workerPriority(w: HostWorkerDto): number {
@@ -30,18 +31,6 @@ function workerPriority(w: HostWorkerDto): number {
   if (w.status === "running" || w.status === "working") return 1;
   if (w.status === "idle") return 2;
   return 3;
-}
-
-function isWorkerActiveStatus(status: string): boolean {
-  return (
-    status === "running" ||
-    status === "working" ||
-    status === "waiting_input" ||
-    status === "waiting_approval" ||
-    status === "waiting" ||
-    status === "queued" ||
-    status === "stalled"
-  );
 }
 
 const SUPER_PLAIN_GREETINGS = [
@@ -59,10 +48,10 @@ const SUPER_NAMED_GREETINGS = [
 ] as const;
 
 export function SuperWorkspace({
-  onOpenTeamDialog,
+  onOpenManagement,
   onOpenProvidersSettings,
 }: {
-  onOpenTeamDialog: () => void;
+  onOpenManagement: (section: ManagementSectionId) => void;
   onOpenProvidersSettings: () => void;
 }) {
   const { t } = useI18n();
@@ -76,12 +65,18 @@ export function SuperWorkspace({
   const providers = useSettingsStore((s) => s.providers);
 
   const state = useSuperStore((s) => s.state);
+  const hostInfo = useSuperStore((s) => s.hostInfo);
+  const superModels = useSuperStore((s) => s.superModels);
   const team = useSuperStore((s) => s.team);
   const loading = useSuperStore((s) => s.loading);
   const error = useSuperStore((s) => s.error);
   const composerText = useSuperStore((s) => s.composerText);
   const setComposerText = useSuperStore((s) => s.setComposerText);
   const refreshState = useSuperStore((s) => s.refreshState);
+  const refreshHost = useSuperStore((s) => s.refreshHost);
+  const refreshSuperModels = useSuperStore((s) => s.refreshSuperModels);
+  const retryHost = useSuperStore((s) => s.retryHost);
+  const dismissHostNotice = useSuperStore((s) => s.dismissHostNotice);
   const refreshTeam = useSuperStore((s) => s.refreshTeam);
   const sendPrompt = useSuperStore((s) => s.sendPrompt);
   const abort = useSuperStore((s) => s.abort);
@@ -102,7 +97,6 @@ export function SuperWorkspace({
   const [compacting, setCompacting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
-  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const [greetingIndex] = useState(() => Math.floor(Math.random() * SUPER_PLAIN_GREETINGS.length));
 
   const dragDepthRef = useRef(0);
@@ -112,8 +106,10 @@ export function SuperWorkspace({
   useEffect(() => {
     if (!client) return;
     void refreshState(client);
+    void refreshHost(client);
+    void refreshSuperModels(client);
     void refreshTeam(client);
-  }, [client, refreshState, refreshTeam]);
+  }, [client, refreshHost, refreshState, refreshSuperModels, refreshTeam]);
 
   const turns = useMemo(() => {
     if (!state) return [];
@@ -131,24 +127,6 @@ export function SuperWorkspace({
       return b.updatedAt - a.updatedAt;
     });
   }, [state?.workers]);
-
-  const runningWorkersCount = useMemo(
-    () =>
-      workers.filter(
-        (w) =>
-          w.status === "running" ||
-          w.status === "working" ||
-          w.status === "waiting_input" ||
-          w.status === "waiting_approval" ||
-          w.status === "waiting",
-      ).length,
-    [workers],
-  );
-
-  const activeWorkers = useMemo(
-    () => workers.filter((w) => isWorkerActiveStatus(w.status)),
-    [workers],
-  );
 
   const waitingWorker = useMemo(
     () =>
@@ -250,18 +228,56 @@ export function SuperWorkspace({
           mimeType: a.mimeType,
           name: a.name,
         }));
-      const droppedCount = attachments.length - images.length;
-      if (droppedCount > 0) {
-        setAttachmentNotice(t("super.nonImageDropped"));
-      } else {
-        setAttachmentNotice(null);
+      const nonImages = attachments.filter((a) => !(a.isInlineImage && a.dataBase64));
+      let prompt = text;
+      if (nonImages.length > 0) {
+        try {
+          const maxBytes = 20 * 1024 * 1024;
+          const stagedLines: string[] = [];
+          for (const att of nonImages) {
+            const byteSize = att.file?.size ?? att.size;
+            if (byteSize > maxBytes) {
+              throw new Error(`Attachment "${att.name}" exceeds 20 MB limit`);
+            }
+            let dataBase64 = att.dataBase64;
+            if (!dataBase64 && att.file) {
+              const fileRef = att.file;
+              dataBase64 = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                  const res = typeof reader.result === "string" ? reader.result : "";
+                  const comma = res.indexOf(",");
+                  resolve(comma >= 0 ? res.slice(comma + 1) : res);
+                };
+                reader.onerror = () =>
+                  reject(new Error(`Failed to read attachment "${att.name}"`));
+                reader.readAsDataURL(fileRef);
+              });
+            }
+            if (dataBase64 === undefined) {
+              throw new Error(`Attachment "${att.name}" cannot be uploaded`);
+            }
+            const staged = await client.stageSuperAttachment({
+              name: att.name,
+              mimeType: att.mimeType,
+              dataBase64,
+            });
+            stagedLines.push(`<file path="${staged.path}" name="${staged.name}" />`);
+          }
+          const block = `<attachments>\n${stagedLines.join("\n")}\n</attachments>`;
+          prompt = prompt ? `${block}\n\n${prompt}` : block;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Failed to upload attachment";
+          useSuperStore.setState({ error: msg });
+          return false;
+        }
       }
-      if (!text && images.length === 0) {
+      if (!prompt && images.length === 0) {
         return false;
       }
       const ok = await sendPrompt(
         client,
-        text,
+        prompt,
         busy && hostSettings?.sendWhileRunning !== "queue",
         images,
       );
@@ -270,6 +286,12 @@ export function SuperWorkspace({
     },
     [busy, client, compact, hostSettings?.sendWhileRunning, sendPrompt, setComposerText, t],
   );
+
+  const hostStatus = state?.hostStatus ?? hostInfo?.status ?? null;
+  const hostOffline = hostStatus?.mode === "remote_offline";
+  const hostSwitching = hostStatus?.mode === "handover_switching";
+  const readOnlyHost = hostOffline || hostSwitching;
+  const effectiveProviders = superModels.length > 0 ? superModels : providers;
 
   const isEmpty = turns.length === 0 && !hasLiveRun && !state?.pendingQuestion;
 
@@ -280,13 +302,20 @@ export function SuperWorkspace({
       sessionId={SUPER_SESSION_ID}
       controlledValue={composerText}
       onControlledValueChange={setComposerText}
-      providers={providers}
+      providers={effectiveProviders}
       currentModel={currentModel}
       currentThinking={currentThinking}
       showPermissions={false}
       allowFolderAttach={false}
       isStreamingOverride={busy}
-      placeholderOverride={t("super.composerPlaceholder")}
+      remoteOffline={readOnlyHost}
+      placeholderOverride={
+        hostOffline
+          ? t("super.hostOfflinePlaceholder")
+          : hostSwitching
+            ? t("super.hostSwitching")
+            : t("super.composerPlaceholder")
+      }
       sendKey={hostSettings?.sendKey === "mod_enter" ? "mod_enter" : "enter"}
       sendWhileRunning={hostSettings?.sendWhileRunning === "queue" ? "queue" : "steer"}
       onModelChange={(modelSpec, thinking) => {
@@ -347,24 +376,24 @@ export function SuperWorkspace({
       }}
     >
       <header
-        className="flex h-[44px] shrink-0 items-center justify-between gap-2 px-4"
-        style={{
-          borderBottom: "1px solid var(--pi-canvas-border)",
-        }}
+        data-ui-id="SuperWorkspace > Header"
+        className="pi-workspace-header flex h-[46px] shrink-0 items-center justify-between gap-2 px-5"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
-          <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold" style={{ color: "var(--pi-ink)" }}>
-            <IconSparkles size={15.5} stroke={1.7} style={{ color: "var(--pi-accent)" }} />
-            <span>{t("super.title")}</span>
+          <span className="text-[13.5px] font-semibold tracking-[-0.01em]" style={{ color: "var(--pi-ink)" }}>
+            {t("super.title")}
           </span>
-          {runningWorkersCount > 0 && (
-            <Badge tone="accent">
-              {t("super.workersRunning", { count: runningWorkersCount })}
-            </Badge>
+          {(hostOffline || hostSwitching) && hostStatus?.hostDeviceName && (
+            <button
+              type="button"
+              onClick={() => onOpenManagement("devices")}
+              className="inline-flex items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 text-[12px] transition-colors hover:bg-[var(--pi-hover)]"
+              style={{ color: "var(--pi-warning)" }}
+            >
+              <StatusDot tone="warning" />
+              <span className="max-w-[140px] truncate">{hostStatus.hostDeviceName}</span>
+            </button>
           )}
-          <span className="hidden text-[12px] sm:inline" style={{ color: "var(--pi-ink-tertiary)" }}>
-            {t("super.teamCount", { count: enabledTeamCount })}
-          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
@@ -415,51 +444,67 @@ export function SuperWorkspace({
         </div>
       </header>
 
-      {activeWorkers.length > 0 && (
-        <div
-          className="flex shrink-0 items-center justify-between gap-2 px-4 py-1.5"
-          style={{
-            background: "var(--pi-chrome)",
-            borderBottom: "1px solid var(--pi-canvas-border)",
-          }}
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-            {activeWorkers.map((w) => {
-              const needsApproval =
-                w.status === "waiting_input" ||
-                w.status === "waiting_approval" ||
-                w.status === "waiting" ||
-                Boolean(w.pendingQuestion) ||
-                Boolean(w.pendingApproval);
-              return (
-                <button
-                  key={w.workerId}
-                  type="button"
-                  onClick={() => setSelectedWorkerId(w.workerId)}
-                  className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
-                  style={{
-                    background: "var(--pi-surface)",
-                    border: "0.5px solid var(--pi-hairline)",
-                    color: "var(--pi-ink)",
-                  }}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${needsApproval ? "" : "animate-pulse"}`}
-                    style={{
-                      background: needsApproval ? "var(--pi-warning)" : "var(--pi-accent)",
-                    }}
-                  />
-                  <span className="max-w-[140px] truncate">{w.title || w.botName}</span>
-                </button>
-              );
-            })}
-          </div>
-          <span
-            className="shrink-0 px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap"
-            style={{ color: "var(--pi-ink-tertiary)" }}
+      {hostOffline && (
+        <div className="shrink-0 px-5 pb-1">
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] px-3.5 py-2 text-[12.5px]"
+            style={{
+              background: "var(--pi-paper)",
+              color: "var(--pi-ink)",
+            }}
           >
-            {t("super.activeStripCount", { count: activeWorkers.length })}
-          </span>
+            <span>
+              {t("super.hostOfflineBanner", { name: hostStatus?.hostDeviceName || "" })}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  if (client) void retryHost(client);
+                }}
+              >
+                {t("super.hostRetry")}
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => onOpenManagement("devices")}>
+                {t("super.hostSwitchAction")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {hostSwitching && (
+        <div className="shrink-0 px-5 pb-1">
+          <div
+            className="flex items-center justify-between gap-2 rounded-[10px] px-3.5 py-2 text-[12.5px]"
+            style={{
+              background: "var(--pi-paper)",
+              color: "var(--pi-ink-secondary)",
+            }}
+          >
+            <span>{t("super.hostSwitching")}</span>
+          </div>
+        </div>
+      )}
+
+      {hostStatus?.notice && !readOnlyHost && (
+        <div className="shrink-0 px-5 pt-1">
+          <NoticeBar
+            tone="info"
+            message={t("super.hostModelFallback", { model: hostStatus.notice })}
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (client) void dismissHostNotice(client);
+                }}
+              >
+                {t("common.close")}
+              </Button>
+            }
+          />
         </div>
       )}
 
@@ -488,45 +533,36 @@ export function SuperWorkspace({
         </div>
       )}
 
-      {attachmentNotice && (
-        <div className="px-4 pt-2">
-          <NoticeBar
-            tone="warning"
-            message={attachmentNotice}
-            action={
-              <Button variant="ghost" size="sm" onClick={() => setAttachmentNotice(null)}>
-                {t("common.close")}
-              </Button>
-            }
-          />
+      {loading && !state ? (
+        <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center space-y-4 px-6 py-8">
+          <Skeleton className="mx-auto h-10 w-56 rounded-[12px]" />
+          <Skeleton className="mx-auto h-5 w-72 rounded-[8px]" />
+          <Skeleton className="mx-auto h-24 w-full max-w-[680px] rounded-[18px]" />
         </div>
-      )}
-
-      {isEmpty ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-10">
+      ) : isEmpty ? (
+        <div
+          data-ui-id="SuperWorkspace > Hero"
+          className="pi-hero-shell flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-10"
+        >
           <div className="flex w-full max-w-[680px] flex-col items-center">
-            <PiMascot mood={loading ? "thinking" : "wave"} size={64} dark={dark} className="mb-3" />
-            <h1
-              className="text-center text-[24px] font-semibold tracking-[-0.02em]"
-              style={{ color: "var(--pi-ink)" }}
-            >
+            <PiMascot
+              mood={loading ? "thinking" : "wave"}
+              size={44}
+              dark={dark}
+              className="mb-3 opacity-90"
+            />
+            <h1 className="pi-hero-title mb-5 text-center" style={{ color: "var(--pi-ink)" }}>
               {userNickname
                 ? t(SUPER_NAMED_GREETINGS[greetingIndex], { name: userNickname })
                 : t(SUPER_PLAIN_GREETINGS[greetingIndex])}
             </h1>
-            <p
-              className="mt-1.5 mb-5 text-center text-[13.5px] leading-[1.6]"
-              style={{ color: "var(--pi-ink-secondary)" }}
-            >
-              {t("super.heroDesc")}
-            </p>
             {composerElement("hero")}
             {enabledTeamCount === 0 && (
               <Button
                 variant="secondary"
                 size="sm"
                 className="mt-4"
-                onClick={onOpenTeamDialog}
+                onClick={() => onOpenManagement("super")}
               >
                 <BrandIcon name="ai/agent" size={14} />
                 <span>{t("super.configureTeam")}</span>

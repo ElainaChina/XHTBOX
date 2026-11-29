@@ -8,7 +8,7 @@ import {
 } from "../../platform/bridge";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
-import { Select, Slider, Switch } from "../../ui";
+import { InfoTip, Select, Slider, Switch } from "../../ui";
 
 export function GeneralSettings() {
   const { t } = useI18n();
@@ -88,21 +88,16 @@ export function GeneralSettings() {
   }, [providers, t]);
 
   return (
-    <div className="space-y-8">
+    <div data-ui-id="GeneralSettings" className="space-y-7">
       <section className="space-y-1">
-        <h3 className="pb-2 text-[12px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
+        <h3 className="pb-1.5 text-[11.5px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
           {t("settings.sectionChatBehavior")}
         </h3>
 
-        <div className="divide-y divide-[var(--pi-hairline)]">
-          <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                {t("settings.language")}
-              </div>
-              <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                {t("settings.langDesc")}
-              </div>
+        <div className="space-y-1">
+          <div className="flex flex-col justify-between gap-2.5 py-3 sm:flex-row sm:items-center">
+            <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+              {t("settings.language")}
             </div>
             <Select
               value={languagePref}
@@ -114,14 +109,9 @@ export function GeneralSettings() {
 
           {hostSettings && (
             <>
-              <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                    {t("settings.sendKey")}
-                  </div>
-                  <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                    {t("settings.sendKeyDesc")}
-                  </div>
+              <div className="flex flex-col justify-between gap-2.5 py-3 sm:flex-row sm:items-center">
+                <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                  {t("settings.sendKey")}
                 </div>
                 <Select
                   value={hostSettings.sendKey === "mod_enter" ? "mod_enter" : "enter"}
@@ -133,14 +123,12 @@ export function GeneralSettings() {
                 />
               </div>
 
-              <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+              <div className="flex flex-col justify-between gap-2.5 py-3 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
                     {t("settings.sendWhileRunning")}
-                  </div>
-                  <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                    {t("settings.sendWhileRunningDesc")}
-                  </div>
+                  </span>
+                  <InfoTip text={t("settings.sendWhileRunningDesc")} label={t("settings.sendWhileRunning")} />
                 </div>
                 <Select
                   value={hostSettings.sendWhileRunning === "queue" ? "queue" : "steer"}
@@ -152,14 +140,9 @@ export function GeneralSettings() {
                 />
               </div>
 
-              <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                    {t("settings.processDetailLabel")}
-                  </div>
-                  <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                    {t("settings.processDetailDesc")}
-                  </div>
+              <div className="flex flex-col justify-between gap-2.5 py-3 sm:flex-row sm:items-center">
+                <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                  {t("settings.processDetailLabel")}
                 </div>
                 <Select
                   value={hostSettings.processDetail === "compact" ? "compact" : "detailed"}
@@ -171,14 +154,9 @@ export function GeneralSettings() {
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3 py-4">
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                    {t("settings.autoSessionTitle")}
-                  </div>
-                  <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                    {t("settings.autoSessionTitleDesc")}
-                  </div>
+              <div className="flex items-center justify-between gap-3 py-3">
+                <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                  {t("settings.autoSessionTitle")}
                 </div>
                 <Switch
                   checked={hostSettings.autoSessionTitle ?? true}
@@ -190,14 +168,9 @@ export function GeneralSettings() {
               </div>
 
               {(hostSettings.autoSessionTitle ?? true) && (
-                <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-                  <div className="min-w-0">
-                    <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                      {t("settings.sessionTitleModel")}
-                    </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                      {t("settings.sessionTitleModelDesc")}
-                    </div>
+                <div className="flex flex-col justify-between gap-2.5 py-3 sm:flex-row sm:items-center">
+                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                    {t("settings.sessionTitleModel")}
                   </div>
                   <Select
                     value={hostSettings.sessionTitleModel || "__auto__"}
@@ -220,23 +193,21 @@ export function GeneralSettings() {
 
       {hostSettings && (
         <section className="space-y-1">
-          <h3 className="pb-2 text-[12px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
+          <h3 className="pb-1.5 text-[11.5px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
             {t("settings.sectionReliability")}
           </h3>
 
-          <div className="divide-y divide-[var(--pi-hairline)]">
-            <div className="space-y-3 py-4">
+          <div className="space-y-1">
+            <div className="space-y-2.5 py-3">
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
                     {t("settings.compactionThreshold")}
-                  </div>
-                  <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                    {t("settings.compactionDesc")}
-                  </div>
+                  </span>
+                  <InfoTip text={t("settings.compactionDesc")} label={t("settings.compactionThreshold")} />
                 </div>
                 <span
-                  className="shrink-0 text-[13px] font-semibold tabular-nums"
+                  className="shrink-0 text-[12.5px] font-semibold tabular-nums"
                   style={{ color: "var(--pi-ink-secondary)" }}
                 >
                   {compactDraft}%
@@ -255,14 +226,9 @@ export function GeneralSettings() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3 py-4">
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                  {t("settings.autoRetry")}
-                </div>
-                <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                  {t("settings.autoRetryDesc")}
-                </div>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                {t("settings.autoRetry")}
               </div>
               <Switch
                 checked={hostSettings.autoRetry}
@@ -273,14 +239,12 @@ export function GeneralSettings() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3 py-4">
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
                   {t("settings.backgroundWake")}
-                </div>
-                <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                  {t("settings.backgroundWakeDesc")}
-                </div>
+                </span>
+                <InfoTip text={t("settings.backgroundWakeDesc")} label={t("settings.backgroundWake")} />
               </div>
               <Switch
                 checked={hostSettings.backgroundJobWake}
@@ -293,14 +257,9 @@ export function GeneralSettings() {
 
             {isElectron && (
               <>
-                <div className="flex items-center justify-between gap-3 py-4">
-                  <div className="min-w-0">
-                    <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                      {t("settings.closeToTray")}
-                    </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                      {t("settings.closeToTrayDesc")}
-                    </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                    {t("settings.closeToTray")}
                   </div>
                   <Switch
                     checked={closeToTray}
@@ -312,14 +271,9 @@ export function GeneralSettings() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-3 py-4">
-                  <div className="min-w-0">
-                    <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                      {t("settings.notifications")}
-                    </div>
-                    <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                      {t("settings.notificationsDesc")}
-                    </div>
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                    {t("settings.notifications")}
                   </div>
                   <Switch
                     checked={notificationsEnabled}

@@ -1,10 +1,12 @@
 package io.github.whywood.superpi.assistant
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +60,8 @@ import io.github.whywood.superpi.design.DdIcons
 import io.github.whywood.superpi.design.DdMotion
 import io.github.whywood.superpi.design.DdPressable
 import io.github.whywood.superpi.design.DdType
+import io.github.whywood.superpi.design.LocalDdMotionEnabled
+import io.github.whywood.superpi.design.LocalDdThemeVisualFamily
 import io.github.whywood.superpi.design.superPiColors
 import io.github.whywood.superpi.runtime.ConversationSummary
 import io.github.whywood.superpi.runtime.RuntimeWorkspace
@@ -81,6 +85,7 @@ internal fun AssistantOverlaySwitcher(
     onLevelChange: (OverlaySwitcherLevel) -> Unit,
 ) {
     val colors = superPiColors()
+    val motionEnabled = LocalDdMotionEnabled.current
     val density = LocalDensity.current
 
     LaunchedEffect(visible) {
@@ -94,8 +99,8 @@ internal fun AssistantOverlaySwitcher(
 
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(DdMotion.SHEET)),
-            exit = fadeOut(tween(DdMotion.BASE)),
+            enter = fadeIn(if (motionEnabled) tween(DdMotion.FAST) else snap()),
+            exit = fadeOut(if (motionEnabled) tween(180) else snap()),
         ) {
             Box(
                 Modifier
@@ -113,17 +118,30 @@ internal fun AssistantOverlaySwitcher(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = statusTop + 68.dp, end = 12.dp),
-            enter = fadeIn(tween(DdMotion.SHEET)) +
-                scaleIn(
-                    initialScale = 0.97f,
-                    animationSpec = tween(DdMotion.SHEET, easing = DdMotion.EaseOut),
-                    transformOrigin = TransformOrigin(1f, 0f),
-                ) +
-                slideInHorizontally(
-                    animationSpec = tween(DdMotion.SHEET, easing = DdMotion.EaseOut),
-                    initialOffsetX = { it / 8 },
-                ),
-            exit = fadeOut(tween(DdMotion.BASE)),
+            enter = if (motionEnabled) {
+                fadeIn(tween(DdMotion.FAST)) +
+                    scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = tween(DdMotion.BASE, easing = DdMotion.EaseOut),
+                        transformOrigin = TransformOrigin(1f, 0f),
+                    ) +
+                    slideInHorizontally(
+                        animationSpec = tween(DdMotion.BASE, easing = DdMotion.EaseOut),
+                        initialOffsetX = { it / 10 },
+                    )
+            } else {
+                fadeIn(snap())
+            },
+            exit = if (motionEnabled) {
+                fadeOut(tween(170)) +
+                    scaleOut(
+                        targetScale = 0.96f,
+                        animationSpec = tween(170, easing = DdMotion.EaseOut),
+                        transformOrigin = TransformOrigin(1f, 0f),
+                    )
+            } else {
+                fadeOut(snap())
+            },
         ) {
             SwitcherCard(
                 state = state,
@@ -157,6 +175,8 @@ private fun SwitcherCard(
     onNewSession: (String) -> Unit,
 ) {
     val colors = superPiColors()
+    val family = LocalDdThemeVisualFamily.current
+    val glowPalette = remember(family, colors) { resolveOverlayGlowPalette(family, colors) }
     val shape = RoundedCornerShape(22.dp)
     val workspace = when (level) {
         OverlaySwitcherLevel.Workspaces -> null
@@ -175,8 +195,8 @@ private fun SwitcherCard(
                 elevation = 16.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = Color(0xFF071426),
-                spotColor = Color(0x4D0B2A4A),
+                ambientColor = glowPalette.shadowAmbient,
+                spotColor = glowPalette.shadowSpot,
             )
             .clip(shape)
             .background(colors.raised)

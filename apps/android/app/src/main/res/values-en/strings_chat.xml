@@ -211,4 +211,8 @@
     <string name="chat_fork_suffix">Branch</string>
     <string name="chat_fork_done">Branched into new chat</string>
     <string name="chat_fork_failed">Couldn\'t branch chat</string>
+    <string name="chat_structured_browser_comments">Page comments · %1$d</string>
+    <string name="chat_structured_goal_round">Goal round</string>
+    <string name="chat_structured_reminder">Scheduled reminder</string>
+    <string name="chat_structured_job">Background task update</string>
 </resources>

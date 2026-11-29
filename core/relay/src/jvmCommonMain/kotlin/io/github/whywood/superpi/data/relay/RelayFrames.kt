@@ -36,6 +36,8 @@ internal val RELAY_CAPABILITIES = listOf(
     "present-artifacts",
     "super-worker",
     "memory-v3",
+    "super-host",
+    "mesh-v2",
 )
 
 internal val RELAY_CAPABILITIES_READONLY = listOf(
@@ -46,6 +48,7 @@ internal val RELAY_CAPABILITIES_READONLY = listOf(
     "bot-live-sync",
     "sync-events",
     "memory-v3",
+    "mesh-v2",
 )
 
 data class RelayBotCapabilities(
@@ -54,6 +57,7 @@ data class RelayBotCapabilities(
     val mcpServers: List<String> = emptyList(),
     val screenTools: Boolean = false,
     val miniappTools: Boolean = false,
+    val browserTools: Boolean = false,
     val memoryScope: String? = null,
     val memoryDispatch: Boolean? = null,
 )
@@ -127,6 +131,8 @@ sealed interface RelayServerFrame {
         val devices: List<RelayDevice>,
         val memoryVersion: Long,
         val capabilities: List<String> = emptyList(),
+        val superHost: RelaySuperHostInfo? = null,
+        val profile: RelayUserProfile? = null,
     ) : RelayServerFrame
 
     data class Presence(
@@ -163,6 +169,15 @@ sealed interface RelayServerFrame {
     ) : RelayServerFrame
 
     data class MemoryChanged(val version: Long) : RelayServerFrame
+
+    data class SuperHostChanged(
+        val superHost: RelaySuperHostInfo?,
+        val reason: String,
+    ) : RelayServerFrame
+
+    data class ProfileChanged(
+        val profile: RelayUserProfile,
+    ) : RelayServerFrame
 
     data class SyncEvent(
         val deviceId: String,
@@ -208,7 +223,7 @@ object RelayFrames {
     const val MAX_BOT_INTRO_LENGTH = 256
     private const val MAX_BOT_CAPABILITY_ITEMS = 64
     private const val MAX_BOT_CAPABILITY_NAME_LENGTH = 128
-    val SYNC_EVENT_KINDS = setOf("sessions_changed", "bot_activity", "approval_changed", "model_changed", "capabilities_changed")
+    val SYNC_EVENT_KINDS = setOf("sessions_changed", "bot_activity", "approval_changed", "model_changed", "capabilities_changed", "super_changed")
     private val ALLOWED_IMAGE_MIME_TYPES = setOf(
         "image/jpeg",
         "image/png",
@@ -339,6 +354,8 @@ object RelayFrames {
                 devices = json["devices"].let(::parseDevices),
                 memoryVersion = json["memoryVersion"]?.jsonPrimitive?.longOrNull ?: 0L,
                 capabilities = parseStrings(json["capabilities"]),
+                superHost = parseSuperHostInfo(json["superHost"]),
+                profile = parseUserProfile(json["profile"]),
             )
 
             "presence" -> RelayServerFrame.Presence(
@@ -378,6 +395,16 @@ object RelayFrames {
                 version = json["version"]?.jsonPrimitive?.longOrNull ?: 0L,
             )
 
+            "super_host_changed" -> RelayServerFrame.SuperHostChanged(
+                superHost = parseSuperHostInfo(json["superHost"]),
+                reason = json.string("reason") ?: "switch",
+            )
+
+            "profile_changed" -> {
+                val parsed = parseUserProfile(json["profile"]) ?: return null
+                RelayServerFrame.ProfileChanged(profile = parsed)
+            }
+
             "sync_event" -> {
                 val deviceId = json.string("deviceId") ?: return null
                 val kind = json.string("kind")?.takeIf { it in SYNC_EVENT_KINDS } ?: return null
@@ -399,6 +426,38 @@ object RelayFrames {
             "pong" -> RelayServerFrame.Pong
             else -> RelayServerFrame.Unknown(json.string("type").orEmpty())
         }
+    }
+
+    fun parseSuperHostInfo(element: JsonElement?): RelaySuperHostInfo? {
+        val obj = element as? JsonObject ?: return null
+        val deviceId = obj.string("deviceId") ?: return null
+        val epoch = obj["epoch"]?.jsonPrimitive?.longOrNull?.takeIf { it >= 1L } ?: return null
+        return RelaySuperHostInfo(
+            deviceId = deviceId,
+            epoch = epoch,
+            updatedAt = obj["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0L,
+            updatedBy = obj.string("updatedBy"),
+            snapshotRevision = obj["snapshotRevision"]?.jsonPrimitive?.longOrNull,
+            snapshotUpdatedAt = obj["snapshotUpdatedAt"]?.jsonPrimitive?.longOrNull,
+        )
+    }
+
+    fun parseUserProfile(element: JsonElement?): RelayUserProfile? {
+        val obj = element as? JsonObject ?: return null
+        val rawNickname = (obj["nickname"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.take(64)
+            ?: return null
+        val rawAvatar = (obj["avatarDataUrl"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()
+        val avatar = rawAvatar?.takeIf {
+            it.isNotEmpty() &&
+                it.startsWith("data:image/") &&
+                it.length <= MAX_AVATAR_DATA_URL_LENGTH
+        }
+        val updatedAt = obj["updatedAt"]?.jsonPrimitive?.longOrNull?.coerceAtLeast(0L) ?: 0L
+        return RelayUserProfile(
+            nickname = rawNickname,
+            avatarDataUrl = avatar,
+            updatedAt = updatedAt,
+        )
     }
 
     private fun parseDevices(element: JsonElement?): List<RelayDevice> {
@@ -634,6 +693,7 @@ object RelayFrames {
             mcpServers = boundedStrings("mcpServers"),
             screenTools = json["screenTools"]?.jsonPrimitive?.booleanOrNull ?: false,
             miniappTools = json["miniappTools"]?.jsonPrimitive?.booleanOrNull ?: false,
+            browserTools = json["browserTools"]?.jsonPrimitive?.booleanOrNull ?: false,
             memoryScope = json.string("memoryScope")?.take(32),
             memoryDispatch = json["memoryDispatch"]?.jsonPrimitive?.booleanOrNull,
         )
@@ -670,6 +730,7 @@ object RelayFrames {
                             )
                             put("screenTools", cap.screenTools)
                             put("miniappTools", cap.miniappTools)
+                            put("browserTools", cap.browserTools)
                             cap.memoryScope?.takeIf { it.isNotBlank() }?.let { put("memoryScope", it) }
                             cap.memoryDispatch?.let { put("memoryDispatch", it) }
                         },

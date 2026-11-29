@@ -618,5 +618,176 @@ describe("sessionStore reliability", () => {
     expect(tr?.userTurnOffset).toBe(5);
     expect(tr?.nextBefore).toBe(10);
   });
+
+  it("clears deleted draftBotId and activeSessionId when refreshSessionLists removes a bot", async () => {
+    useStreamStore.getState().resetAll();
+    useSessionStore.getState().reset();
+    const homeBot = { id: "home", name: "Home", cwd: "/tmp/home", isHome: true } as unknown as HostBotDto;
+    const deletedBot = { id: "bot-2", name: "Bot 2", cwd: "/tmp/b2", isHome: false } as unknown as HostBotDto;
+
+    // 1. Draft mode on a bot that was deleted remotely -> falls back to remaining bot
+    useSessionStore.setState({
+      activeSessionId: "",
+      draftBotId: deletedBot.id,
+      summariesById: {},
+      sessionIdsByBot: {},
+    });
+    const fakeClientEmpty = {
+      listSessions: vi.fn(async () => []),
+    } as unknown as HostClient;
+    await useSessionStore.getState().refreshSessionLists(fakeClientEmpty, [homeBot]);
+    expect(useSessionStore.getState().draftBotId).toBe("home");
+    expect(useSessionStore.getState().activeSessionId).toBe("");
+
+    // 2. Active session belonging to a deleted bot -> clears activeSessionId to draft on remaining bot when no sessions exist
+    useSessionStore.setState({
+      activeSessionId: "s-deleted",
+      draftBotId: null,
+      summariesById: {
+        "s-deleted": {
+          id: "s-deleted",
+          botId: deletedBot.id,
+          title: "Gone",
+          updatedAtMs: 1000,
+          cwd: "/tmp/b2",
+          pinned: false,
+          archived: false,
+          memoryExcluded: false,
+          busy: false,
+        },
+      },
+      sessionIdsByBot: { [deletedBot.id]: ["s-deleted"] },
+    });
+    await useSessionStore.getState().refreshSessionLists(fakeClientEmpty, [homeBot]);
+    expect(useSessionStore.getState().activeSessionId).toBe("");
+    expect(useSessionStore.getState().draftBotId).toBe("home");
+
+    // 3. Active session removed while another bot has a session -> switches to remaining session
+    useSessionStore.setState({
+      activeSessionId: "s-deleted",
+      draftBotId: null,
+      summariesById: {
+        "s-deleted": {
+          id: "s-deleted",
+          botId: deletedBot.id,
+          title: "Gone",
+          updatedAtMs: 1000,
+          cwd: "/tmp/b2",
+          pinned: false,
+          archived: false,
+          memoryExcluded: false,
+          busy: false,
+        },
+      },
+      sessionIdsByBot: { [deletedBot.id]: ["s-deleted"] },
+    });
+    const fakeClientWithHome = {
+      listSessions: vi.fn(async (botId: string) =>
+        botId === "home"
+          ? [{ id: "s-home", title: "Home Chat", updatedAt: 2000, cwd: "/tmp/home", pinned: false, archived: false, memoryExcluded: false, busy: false }]
+          : [],
+      ),
+    } as unknown as HostClient;
+    await useSessionStore.getState().refreshSessionLists(fakeClientWithHome, [homeBot]);
+    expect(useSessionStore.getState().activeSessionId).toBe("s-home");
+    expect(useSessionStore.getState().draftBotId).toBeNull();
+  });
+
+  it("preserves pendingQuestions/Approvals on network error and does not clear streaming on failed abortSession", async () => {
+    useStreamStore.getState().resetAll();
+    useSessionStore.getState().reset();
+    useStreamStore.getState().beginRun("s-keep", "run-1");
+    useSessionStore.setState({
+      activeSessionId: "s-keep",
+      summariesById: {
+        "s-keep": {
+          id: "s-keep",
+          botId: "home",
+          title: "Active",
+          updatedAtMs: 1000,
+          cwd: "/tmp/home",
+          pinned: false,
+          archived: false,
+          memoryExcluded: false,
+          busy: true,
+        },
+      },
+      transcriptsById: {
+        "s-keep": {
+          sessionId: "s-keep",
+          turns: [],
+          usage: null,
+          contextPercent: 0,
+          queuedInputs: [],
+          pendingQuestion: {
+            requestId: "q-keep",
+            sessionId: "s-keep",
+            toolCallId: "tc-1",
+            questions: [],
+          },
+          loadedAt: 1000,
+        },
+      },
+      pendingQuestions: [
+        {
+          requestId: "q-keep",
+          sessionId: "s-keep",
+          toolCallId: "tc-1",
+          questions: [],
+        },
+      ],
+      pendingApprovals: [
+        {
+          id: "a-keep",
+          sessionId: "s-keep",
+          toolCallId: "tc-2",
+          toolName: "bash",
+          riskLevel: "destructive",
+          reason: "command_execution",
+          detail: "rm -rf /tmp/x",
+          createdAt: 1000,
+        },
+      ],
+    });
+
+    const failingClient = {
+      listQuestions: vi.fn(async () => {
+        throw new Error("timeout");
+      }),
+      listApprovals: vi.fn(async () => {
+        throw new Error("timeout");
+      }),
+      abortSession: vi.fn(async () => {
+        throw new Error("abort failed");
+      }),
+    } as unknown as HostClient;
+
+    await useSessionStore.getState().refreshQuestions(failingClient);
+    await useSessionStore.getState().refreshApprovals(failingClient);
+    expect(useSessionStore.getState().pendingQuestions).toHaveLength(1);
+    expect(useSessionStore.getState().transcriptsById["s-keep"]?.pendingQuestion?.requestId).toBe("q-keep");
+    expect(useSessionStore.getState().pendingApprovals).toHaveLength(1);
+
+    await useSessionStore.getState().stopSession(failingClient, "s-keep");
+    expect(useSessionStore.getState().actionError).toBe("abort failed");
+    expect(useStreamStore.getState().activeBySession["s-keep"]?.streaming).toBe(true);
+    expect(useSessionStore.getState().summariesById["s-keep"]?.busy).toBe(true);
+  });
+
+  it("preserves recently created active session when refreshSessionLists lags", async () => {
+    useSessionStore.getState().reset();
+    const homeBot = { id: "home", name: "Home", cwd: "/tmp/home", isHome: true } as unknown as HostBotDto;
+    const client = {
+      createSession: vi.fn(async () => ({ sessionId: "s-new-lag", filePath: "", cwd: "/tmp/home" })),
+      getSession: vi.fn(async () => ({ sessionId: "s-new-lag", busy: false, messages: [], queuedInputs: [] })),
+      listSessions: vi.fn(async () => []),
+    } as unknown as HostClient;
+
+    const id = await useSessionStore.getState().createSession(client, "home", "zh-CN");
+    expect(id).toBe("s-new-lag");
+    await useSessionStore.getState().refreshSessionLists(client, [homeBot]);
+    expect(useSessionStore.getState().activeSessionId).toBe("s-new-lag");
+    expect(useSessionStore.getState().summariesById["s-new-lag"]).toBeDefined();
+  });
 });
 

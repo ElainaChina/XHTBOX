@@ -186,6 +186,8 @@ class AgentRuntimeHost internal constructor(
         cwdsForWorkspace = workspaceAdmin::cwdsFor,
         emitListChanged = runs::emitListChanged,
         emitSessionRemoved = runs::emitSessionRemoved,
+        emitSessionArchived = runs::emitSessionArchived,
+        closeSession = pool::close,
         detachForget = pool::detachForget,
         sessionCleaner = sessionCleaner,
         sessionArchived = sessionArchived,

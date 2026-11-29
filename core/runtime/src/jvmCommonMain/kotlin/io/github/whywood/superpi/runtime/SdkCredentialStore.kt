@@ -158,13 +158,17 @@ class SdkCredentialStore(
             delete(providerId)
             return
         }
-        apiKeyCache[providerId] = trimmed
-        oauthCache.remove(providerId)
-        publishKinds()
-        enqueueWrite(providerId) {
+        enqueueWrite(
+            providerId = providerId,
+            mutateCache = {
+                apiKeyCache[providerId] = trimmed
+                oauthCache.remove(providerId)
+            },
+        ) {
             oauth.deleteRecord(providerId)
             apiKeys.saveRecord(providerId, trimmed)
         }
+        publishKinds()
     }
 
     override fun write(providerId: String, credential: Credential) {
@@ -183,30 +187,43 @@ class SdkCredentialStore(
 
     override fun writeRawCredential(providerId: String, credential: JsonElement) {
         if (credential !is JsonObject) return
-        oauthCache[providerId] = credential
-        apiKeyCache.remove(providerId)
-        publishKinds()
-        enqueueWrite(providerId) {
+        enqueueWrite(
+            providerId = providerId,
+            mutateCache = {
+                oauthCache[providerId] = credential
+                apiKeyCache.remove(providerId)
+            },
+        ) {
             apiKeys.saveRecord(providerId, null)
             oauth.saveRawRecord(providerId, credential)
         }
+        publishKinds()
     }
 
     override fun delete(providerId: String) {
-        apiKeyCache.remove(providerId)
-        oauthCache.remove(providerId)
-        publishKinds()
-        enqueueWrite(providerId) {
+        enqueueWrite(
+            providerId = providerId,
+            mutateCache = {
+                apiKeyCache.remove(providerId)
+                oauthCache.remove(providerId)
+            },
+        ) {
             apiKeys.saveRecord(providerId, null)
             oauth.deleteRecord(providerId)
         }
+        publishKinds()
     }
 
     override fun readRaw(): Map<String, JsonElement> = oauthCache.toMap()
 
-    private fun enqueueWrite(providerId: String, write: suspend () -> Unit) {
+    private fun enqueueWrite(
+        providerId: String,
+        mutateCache: () -> Unit,
+        write: suspend () -> Unit,
+    ) {
         val job: Job
         synchronized(writeLock) {
+            mutateCache()
             val revision = (writeRevisions[providerId] ?: 0L) + 1L
             writeRevisions[providerId] = revision
             writeCounts[providerId] = (writeCounts[providerId] ?: 0) + 1

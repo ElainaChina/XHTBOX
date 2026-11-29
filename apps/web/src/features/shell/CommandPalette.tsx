@@ -8,18 +8,16 @@ import { useConnectionStore } from "../../stores/connectionStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useWorkbenchStore } from "../../stores/workbenchStore";
-import { type SettingsTabId } from "../settings/SettingsModal";
+import type { ManagementSectionId } from "../management/ManagementWorkspace";
 import { BrandIcon } from "../shared/BrandAssets";
-import type { FeatureViewKind } from "./FeatureWorkspaceView";
 
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onOpenSettings: (tab?: SettingsTabId) => void;
+  onOpenManagement: (section: ManagementSectionId) => void;
   onOpenCreateBot: () => void;
   onSelectChatView: () => void;
   onSelectSuperView: () => void;
-  onSelectFeatureView: (view: FeatureViewKind) => void;
 }
 
 interface PaletteEntry {
@@ -45,11 +43,10 @@ export function CommandPalette(props: CommandPaletteProps) {
 function CommandPaletteBody({
   open,
   onOpenChange,
-  onOpenSettings,
+  onOpenManagement,
   onOpenCreateBot,
   onSelectChatView,
   onSelectSuperView,
-  onSelectFeatureView,
 }: CommandPaletteProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -115,22 +112,40 @@ function CommandPaletteBody({
         },
       },
       {
+        id: "act-devices",
+        label: t("management.navDevices"),
+        icon: <BrandIcon name="system/device_connected" size={15} />,
+        run: () => {
+          onOpenChange(false);
+          onOpenManagement("devices");
+        },
+      },
+      {
+        id: "act-super-team",
+        label: t("management.navSuper"),
+        icon: <BrandIcon name="ai/agent" size={15} />,
+        run: () => {
+          onOpenChange(false);
+          onOpenManagement("super");
+        },
+      },
+      {
         id: "act-settings",
         label: t("nav.settings"),
         shortcut: formatShortcut(["mod", ","], platform),
         icon: <BrandIcon name="system/settings" size={15} style={{ color: "var(--pi-ink-secondary)" }} />,
         run: () => {
           onOpenChange(false);
-          onOpenSettings("general");
+          onOpenManagement("general");
         },
       },
       {
         id: "act-timers",
-        label: t("nav.timers"),
+        label: t("settings.navAutomations"),
         icon: <BrandIcon name="system/timer" size={15} />,
         run: () => {
           onOpenChange(false);
-          onSelectFeatureView("timers");
+          onOpenManagement("automations");
         },
       },
       {
@@ -139,7 +154,7 @@ function CommandPaletteBody({
         icon: <BrandIcon name="ai/memory" size={15} />,
         run: () => {
           onOpenChange(false);
-          onSelectFeatureView("memory");
+          onOpenManagement("memory");
         },
       },
       {
@@ -148,7 +163,7 @@ function CommandPaletteBody({
         icon: <BrandIcon name="ai/skills" size={15} />,
         run: () => {
           onOpenChange(false);
-          onSelectFeatureView("skills");
+          onOpenManagement("skills");
         },
       },
       {
@@ -157,16 +172,16 @@ function CommandPaletteBody({
         icon: <IconPlugConnected size={15} stroke={1.7} />,
         run: () => {
           onOpenChange(false);
-          onSelectFeatureView("mcp");
+          onOpenManagement("mcp");
         },
       },
       {
         id: "act-diagnostics",
-        label: t("settings.navDiagnostics"),
+        label: t("settings.navAboutSystem"),
         icon: <BrandIcon name="status/info" size={15} />,
         run: () => {
           onOpenChange(false);
-          onOpenSettings("diagnostics");
+          onOpenManagement("diagnostics");
         },
       },
     ];
@@ -263,9 +278,8 @@ function CommandPaletteBody({
     locale,
     onOpenChange,
     onOpenCreateBot,
-    onOpenSettings,
+    onOpenManagement,
     onSelectChatView,
-    onSelectFeatureView,
     onSelectSuperView,
     openPanel,
     platform,

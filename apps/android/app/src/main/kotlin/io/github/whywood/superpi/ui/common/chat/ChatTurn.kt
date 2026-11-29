@@ -456,6 +456,8 @@ private fun UserBubble(
     val displayText = remember(parsed.text) { stripSkillInvocation(parsed.text) }
     val content = remember(displayText) { splitQuoted(displayText) }
     val body = content.body.ifBlank { invocation?.let { "/skill:${it.name}" }.orEmpty() }
+    val structured = remember(body) { parseStructuredUserContent(body) }
+    val visibleBody = if (structured.blocks.isNotEmpty()) structured.plainText else body
     val reminderStyle = message.reminder != null || message.injectedSource == TurnSource.REMINDER
     val isStandardUserTurn = !reminderStyle && message.injectedSource != TurnSource.PLUGIN
     val time = rememberMessageTime(message.startedAt)
@@ -499,7 +501,12 @@ private fun UserBubble(
             if (parsed.attachments.isNotEmpty()) {
                 AttachmentCards(attachments = parsed.attachments, root = attachmentRoot, onOpen = onOpenAttachment)
             }
-            if (content.quote != null || body.isNotEmpty()) {
+            if (structured.blocks.isNotEmpty()) {
+                structured.blocks.forEach { block ->
+                    StructuredUserBlockCard(block)
+                }
+            }
+            if (content.quote != null || visibleBody.isNotEmpty()) {
                 SelectableMessageText(
                     messageId = message.id,
                     onQuote = { text -> onQuote(message.id, text) },
@@ -532,11 +539,11 @@ private fun UserBubble(
                     ) {
                         if (content.quote != null) {
                             QuoteContext(content.quote)
-                            if (body.isNotEmpty()) Spacer(Modifier.height(6.dp))
+                            if (visibleBody.isNotEmpty()) Spacer(Modifier.height(6.dp))
                         }
-                        if (body.isNotEmpty()) {
+                        if (visibleBody.isNotEmpty()) {
                             Text(
-                                text = body,
+                                text = visibleBody,
                                 style = DdType.body,
                                 color = if (reminderStyle) colors.ink else colors.onUserBubble,
                             )
@@ -563,7 +570,7 @@ private fun UserBubble(
                             icon = if (copied) DdIcons.Check else DdIcons.Copy,
                             onClick = {
                                 copied = true
-                                onCopyOutput(body)
+                                onCopyOutput(visibleBody.ifBlank { body })
                             },
                             contentDescription = stringResource(R.string.chat_message_copy),
                             size = 44.dp,
@@ -582,6 +589,126 @@ private fun UserBubble(
                             modifier = Modifier.testTag("chat_rewind_${message.id}"),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StructuredUserBlockCard(block: StructuredUserBlock) {
+    val colors = superPiColors()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DdShapes.Medium)
+            .background(colors.wash)
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        when (block) {
+            is StructuredUserBlock.BrowserComments -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DdSpacing.Xs),
+                ) {
+                    DdIcon(icon = DdIcons.Globe, tint = colors.inkTertiary, size = 13.dp)
+                    Text(
+                        text = stringResource(R.string.chat_structured_browser_comments, block.items.size),
+                        style = DdType.bodySmall.copy(fontSize = 11.5.sp),
+                        color = colors.inkTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (block.pageTitle.isNotBlank()) {
+                    Text(
+                        text = block.pageTitle,
+                        style = DdType.label,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                block.items.take(3).forEach { item ->
+                    if (item.comment.isNotBlank()) {
+                        Text(
+                            text = "· ${item.comment}",
+                            style = DdType.bodySmall,
+                            color = colors.inkSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            is StructuredUserBlock.GoalRound -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DdSpacing.Xs),
+                ) {
+                    DdIcon(icon = DdIcons.Target, tint = colors.inkTertiary, size = 13.dp)
+                    val roundText = when {
+                        block.round != null && block.maxRounds != null && block.maxRounds > 0 ->
+                            stringResource(R.string.chat_notice_goal_round, block.round, block.maxRounds)
+                        block.round != null ->
+                            stringResource(R.string.chat_notice_goal_round_unbounded, block.round)
+                        else -> stringResource(R.string.chat_structured_goal_round)
+                    }
+                    Text(
+                        text = roundText,
+                        style = DdType.bodySmall.copy(fontSize = 11.5.sp),
+                        color = colors.inkTertiary,
+                    )
+                }
+                if (block.objective.isNotBlank()) {
+                    Text(
+                        text = block.objective,
+                        style = DdType.bodySmall,
+                        color = colors.ink,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            is StructuredUserBlock.Reminder -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DdSpacing.Xs),
+                ) {
+                    DdIcon(icon = DdIcons.Clock, tint = colors.inkTertiary, size = 13.dp)
+                    Text(
+                        text = block.title ?: stringResource(R.string.chat_structured_reminder),
+                        style = DdType.bodySmall.copy(fontSize = 11.5.sp),
+                        color = colors.inkTertiary,
+                    )
+                }
+                Text(
+                    text = block.body,
+                    style = DdType.bodySmall,
+                    color = colors.ink,
+                )
+            }
+            is StructuredUserBlock.JobWakeup -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DdSpacing.Xs),
+                ) {
+                    DdIcon(icon = DdIcons.Terminal, tint = colors.inkTertiary, size = 13.dp)
+                    Text(
+                        text = stringResource(R.string.chat_structured_job),
+                        style = DdType.bodySmall.copy(fontSize = 11.5.sp),
+                        color = colors.inkTertiary,
+                    )
+                }
+                if (block.label.isNotBlank()) {
+                    Text(
+                        text = block.label,
+                        style = DdType.bodySmall,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

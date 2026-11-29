@@ -250,9 +250,10 @@ internal fun SuperChatScreen(
         }
     }
 
-    val threadConfigured = remember(ui.thread.providerId, configuredProviders) {
+    val effectiveProviders = ui.remoteProviders ?: configuredProviders
+    val threadConfigured = remember(ui.thread.providerId, effectiveProviders) {
         ui.thread.providerId.isNotBlank() &&
-            configuredProviders.any { it.id == ui.thread.providerId }
+            effectiveProviders.any { it.id == ui.thread.providerId }
     }
     val historyWindow = rememberChatHistoryWindow(
         sessionKey = "super-chat-${ui.thread.archivedCount}",
@@ -291,10 +292,73 @@ internal fun SuperChatScreen(
                 onOpenSettings()
             },
         )
-        ActiveWorkersStrip(
-            workers = ui.activeWorkers,
-            onOpenWorkerMonitor = onOpenWorkerMonitor,
-        )
+        if (ui.hostStatus.mode == io.github.whywood.superpi.runtime.SuperHostMode.REMOTE_OFFLINE) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface)
+                    .padding(horizontal = DdSpacing.ScreenHorizontal, vertical = DdSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DdSpacing.Sm),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.super_host_offline_banner,
+                        ui.hostStatus.hostDeviceName,
+                    ),
+                    style = DdType.bodySmall,
+                    color = colors.ink,
+                    modifier = Modifier.weight(1f),
+                )
+                DdTextAction(
+                    text = stringResource(R.string.super_host_retry),
+                    onClick = viewModel::retryHostConnection,
+                    color = colors.inkSecondary,
+                )
+                DdTextAction(
+                    text = stringResource(R.string.super_host_switch_action),
+                    onClick = onOpenSettings,
+                    color = colors.accent,
+                )
+            }
+        } else if (ui.hostStatus.mode == io.github.whywood.superpi.runtime.SuperHostMode.HANDOVER_SWITCHING) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface)
+                    .padding(horizontal = DdSpacing.ScreenHorizontal, vertical = DdSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DdSpacing.Sm),
+            ) {
+                DdSpinner(size = 14.dp, strokeWidth = 1.8.dp, color = colors.accent)
+                Text(
+                    text = stringResource(R.string.super_host_switching),
+                    style = DdType.bodySmall,
+                    color = colors.inkSecondary,
+                )
+            }
+        } else if (!ui.hostStatus.notice.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface)
+                    .padding(horizontal = DdSpacing.ScreenHorizontal, vertical = DdSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DdSpacing.Sm),
+            ) {
+                Text(
+                    text = stringResource(R.string.super_host_model_fallback, ui.hostStatus.notice.orEmpty()),
+                    style = DdType.bodySmall,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                DdTextAction(
+                    text = stringResource(R.string.super_chat_error_dismiss),
+                    onClick = viewModel::dismissHostNotice,
+                    color = colors.accent,
+                )
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (!ui.thread.ready && ui.messages.isEmpty() && ui.error == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -469,6 +533,27 @@ internal fun SuperChatScreen(
                                 onDismiss = viewModel::dismissError,
                             )
                         }
+                        ui.pendingWorkerToolApprovals.firstOrNull()?.let { (worker, approval) ->
+                            val targetWorkerId = approval.workerId ?: worker?.workerId
+                            if (targetWorkerId != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = DdSpacing.Md, vertical = DdSpacing.Xs),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    WorkerToolApprovalBanner(
+                                        worker = worker,
+                                        approval = approval,
+                                        selfDeviceId = ui.hostStatus.selfDeviceId,
+                                        onOpenWorkerMonitor = onOpenWorkerMonitor,
+                                        onResolve = { decision ->
+                                            viewModel.resolveWorkerToolApproval(targetWorkerId, approval.id, decision)
+                                        },
+                                    )
+                                }
+                            }
+                        }
                         ui.pendingWorkerApprovals.firstOrNull()?.let { (worker, question) ->
                             Box(
                                 modifier = Modifier
@@ -479,6 +564,7 @@ internal fun SuperChatScreen(
                                 WorkerApprovalBanner(
                                     worker = worker,
                                     question = question,
+                                    selfDeviceId = ui.hostStatus.selfDeviceId,
                                     onOpenWorkerMonitor = onOpenWorkerMonitor,
                                     onAnswer = { answers ->
                                         viewModel.answerWorkerQuestion(worker.workerId, question.requestId, answers)
@@ -492,14 +578,14 @@ internal fun SuperChatScreen(
                         ChatComposer(
                             state = ChatComposerState(
                                 value = ui.draft.input,
-                                ready = ui.thread.ready,
+                                ready = ui.thread.ready && !ui.hostStatus.isReadOnlyOffline,
                                 sending = ui.thread.busy,
-                                configured = threadConfigured || configuredProviders.isNotEmpty(),
+                                configured = threadConfigured || effectiveProviders.isNotEmpty(),
                                 modelLabel = ui.thread.modelLabel,
                                 modelId = ui.thread.modelId,
                                 models = ui.models,
                                 providerId = ui.thread.providerId,
-                                providers = configuredProviders,
+                                providers = effectiveProviders,
                                 thinkingLevel = ui.thread.thinkingLevel,
                                 thinkingLevels = ui.thinkingLevels,
                                 quote = ui.draft.quote,

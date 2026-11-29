@@ -19,7 +19,10 @@ import {
   type PresenceFrame,
   type RouteErrorFrame,
   type ServerFrame,
+  type SuperHostChangeReason,
+  type SuperHostInfo,
   type SyncEventFrame,
+  type UserProfileDto,
 } from '@superpi/protocol'
 import type { RelayStore } from './store.ts'
 import { sha256 } from './auth.ts'
@@ -31,6 +34,8 @@ export interface RealtimeHub {
   botsOf(deviceId: string): BotInfo[]
   capabilitiesOf(deviceId: string): string[] | undefined
   broadcastMemoryChanged(version: number, excludeDeviceId?: string): void
+  broadcastSuperHostChanged(superHost: SuperHostInfo | null, reason: SuperHostChangeReason): void
+  broadcastProfileChanged(profile: UserProfileDto): void
   disconnectDevice(deviceId: string): void
   notifyDeviceRenamed(deviceId: string, name: string): void
 }
@@ -101,7 +106,7 @@ export function createRealtimeHub(
     const idleCutoff = current - ROUTE_TTL_MS
     const hardCutoff = current - MAX_ROUTE_LIFETIME_MS
     for (const [id, pending] of pendingRoutes) {
-      if ((pending.method === 'bot.resume' || pending.method === 'worker.resume') && pending.accepted) {
+      if (isPersistentSubscriptionMethod(pending.method) && pending.accepted) {
         const requesterAlive = connections.get(pending.from)?.state === 'active'
         const targetAlive = connections.get(pending.to)?.state === 'active'
         if (requesterAlive && targetAlive) continue
@@ -246,14 +251,28 @@ export function createRealtimeHub(
       seenAt - connection.lastHelloBroadcastAt >= MIN_IDENTICAL_HELLO_INTERVAL_MS
     connection.lastHelloDigest = digest
     if (shouldBroadcast) connection.lastHelloBroadcastAt = seenAt
+    let assignedHost: { superHost: SuperHostInfo; assigned: boolean } | null = null
+    if (frame.capabilities.includes('super-host') && store.superHost() === null) {
+      assignedHost = store.ensureSuperHostIfUnset(connection.deviceId, seenAt)
+    }
+    const currentSuperHost = assignedHost?.superHost ?? store.superHost()
     const body: HelloOkFrame = {
       type: 'hello_ok',
       accountId: store.account()?.id ?? '',
       devices: deviceList(),
       memoryVersion: memoryVersion(),
       capabilities: [...RELAY_CAPABILITIES],
+      superHost: currentSuperHost,
+      profile: store.getUserProfile(),
     }
     send(connection, body)
+    if (assignedHost?.assigned) {
+      for (const other of connections.values()) {
+        if (other.deviceId !== connection.deviceId) {
+          send(other, { type: 'super_host_changed', superHost: assignedHost.superHost, reason: 'init' })
+        }
+      }
+    }
     if (shouldBroadcast) {
       broadcastPresence(connection.deviceId, true, frame.bots, frame.capabilities)
     }
@@ -283,7 +302,11 @@ export function createRealtimeHub(
         ? `${typeof frame.params.botId === 'string' ? frame.params.botId : ''}:${typeof frame.params.sessionId === 'string' ? frame.params.sessionId : ''}`
         : frame.method === 'worker.resume'
           ? `worker:${typeof frame.params.botId === 'string' ? frame.params.botId : ''}:${typeof frame.params.workerId === 'string' ? frame.params.workerId : ''}`
-          : undefined
+          : frame.method === 'super.subscribe'
+            ? 'super:thread'
+            : frame.method === 'super.worker.subscribe'
+              ? `super:worker:${typeof frame.params.workerId === 'string' ? frame.params.workerId : ''}`
+              : undefined
     if (sessionKey !== undefined) {
       const resumeEntries: Array<[string, PendingRoute]> = []
       for (const [existingId, existingRoute] of pendingRoutes) {
@@ -344,7 +367,9 @@ export function createRealtimeHub(
       frame.method === 'session.retry' ||
       frame.method === 'worker.start' ||
       frame.method === 'worker.continue' ||
-      frame.method === 'worker.resume'
+      frame.method === 'worker.resume' ||
+      frame.method === 'super.subscribe' ||
+      frame.method === 'super.worker.subscribe'
     const current = now()
     pendingRoutes.set(frame.id, {
       from: connection.deviceId,
@@ -403,7 +428,7 @@ export function createRealtimeHub(
       }
       if (requester) send(requester, frame as unknown as ServerFrame)
       const event = (frame as { event?: { type?: string } }).event
-      if (event?.type === 'agent_settled' && pending.method !== 'bot.resume' && pending.method !== 'worker.resume') {
+      if (event?.type === 'agent_settled' && !isPersistentSubscriptionMethod(pending.method)) {
         pendingRoutes.delete(frame.id)
       }
       return
@@ -682,6 +707,16 @@ export function createRealtimeHub(
         send(connection, { type: 'memory_changed', version })
       }
     },
+    broadcastSuperHostChanged(superHost: SuperHostInfo | null, reason: SuperHostChangeReason) {
+      for (const connection of connections.values()) {
+        send(connection, { type: 'super_host_changed', superHost, reason })
+      }
+    },
+    broadcastProfileChanged(profile: { nickname: string; avatarDataUrl: string | null; updatedAt: number }) {
+      for (const connection of connections.values()) {
+        send(connection, { type: 'profile_changed', profile })
+      }
+    },
     disconnectDevice(deviceId: string) {
       for (const [socket, pendingDeviceId] of [...pendingSockets.entries()]) {
         if (pendingDeviceId !== deviceId) continue
@@ -762,4 +797,13 @@ function authenticate(store: RelayStore, header: string | undefined): { id: stri
 function rejectUpgrade(socket: Duplex, status: number, message: string): void {
   socket.write(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\n\r\n`)
   socket.destroy()
+}
+
+function isPersistentSubscriptionMethod(method: InboundRouteFrame['method']): boolean {
+  return (
+    method === 'bot.resume' ||
+    method === 'worker.resume' ||
+    method === 'super.subscribe' ||
+    method === 'super.worker.subscribe'
+  )
 }

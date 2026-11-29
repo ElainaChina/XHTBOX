@@ -1,6 +1,7 @@
 package io.github.whywood.superpi.host.server
 
 import io.github.whywood.superpi.data.AGENT_DOC_MAX_BYTES
+import io.github.whywood.superpi.data.relay.AvatarCodec
 import io.github.whywood.superpi.data.relay.RemoteBot
 import io.github.whywood.superpi.data.relay.RemoteWorkspaces
 import io.github.whywood.superpi.host.core.SuperPiController
@@ -218,7 +219,7 @@ internal fun Route.installBotRoutes(controller: SuperPiController) {
                 if (controller.isSuperOrchestratorInitialized) {
                     runCatching {
                         controller.superOrchestrator.setBotEnabledInSuper(
-                            SuperRuntime.localBotRef(removed.id),
+                            SuperRuntime.canonicalBotRef(controller.currentSelfDeviceId(), removed.id),
                             false,
                         )
                     }
@@ -345,17 +346,33 @@ internal fun Route.installBotRoutes(controller: SuperPiController) {
             when (val res = controller.remoteBotControlClient.getCapabilities(remote.deviceId, remote.botId)) {
                 is RemoteControlResult.Ok -> {
                     val snap = res.value
-                    val superEnabled = runCatching {
+                    val canonicalRef = SuperRuntime.canonicalBotRef(remote.deviceId, remote.botId)
+                    val superEnabled = if (controller.isSuperOrchestratorInitialized) {
+                        controller.superOrchestrator.blueprints.value
+                            .firstOrNull { it.ref == canonicalRef }?.enabledInSuper
+                    } else {
+                        null
+                    } ?: runCatching {
                         controller.superTaskStore.ensure()
-                        controller.superTaskStore.isBotEnabled(SuperRuntime.remoteBotRef(remote.deviceId, remote.botId))
+                        controller.superTaskStore.isBotEnabled(canonicalRef, controller.currentSelfDeviceId())
                     }.getOrDefault(false)
                     call.respond(
                         BotPolicyDto(
                             allCapabilities = if (snap.isHome) true else snap.policy.allCapabilities,
                             skills = snap.policy.skills.sorted(),
+                            plugins = snap.policy.plugins.sorted(),
                             mcpServers = snap.policy.mcpServers.sorted(),
                             availableSkills = snap.skills.sorted(),
+                            availablePlugins = snap.plugins.map { BotCapabilityPluginDto(id = it.id, name = it.name) },
                             availableMcpServers = snap.mcpServers.sorted(),
+                            screenTools = snap.policy.screenTools,
+                            screenToolsSupported = snap.screenToolsSupported,
+                            screenToolsReady = snap.screenToolsReady,
+                            miniappTools = snap.policy.miniappTools,
+                            miniappToolsSupported = snap.miniappToolsSupported,
+                            browserTools = snap.policy.effectiveBrowserTools(defaultEnabled = snap.browserToolsSupported),
+                            browserToolsSupported = snap.browserToolsSupported,
+                            browserToolsReady = snap.browserToolsReady,
                             memoryScope = snap.policy.effectiveMemoryScope().wire.lowercase(),
                             memoryDispatch = snap.policy.effectiveMemoryDispatch(snap.isHome),
                             superEnabled = superEnabled,
@@ -392,7 +409,11 @@ internal fun Route.installBotRoutes(controller: SuperPiController) {
             val nextPolicy = snap.policy.copy(
                 allCapabilities = if (snap.isHome) true else (req.allCapabilities ?: snap.policy.allCapabilities),
                 skills = req.skills?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: snap.policy.skills,
+                plugins = req.plugins?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: snap.policy.plugins,
                 mcpServers = req.mcpServers?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: snap.policy.mcpServers,
+                screenTools = req.screenTools ?: snap.policy.screenTools,
+                miniappTools = req.miniappTools ?: snap.policy.miniappTools,
+                browserTools = req.browserTools ?: snap.policy.browserTools,
                 memoryScope = nextScope,
                 memoryDispatch = when {
                     nextScope == MemoryAccessScope.OFF -> false
@@ -402,27 +423,38 @@ internal fun Route.installBotRoutes(controller: SuperPiController) {
             )
             when (val setRes = controller.remoteBotControlClient.setCapabilities(remote.deviceId, remote.botId, nextPolicy)) {
                 is RemoteControlResult.Ok -> {
+                    val canonicalRef = SuperRuntime.canonicalBotRef(remote.deviceId, remote.botId)
                     if (req.superEnabled != null) {
                         runCatching {
-                            controller.superTaskStore.ensure()
-                            controller.superOrchestrator.setBotEnabledInSuper(
-                                SuperRuntime.remoteBotRef(remote.deviceId, remote.botId),
-                                req.superEnabled,
-                            )
+                            controller.superOrchestrator.ensureStarted()
+                            controller.superOrchestrator.setBotEnabledInSuper(canonicalRef, req.superEnabled)
                         }
                     }
                     val updated = setRes.value
-                    val superEnabled = runCatching {
-                        controller.superTaskStore.ensure()
-                        controller.superTaskStore.isBotEnabled(SuperRuntime.remoteBotRef(remote.deviceId, remote.botId))
-                    }.getOrDefault(false)
+                    val superEnabled = req.superEnabled
+                        ?: controller.superOrchestrator.blueprints.value
+                            .firstOrNull { it.ref == canonicalRef }?.enabledInSuper
+                        ?: runCatching {
+                            controller.superTaskStore.ensure()
+                            controller.superTaskStore.isBotEnabled(canonicalRef, controller.currentSelfDeviceId())
+                        }.getOrDefault(false)
                     call.respond(
                         BotPolicyDto(
                             allCapabilities = if (updated.isHome) true else updated.policy.allCapabilities,
                             skills = updated.policy.skills.sorted(),
+                            plugins = updated.policy.plugins.sorted(),
                             mcpServers = updated.policy.mcpServers.sorted(),
                             availableSkills = updated.skills.sorted(),
+                            availablePlugins = updated.plugins.map { BotCapabilityPluginDto(id = it.id, name = it.name) },
                             availableMcpServers = updated.mcpServers.sorted(),
+                            screenTools = updated.policy.screenTools,
+                            screenToolsSupported = updated.screenToolsSupported,
+                            screenToolsReady = updated.screenToolsReady,
+                            miniappTools = updated.policy.miniappTools,
+                            miniappToolsSupported = updated.miniappToolsSupported,
+                            browserTools = updated.policy.effectiveBrowserTools(defaultEnabled = updated.browserToolsSupported),
+                            browserToolsSupported = updated.browserToolsSupported,
+                            browserToolsReady = updated.browserToolsReady,
                             memoryScope = updated.policy.effectiveMemoryScope().wire.lowercase(),
                             memoryDispatch = updated.policy.effectiveMemoryDispatch(updated.isHome),
                             superEnabled = superEnabled,
@@ -457,17 +489,16 @@ internal fun Route.installBotRoutes(controller: SuperPiController) {
             allCapabilities = nextAllCapabilities,
             skills = req.skills?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: existing.skills,
             mcpServers = req.mcpServers?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: existing.mcpServers,
+            browserTools = req.browserTools ?: existing.browserTools,
             memoryScope = nextScope,
             memoryDispatch = nextDispatch,
         )
         controller.botRegistry.policyStore.update(bot.cwd, updatedPolicy)
         if (req.superEnabled != null) {
+            val canonicalRef = SuperRuntime.canonicalBotRef(controller.currentSelfDeviceId(), bot.id)
             runCatching {
-                controller.superTaskStore.ensure()
-                controller.superOrchestrator.setBotEnabledInSuper(
-                    SuperRuntime.localBotRef(bot.id),
-                    req.superEnabled,
-                )
+                controller.superOrchestrator.ensureStarted()
+                controller.superOrchestrator.setBotEnabledInSuper(canonicalRef, req.superEnabled)
             }
         }
         runCatching { controller.runtimeHost.reconfigure() }
@@ -609,7 +640,7 @@ private suspend fun toLocalBotDto(controller: SuperPiController, ws: RuntimeWork
         name = ws.name,
         cwd = ws.cwd,
         isHome = ws.isHome,
-        avatar = ws.avatar,
+        avatar = AvatarCodec.normalizeToDataUrl(ws.avatar),
         intro = ws.intro,
         defaultModel = ws.defaultModel?.let { "${it.providerId}/${it.modelId}" },
         defaultThinkingLevel = ws.defaultModel?.thinkingLevel?.name,
@@ -631,7 +662,7 @@ private fun toRemoteBotDto(controller: SuperPiController, rb: RemoteBot): BotDto
         name = rb.botName,
         cwd = dir.absolutePath,
         isHome = rb.botId == "home",
-        avatar = rb.avatar,
+        avatar = AvatarCodec.normalizeToDataUrl(rb.avatar),
         intro = rb.intro.takeIf { it.isNotBlank() },
         hasAgentsDoc = false,
         memoryScope = caps?.memoryScope?.lowercase() ?: "personal",
@@ -651,9 +682,15 @@ private suspend fun buildBotPolicyDto(controller: SuperPiController, bot: Runtim
     val ext = controller.extensionRegistry.snapshot(bot.cwd)
     val availableSkills = ext.skills.map { it.name }.sorted()
     val availableMcp = ext.mcp.servers.keys.sorted()
-    val superEnabled = runCatching {
+    val selfId = controller.currentSelfDeviceId()
+    val canonicalRef = SuperRuntime.canonicalBotRef(selfId, bot.id)
+    val superEnabled = if (controller.isSuperOrchestratorInitialized) {
+        controller.superOrchestrator.blueprints.value.firstOrNull { it.ref == canonicalRef }?.enabledInSuper
+    } else {
+        null
+    } ?: runCatching {
         controller.superTaskStore.ensure()
-        controller.superTaskStore.isBotEnabled(SuperRuntime.localBotRef(bot.id))
+        controller.superTaskStore.isBotEnabled(canonicalRef, selfId)
     }.getOrDefault(bot.isHome)
     return BotPolicyDto(
         allCapabilities = effectiveAll,
@@ -661,6 +698,14 @@ private suspend fun buildBotPolicyDto(controller: SuperPiController, bot: Runtim
         mcpServers = stored.mcpServers.sorted(),
         availableSkills = availableSkills,
         availableMcpServers = availableMcp,
+        screenTools = false,
+        screenToolsSupported = false,
+        screenToolsReady = false,
+        miniappTools = false,
+        miniappToolsSupported = false,
+        browserTools = stored.effectiveBrowserTools(defaultEnabled = true),
+        browserToolsSupported = true,
+        browserToolsReady = controller.isDesktopBrowserReady(),
         memoryScope = stored.effectiveMemoryScope().wire.lowercase(),
         memoryDispatch = stored.effectiveMemoryDispatch(bot.isHome),
         superEnabled = superEnabled,

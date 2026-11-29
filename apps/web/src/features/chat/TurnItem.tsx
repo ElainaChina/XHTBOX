@@ -1,6 +1,14 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { IconAlertCircle, IconArrowBackUp, IconSparkles } from "@tabler/icons-react";
-import { formatAttachmentSize } from "../../api/mappers";
+import {
+  IconAlertCircle,
+  IconArrowBackUp,
+  IconClock,
+  IconSparkles,
+  IconTargetArrow,
+  IconTerminal2,
+  IconWorld,
+} from "@tabler/icons-react";
+import { formatAttachmentSize, parseStructuredUserContent } from "../../api/mappers";
 import type { ChatTurn, CustomCardItem, TurnBlock } from "../../api/types";
 import { useI18n } from "../../i18n";
 import { Button, ContextMenu, ContextMenuItem } from "../../ui";
@@ -184,18 +192,125 @@ export const TurnItem = memo(function TurnItem({
     return -1;
   }, [turn.blocks]);
 
+  const structuredUser = useMemo(
+    () => (turn.role === "user" ? parseStructuredUserContent(turn.rawText) : null),
+    [turn.rawText, turn.role],
+  );
+
   if (turn.summary) {
     return <SummaryCard summary={turn.summary} />;
   }
 
   if (turn.role === "user") {
+    const goalRound = structuredUser?.goalRound;
+    const timerReminder = structuredUser?.timerReminder;
+    const jobFinished = structuredUser?.jobFinished;
+    const browserComments = structuredUser?.browserComments;
+    const displayText = structuredUser?.userText ?? turn.rawText;
+
+    // System-triggered user turns (Goal rounds, Timer reminders, Background job wakeups)
+    if (goalRound) {
+      return (
+        <div
+          data-ui-id="ChatTurn > GoalRound"
+          className="my-2 flex items-center gap-2.5 rounded-[10px] px-3.5 py-2 text-[12.5px]"
+          style={{ background: "var(--pi-paper)", color: "var(--pi-ink-secondary)" }}
+        >
+          <IconTargetArrow size={14.5} stroke={1.7} className="shrink-0" style={{ color: "var(--pi-accent)" }} />
+          <span className="shrink-0 font-medium" style={{ color: "var(--pi-ink)" }}>
+            {t("chat.goalRoundTitle")}
+            {goalRound.round ? ` · ${goalRound.round}` : ""}
+          </span>
+          {goalRound.objective && (
+            <span className="min-w-0 flex-1 truncate" style={{ color: "var(--pi-ink-tertiary)" }}>
+              {goalRound.objective}
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    if (timerReminder) {
+      return (
+        <div
+          data-ui-id="ChatTurn > TimerReminder"
+          className="my-2 space-y-1.5 rounded-[10px] px-3.5 py-2.5 text-[12.5px]"
+          style={{ background: "var(--pi-paper)", color: "var(--pi-ink-secondary)" }}
+        >
+          <div className="flex items-center gap-2">
+            <IconClock size={14} stroke={1.7} className="shrink-0" style={{ color: "var(--pi-accent)" }} />
+            <span className="font-medium" style={{ color: "var(--pi-ink)" }}>
+              {t("chat.timerTriggeredTitle")}
+            </span>
+            <span className="truncate" style={{ color: "var(--pi-ink-tertiary)" }}>
+              · {timerReminder.title}
+            </span>
+          </div>
+          {timerReminder.items.length > 0 && (
+            <div className="space-y-1 pl-[22px] text-[12.5px] leading-[1.5]">
+              {timerReminder.items.map((item, idx) => (
+                <div key={idx}>
+                  {item.name && (
+                    <span className="mr-1.5 font-medium" style={{ color: "var(--pi-ink)" }}>
+                      {item.name}:
+                    </span>
+                  )}
+                  <span style={{ color: "var(--pi-ink-secondary)" }}>{item.prompt}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (jobFinished) {
+      const isFailed = jobFinished.status.startsWith("failed");
+      return (
+        <div
+          data-ui-id="ChatTurn > JobFinished"
+          className="my-2 flex items-center gap-2.5 rounded-[10px] px-3.5 py-2 text-[12.5px]"
+          style={{ background: "var(--pi-paper)", color: "var(--pi-ink-secondary)" }}
+        >
+          <IconTerminal2
+            size={14}
+            stroke={1.7}
+            className="shrink-0"
+            style={{ color: isFailed ? "var(--pi-danger)" : "var(--pi-ink-tertiary)" }}
+          />
+          <span className="shrink-0 font-medium" style={{ color: "var(--pi-ink)" }}>
+            {t("chat.jobFinishedTitle")}
+          </span>
+          <span className="min-w-0 flex-1 truncate" style={{ color: "var(--pi-ink-secondary)" }}>
+            {jobFinished.label}
+          </span>
+          <span
+            className="shrink-0 text-[11.5px]"
+            style={{ color: isFailed ? "var(--pi-danger)" : "var(--pi-ink-tertiary)" }}
+          >
+            {jobFinished.status}
+          </span>
+        </div>
+      );
+    }
+
+    const visibleAttachments = browserComments
+      ? turn.attachments.filter((chip) => !/^element-\d+\.png$/i.test(chip.name))
+      : turn.attachments;
+    const elementImageChips = browserComments
+      ? turn.attachments.filter((chip) => /^element-\d+\.png$/i.test(chip.name))
+      : [];
+
     return (
       <ContextMenu
         trigger={
-          <div className="group flex flex-col items-end gap-1.5 py-2">
-            {turn.attachments.length > 0 && (
+          <div
+            data-ui-id="ChatTurn > User"
+            className="pi-user-turn group flex flex-col items-end gap-1.5 py-2"
+          >
+            {visibleAttachments.length > 0 && (
               <div className="mb-1 flex max-w-[78%] flex-wrap justify-end gap-1.5">
-                {turn.attachments.map((chip) => (
+                {visibleAttachments.map((chip) => (
                   <div
                     key={chip.id}
                     className="inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-[12px]"
@@ -231,18 +346,96 @@ export const TurnItem = memo(function TurnItem({
               </div>
             )}
 
-            {turn.rawText && (
+            {browserComments && (
               <div
-                className="max-w-[78%] rounded-[18px] px-4 py-2.5 whitespace-pre-wrap"
+                data-ui-id="ChatTurn > ElementComments"
+                className="w-full max-w-[78%] space-y-2 rounded-[14px] px-3.5 py-3"
                 style={{
                   background: "var(--pi-user-bubble)",
                   border: "1px solid var(--pi-user-bubble-border)",
-                  color: "var(--pi-ink)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <div className="flex min-w-0 items-center gap-1.5" style={{ color: "var(--pi-ink-secondary)" }}>
+                    <IconWorld size={13.5} stroke={1.7} className="shrink-0 opacity-75" />
+                    <span className="truncate font-medium" title={browserComments.url}>
+                      {browserComments.title || browserComments.url}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-[11px] tabular-nums" style={{ color: "var(--pi-ink-tertiary)" }}>
+                    {t("browser.elementCommentsCount", { count: browserComments.items.length })}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {browserComments.items.map((item, idx) => {
+                    const matchedChip =
+                      item.imageIndex !== undefined ? elementImageChips[item.imageIndex] : elementImageChips[idx];
+                    return (
+                      <div
+                        key={idx}
+                        className="space-y-1.5 rounded-[10px] px-3 py-2"
+                        style={{ background: "var(--pi-canvas)" }}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div
+                            className="min-w-0 flex-1 border-l-2 pl-2"
+                            style={{ borderColor: "var(--pi-canvas-border)" }}
+                          >
+                            {item.text ? (
+                              <div
+                                className="line-clamp-2 text-[12px] leading-[1.45]"
+                                style={{ color: "var(--pi-ink-secondary)" }}
+                              >
+                                {item.text}
+                              </div>
+                            ) : null}
+                            {item.selector && (
+                              <div
+                                className="truncate font-mono text-[10.5px]"
+                                style={{ color: "var(--pi-ink-tertiary)" }}
+                                title={item.selector}
+                              >
+                                {item.selector}
+                              </div>
+                            )}
+                          </div>
+                          {matchedChip?.previewUrl && (
+                            <img
+                              src={matchedChip.previewUrl}
+                              alt={item.selector || matchedChip.name}
+                              className="max-h-[44px] max-w-[110px] shrink-0 rounded-[6px] object-contain"
+                              style={{
+                                background: "var(--pi-paper)",
+                                boxShadow: "0 0 0 1px var(--pi-canvas-border)",
+                              }}
+                            />
+                          )}
+                        </div>
+                        {item.comment && (
+                          <div
+                            className="text-[13.5px] leading-[1.55]"
+                            style={{ color: "var(--pi-ink)" }}
+                          >
+                            {item.comment}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {displayText && (
+              <div
+                className="pi-user-bubble max-w-[78%] whitespace-pre-wrap"
+                style={{
                   fontSize: "calc(14.5px * var(--pi-chat-scale))",
                   lineHeight: 1.6,
                 }}
               >
-                {turn.rawText}
+                {displayText}
               </div>
             )}
 
@@ -324,13 +517,13 @@ export const TurnItem = memo(function TurnItem({
   return (
     <ContextMenu
       trigger={
-        <div className="group py-2">
+        <div data-ui-id="ChatTurn > Assistant" className="group py-2">
       {(turn.notices.length > 0 || turn.reminder) && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {turn.notices.map((n, i) => (
             <span
               key={`${n}-${i}`}
-              className="rounded-full px-3 py-1 text-[12px]"
+              className="rounded-[6px] px-2.5 py-1 text-[12px]"
               style={{ background: "var(--pi-wash)", color: "var(--pi-ink-secondary)" }}
             >
               {n}
@@ -338,7 +531,7 @@ export const TurnItem = memo(function TurnItem({
           ))}
           {turn.reminder && (
             <span
-              className="rounded-full px-3 py-1 text-[12px]"
+              className="rounded-[6px] px-2.5 py-1 text-[12px]"
               style={{ background: "var(--pi-wash)", color: "var(--pi-ink-tertiary)" }}
             >
               {turn.reminder}

@@ -8,6 +8,7 @@ import {
   updateDesktopTrayState,
 } from "../../platform/bridge";
 import { isShortcutBlockedByTarget } from "../../platform/shortcuts";
+import { useDesignPreviewStore } from "../../mock/designPreviewStore";
 import { useBotStore } from "../../stores/botStore";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -20,17 +21,19 @@ import { WorkbenchDock } from "../../workbench/WorkbenchDock";
 import { BotSettingsDialog } from "../bots/BotSettingsDialog";
 import { CreateBotDialog } from "../bots/CreateBotDialog";
 import { ChatWorkspace } from "../chat/ChatWorkspace";
-import { SettingsModal, type SettingsTabId } from "../settings/SettingsModal";
-import { SuperTeamDialog } from "../super/SuperTeamDialog";
+import {
+  ManagementWorkspace,
+  normalizeManagementSection,
+  type ManagementSectionId,
+} from "../management/ManagementWorkspace";
 import { SuperWorkspace } from "../super/SuperWorkspace";
 import { WorkerWorkspace } from "../super/WorkerWorkspace";
 import { CommandPalette } from "./CommandPalette";
 import { DesktopTitlebar } from "./DesktopTitlebar";
-import { type FeatureViewKind, FeatureWorkspaceView } from "./FeatureWorkspaceView";
 import { Sidebar } from "./Sidebar";
 
 export type AppMode = "pi" | "super";
-export type MainViewId = "chat" | "super" | FeatureViewKind;
+export type MainViewId = "chat" | "super" | "management";
 
 export function AppShell() {
   const { t } = useI18n();
@@ -52,7 +55,9 @@ export function AppShell() {
   const loadArchivedSessions = useSessionStore((s) => s.loadArchivedSessions);
 
   const refreshSuperState = useSuperStore((s) => s.refreshState);
+  const refreshSuperHost = useSuperStore((s) => s.refreshHost);
   const refreshSuperTeam = useSuperStore((s) => s.refreshTeam);
+  const refreshSuperSettings = useSuperStore((s) => s.refreshSuperSettings);
   const selectedWorkerId = useSuperStore((s) => s.selectedWorkerId);
   const setSelectedWorkerId = useSuperStore((s) => s.setSelectedWorkerId);
 
@@ -70,6 +75,8 @@ export function AppShell() {
   const togglePanel = useWorkbenchStore((s) => s.togglePanel);
   const toggleWorkbench = useWorkbenchStore((s) => s.toggleWorkbench);
   const isElectron = useConnectionStore((s) => Boolean(s.desktopEnv?.isElectron));
+  const pendingJump = useDesignPreviewStore((s) => s.pendingJump);
+  const clearPendingJump = useDesignPreviewStore((s) => s.clearPendingJump);
 
   useEffect(() => {
     document.documentElement.classList.toggle("pi-electron", isElectron);
@@ -81,8 +88,7 @@ export function AppShell() {
   const [appMode, setAppMode] = useState<AppMode>("pi");
   const [activeView, setActiveView] = useState<MainViewId>("chat");
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<SettingsTabId>("general");
+  const [managementSection, setManagementSection] = useState<ManagementSectionId>("general");
   const [autoCheckUpdateTick, setAutoCheckUpdateTick] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [createBotOpen, setCreateBotOpen] = useState(false);
@@ -91,7 +97,6 @@ export function AppShell() {
     deviceName: string;
   } | null>(null);
   const [settingsBot, setSettingsBot] = useState<HostBotDto | null>(null);
-  const [superTeamDialogOpen, setSuperTeamDialogOpen] = useState(false);
 
   const activeSummary = useSessionStore((s) => s.summariesById[s.activeSessionId]);
   const summariesById = useSessionStore((s) => s.summariesById);
@@ -113,14 +118,14 @@ export function AppShell() {
   );
 
   const selectMainView = useCallback(
-    (next: MainViewId) => {
+    (next: "chat" | "super") => {
       if (next === "super") {
         setAppMode("super");
         if (client) {
           void refreshSuperState(client);
           void refreshSuperTeam(client);
         }
-      } else if (next === "chat") {
+      } else {
         setAppMode("pi");
       }
       setActiveView(next);
@@ -130,48 +135,56 @@ export function AppShell() {
 
   useEffect(() => {
     if (activeView === "super") {
-      document.title = `Super PI — ${t("app.name")}`;
+      document.title = `${t("super.title")} — ${t("app.name")}`;
       return;
     }
-    if (activeView === "timers") {
-      document.title = `${appMode === "super" ? t("auto.superTimersTitle") : t("auto.piTimersTitle")} — Super PI`;
-      return;
-    }
-    if (activeView === "memory") {
-      document.title = `${t("settings.navMemory")} — Super PI`;
-      return;
-    }
-    if (activeView === "skills") {
-      document.title = `${t("nav.skills")} — Super PI`;
-      return;
-    }
-    if (activeView === "mcp") {
-      document.title = `${t("nav.mcp")} — Super PI`;
+    if (activeView === "management") {
+      const titleKey: Record<ManagementSectionId, Parameters<typeof t>[0]> = {
+        devices: "management.navDevices",
+        super: "management.navSuper",
+        automations: "settings.navAutomations",
+        memory: "settings.navMemory",
+        skills: "settings.navSkills",
+        mcp: "settings.navMcp",
+        providers: "settings.navProviders",
+        general: "settings.navGeneralOnly",
+        appearance: "settings.navAppearance",
+        personalization: "settings.navPersonalization",
+        browser: "settings.navBrowser",
+        shortcuts: "settings.navShortcuts",
+        archived: "settings.navArchived",
+        diagnostics: "settings.navAboutSystem",
+      };
+      document.title = `${t(titleKey[managementSection])} — ${t("app.name")}`;
       return;
     }
     const activeBot = bots.find((b) => b.id === (activeSummary?.botId ?? draftBotId ?? bots[0]?.id));
     const titlePart = activeSummary?.title || activeBot?.name;
-    document.title = titlePart ? `${titlePart} — Super PI` : "Super PI";
-  }, [activeSummary?.botId, activeSummary?.title, activeView, appMode, bots, draftBotId, t]);
+    document.title = titlePart ? `${titlePart} — ${t("app.name")}` : t("app.name");
+  }, [activeSummary?.botId, activeSummary?.title, activeView, bots, draftBotId, managementSection, t]);
 
-  const openSettings = useCallback(
-    (tab: SettingsTabId = "general") => {
-      setSettingsTab(tab);
-      setSettingsOpen(true);
+  const openManagement = useCallback(
+    (section: ManagementSectionId = "general") => {
+      setManagementSection(section);
+      setActiveView("management");
       if (client) {
         void refreshSettingsData(client);
-        if (tab === "archived") {
+        if (section === "devices" || section === "super") {
+          void refreshSuperHost(client);
+          void refreshSuperTeam(client);
+          void refreshSuperSettings(client).catch(() => void 0);
+        }
+        if (section === "archived") {
           void loadArchivedSessions(client);
         }
       }
     },
-    [client, loadArchivedSessions, refreshSettingsData],
+    [client, loadArchivedSessions, refreshSettingsData, refreshSuperHost, refreshSuperSettings, refreshSuperTeam],
   );
 
   const handleNavigateCommand = useCallback(
     (cmd: DesktopNavigateCommand) => {
       if (cmd.kind === "chat") {
-        setSettingsOpen(false);
         selectMainView("chat");
         if (client) {
           void selectSession(client, cmd.sessionId, locale);
@@ -179,12 +192,10 @@ export function AppShell() {
         return;
       }
       if (cmd.kind === "super") {
-        setSettingsOpen(false);
         switchAppMode("super");
         return;
       }
       if (cmd.kind === "new_chat") {
-        setSettingsOpen(false);
         selectMainView("chat");
         const targetBot =
           bots.find((b) => !b.isRemote || b.online)?.id ?? bots[0]?.id;
@@ -192,20 +203,27 @@ export function AppShell() {
         return;
       }
       if (cmd.kind === "feature") {
-        setSettingsOpen(false);
-        const mapped: FeatureViewKind = cmd.view === "inbox" ? "timers" : cmd.view;
-        selectMainView(mapped);
+        openManagement(normalizeManagementSection(cmd.view));
         return;
       }
       if (cmd.kind === "settings") {
-        openSettings((cmd.tab as SettingsTabId) || "general");
+        openManagement(normalizeManagementSection(cmd.tab));
         if (cmd.autoCheckUpdate) {
           setAutoCheckUpdateTick((n) => n + 1);
         }
       }
     },
-    [bots, client, locale, openSettings, selectMainView, selectSession, startDraftSession, switchAppMode],
+    [bots, client, locale, openManagement, selectMainView, selectSession, startDraftSession, switchAppMode],
   );
+
+  useEffect(() => {
+    const onOpenMgmt = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      openManagement(normalizeManagementSection(detail));
+    };
+    window.addEventListener("orbit:open-management", onOpenMgmt);
+    return () => window.removeEventListener("orbit:open-management", onOpenMgmt);
+  }, [openManagement]);
 
   useEffect(() => {
     if (!isElectron) return undefined;
@@ -268,7 +286,6 @@ export function AppShell() {
       if (e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "s") {
         if (isShortcutBlockedByTarget(e.target, { hasMod: false })) return;
         e.preventDefault();
-        setSettingsOpen(false);
         switchAppMode(appMode === "super" ? "pi" : "super");
         return;
       }
@@ -293,16 +310,15 @@ export function AppShell() {
             ? curBot.id
             : bots.find((b) => !b.isRemote || b.online)?.id ?? bots[0]?.id;
         if (targetBotId) {
-          setSettingsOpen(false);
           selectMainView("chat");
           startDraftSession(targetBotId);
         }
       } else if (key === ",") {
         e.preventDefault();
-        if (settingsOpen) {
-          setSettingsOpen(false);
+        if (activeView === "management") {
+          setActiveView(appMode === "super" ? "super" : "chat");
         } else {
-          openSettings("general");
+          openManagement("general");
         }
       } else if (key === "j" && !e.shiftKey) {
         e.preventDefault();
@@ -318,7 +334,6 @@ export function AppShell() {
         togglePanel("browser");
       } else if (e.shiftKey && key === "s") {
         e.preventDefault();
-        setSettingsOpen(false);
         switchAppMode(appMode === "super" ? "pi" : "super");
       }
     };
@@ -326,22 +341,64 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeSessionId,
+    activeView,
     appMode,
     bots,
     client,
     isElectron,
     locale,
-    openSettings,
+    openManagement,
     selectMainView,
-    settingsOpen,
     startDraftSession,
     switchAppMode,
     togglePanel,
   ]);
 
+  useEffect(() => {
+    if (!pendingJump) return;
+    if (pendingJump.kind === "rich_chat") {
+      selectMainView("chat");
+      const firstSess = Object.values(useSessionStore.getState().summariesById)
+        .filter((s) => !s.archived)
+        .toSorted((a, b) => b.updatedAtMs - a.updatedAtMs)[0];
+      if (firstSess && client) {
+        void selectSession(client, firstSess.id, locale);
+      }
+    } else if (pendingJump.kind === "empty_hero") {
+      selectMainView("chat");
+      const targetBot = bots.find((b) => !b.isRemote)?.id ?? bots[0]?.id;
+      if (targetBot) startDraftSession(targetBot);
+    } else if (pendingJump.kind === "super_main") {
+      switchAppMode("super");
+    } else if (pendingJump.kind === "super_worker") {
+      switchAppMode("super");
+      const wkId =
+        pendingJump.workerId ?? useSuperStore.getState().state?.workers?.[0]?.workerId ?? null;
+      setSelectedWorkerId(wkId);
+    } else if (pendingJump.kind === "management") {
+      openManagement(pendingJump.section);
+    }
+    clearPendingJump();
+  }, [
+    bots,
+    clearPendingJump,
+    client,
+    locale,
+    openManagement,
+    pendingJump,
+    selectMainView,
+    selectSession,
+    setSelectedWorkerId,
+    startDraftSession,
+    switchAppMode,
+  ]);
+
+  const isModalManagement = activeView === "management";
+
   return (
     <div
-      className="flex h-screen w-screen flex-col overflow-hidden"
+      data-ui-id="AppShell"
+      className="flex h-dvh w-full flex-col overflow-hidden"
       style={{ background: "var(--pi-chrome)", color: "var(--pi-ink)" }}
     >
       <DesktopTitlebar
@@ -359,10 +416,11 @@ export function AppShell() {
           hideHeader={isElectron}
           appMode={appMode}
           activeView={activeView}
+          activeManagementSection={managementSection}
           onChangeAppMode={switchAppMode}
           onSelectChat={() => selectMainView("chat")}
           onSelectSuperMain={() => switchAppMode("super")}
-          onSelectFeature={(view) => selectMainView(view)}
+          onOpenManagement={openManagement}
           onToggleCollapse={() => setSidebarOpen((v) => !v)}
           onOpenSearch={() => setPaletteOpen(true)}
           onOpenCreateBot={(target) => {
@@ -370,16 +428,17 @@ export function AppShell() {
             setCreateBotOpen(true);
           }}
           onOpenBotSettings={(bot) => setSettingsBot(bot)}
-          onOpenSuperTeam={() => setSuperTeamDialogOpen(true)}
-          onOpenSettings={() => openSettings("general")}
         />
 
         <div
-          className={`flex min-h-0 min-w-0 flex-1 sm:pr-2 sm:pb-2 sm:pl-1 ${
-            isElectron ? "sm:pt-0" : "sm:pt-2"
+          className={`pi-shell-frame flex min-h-0 min-w-0 flex-1 ${
+            isElectron ? "sm:pt-0" : ""
           }`}
         >
-          <main className="pi-chat-container pi-inset-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:rounded-[14px]">
+          <main
+            data-ui-id="AppShell > MainCanvas"
+            className="pi-chat-container pi-inset-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          >
             {(sseLost || error) && (
               <div className="px-4 pt-2.5">
                 <NoticeBar
@@ -409,32 +468,30 @@ export function AppShell() {
             )}
 
             <div
-              key={activeView === "super" && selectedWorkerId ? `worker:${selectedWorkerId}` : activeView}
+              key={
+                activeView === "super" && selectedWorkerId
+                  ? `worker:${selectedWorkerId}`
+                  : activeView === "management" && !isModalManagement
+                    ? `management:${managementSection}`
+                    : appMode === "super"
+                      ? "super"
+                      : "chat"
+              }
               className="pi-view-enter flex min-h-0 min-w-0 flex-1 flex-col"
             >
-              {activeView === "super" ? (
-                selectedWorkerId ? (
-                  <WorkerWorkspace
-                    onOpenProvidersSettings={() => openSettings("providers")}
-                  />
-                ) : (
-                  <SuperWorkspace
-                    onOpenTeamDialog={() => setSuperTeamDialogOpen(true)}
-                    onOpenProvidersSettings={() => openSettings("providers")}
-                  />
-                )
-              ) : activeView === "timers" ||
-                activeView === "memory" ||
-                activeView === "skills" ||
-                activeView === "mcp" ? (
-                <FeatureWorkspaceView
-                  kind={activeView}
-                  timerScope={appMode}
+              {activeView === "management" && !isModalManagement ? (
+                <ManagementWorkspace
+                  section={managementSection}
+                  appMode={appMode}
+                  presentation="canvas"
+                  autoCheckUpdateTick={autoCheckUpdateTick}
+                  onSelectSection={openManagement}
                   onBack={() => setActiveView(appMode === "super" ? "super" : "chat")}
                   onOpenSession={(sid) => {
-                    if (!client) return;
                     selectMainView("chat");
-                    void selectSession(client, sid, locale);
+                    if (client && sid) {
+                      void selectSession(client, sid, locale);
+                    }
                   }}
                   onOpenSuperMain={() => switchAppMode("super")}
                   onOpenSuperWorker={(workerId) => {
@@ -442,10 +499,21 @@ export function AppShell() {
                     setSelectedWorkerId(workerId);
                   }}
                 />
+              ) : appMode === "super" ? (
+                selectedWorkerId ? (
+                  <WorkerWorkspace
+                    onOpenProvidersSettings={() => openManagement("providers")}
+                  />
+                ) : (
+                  <SuperWorkspace
+                    onOpenManagement={openManagement}
+                    onOpenProvidersSettings={() => openManagement("providers")}
+                  />
+                )
               ) : (
                 <ChatWorkspace
                   onOpenBotSettings={(bot) => setSettingsBot(bot)}
-                  onOpenProvidersSettings={() => openSettings("providers")}
+                  onOpenProvidersSettings={() => openManagement("providers")}
                 />
               )}
             </div>
@@ -458,37 +526,41 @@ export function AppShell() {
         </div>
       </div>
 
-      <SettingsModal
-        open={settingsOpen}
-        tab={settingsTab}
-        autoCheckUpdateTick={autoCheckUpdateTick}
-        onSelectTab={(tab) => openSettings(tab)}
-        onOpenChange={setSettingsOpen}
-        onOpenSession={() => {
-          selectMainView("chat");
-          setSettingsOpen(false);
-        }}
-      />
+      {isModalManagement && (
+        <ManagementWorkspace
+          section={managementSection}
+          appMode={appMode}
+          presentation="modal"
+          autoCheckUpdateTick={autoCheckUpdateTick}
+          onSelectSection={openManagement}
+          onBack={() => setActiveView(appMode === "super" ? "super" : "chat")}
+          onOpenSession={(sid) => {
+            selectMainView("chat");
+            if (client && sid) {
+              void selectSession(client, sid, locale);
+            }
+          }}
+          onOpenSuperMain={() => switchAppMode("super")}
+          onOpenSuperWorker={(workerId) => {
+            switchAppMode("super");
+            setSelectedWorkerId(workerId);
+          }}
+        />
+      )}
 
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
-        onOpenSettings={(tab = "general") => openSettings(tab)}
+        onOpenManagement={openManagement}
         onOpenCreateBot={() => {
           setCreateBotTargetDevice(null);
           setCreateBotOpen(true);
         }}
         onSelectChatView={() => {
-          setSettingsOpen(false);
           selectMainView("chat");
         }}
         onSelectSuperView={() => {
-          setSettingsOpen(false);
           switchAppMode("super");
-        }}
-        onSelectFeatureView={(view) => {
-          setSettingsOpen(false);
-          selectMainView(view);
         }}
       />
 
@@ -504,11 +576,6 @@ export function AppShell() {
       />
 
       <BotSettingsDialog bot={settingsBot} onClose={() => setSettingsBot(null)} />
-
-      <SuperTeamDialog
-        open={superTeamDialogOpen}
-        onOpenChange={setSuperTeamDialogOpen}
-      />
 
       {pendingDeletes.length > 0 && (
         <div className="fixed right-5 bottom-5 z-50 flex flex-col gap-2">

@@ -17,12 +17,14 @@ import {
 import {
   DESKTOP_IPC_CHANNELS,
   type BrowserBounds,
+  type BrowserPreferences,
   type DesktopBridge,
   type DesktopEnvInfo,
   type DesktopNavigateCommand,
   type DesktopNotificationPayload,
   type DesktopTrayStatePayload,
 } from "../shared/bridge.js";
+import { DesktopBrowserRpcServer } from "./browser-rpc.js";
 import { EmbeddedBrowserManager } from "./browser-view.js";
 import { clearDesktopCrashes, listDesktopCrashes, recordDesktopCrash } from "./crash-log.js";
 import { extractDeepLinkFromArgv, parseDeepLinkUrl } from "./deeplink.js";
@@ -166,6 +168,15 @@ const hostManager = new HostManager({
 let closeToTrayEnabled = loadCloseToTray(hostManager.homeDir);
 let notificationsEnabled = loadNotificationsEnabled(hostManager.homeDir);
 const browserManager = new EmbeddedBrowserManager();
+const browserRpcServer = new DesktopBrowserRpcServer(hostManager.homeDir, browserManager);
+hostManager.setExtraEnvProvider((): Record<string, string> => {
+  const bridgeEnv = browserRpcServer.getBridgeEnv();
+  if (!bridgeEnv) return {};
+  return {
+    SUPERPI_DESKTOP_BROWSER_URL: bridgeEnv.url,
+    SUPERPI_DESKTOP_BROWSER_TOKEN: bridgeEnv.token,
+  };
+});
 
 function focusMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
@@ -200,17 +211,22 @@ async function requestGracefulQuit(): Promise<void> {
   quitConfirmationInFlight = true;
   try {
     const activeCount = await hostManager.queryActiveRunCount();
-    if (activeCount > 0) {
+    if (activeCount === null || activeCount > 0) {
       const isEn = currentLocale === "en";
-      const message = isEn
-        ? `${activeCount} conversation task${activeCount > 1 ? "s are" : " is"} still running. Quitting now will stop active tasks.`
-        : `当前仍有 ${activeCount} 个对话任务正在运行，立即退出将中断这些任务。`;
+      const message =
+        activeCount === null
+          ? isEn
+            ? "Could not verify whether background tasks are still running. Quitting now may interrupt unfinished replies."
+            : "暂时无法确认后台是否仍有正在运行的任务，立即退出可能会中断未完成的回复。"
+          : isEn
+            ? `${activeCount} conversation task${activeCount > 1 ? "s are" : " is"} still running. Quitting now will stop active tasks.`
+            : `当前仍有 ${activeCount} 个对话任务正在运行，立即退出将中断这些任务。`;
       const detail = isEn
-        ? "Are you sure you want to quit Super PI?"
-        : "确认要退出 Super PI 吗？";
+        ? "Are you sure you want to quit Sora?"
+        : "确认要退出 Sora 吗？";
       const options: Electron.MessageBoxOptions = {
         type: "question",
-        title: isEn ? "Quit Super PI" : "退出 Super PI",
+        title: isEn ? "Quit Sora" : "退出 Sora",
         message,
         detail,
         buttons: isEn ? ["Cancel", "Quit"] : ["取消", "仍然退出"],
@@ -244,11 +260,11 @@ function refreshTrayUi(): void {
   if (trayState.activeRunsCount > 0) {
     tray.setToolTip(
       isEn
-        ? `Super PI — ${trayState.activeRunsCount} active task${trayState.activeRunsCount > 1 ? "s" : ""}`
-        : `Super PI — 正在运行 ${trayState.activeRunsCount} 个任务`,
+        ? `Sora — ${trayState.activeRunsCount} active task${trayState.activeRunsCount > 1 ? "s" : ""}`
+        : `Sora — 正在运行 ${trayState.activeRunsCount} 个任务`,
     );
   } else {
-    tray.setToolTip("Super PI");
+    tray.setToolTip("Sora");
   }
 }
 
@@ -270,7 +286,7 @@ function buildTrayMenu(): Menu {
 
   template.push(
     {
-      label: isEn ? "Show Super PI" : "显示 Super PI",
+      label: isEn ? "Show Sora" : "显示 Sora",
       click: () => focusMainWindow(),
     },
     {
@@ -301,7 +317,7 @@ function buildTrayMenu(): Menu {
         }),
     },
     {
-      label: isEn ? "Quit Super PI" : "退出 Super PI",
+      label: isEn ? "Quit Sora" : "退出 Sora",
       click: () => {
         void requestGracefulQuit();
       },
@@ -320,7 +336,7 @@ function createTray(): void {
   const img = nativeImage.createFromPath(iconPath);
   if (img.isEmpty()) return;
   tray = new Tray(img);
-  tray.setToolTip("Super PI");
+  tray.setToolTip("Sora");
   tray.setContextMenu(buildTrayMenu());
   tray.on("click", () => focusMainWindow());
 }
@@ -374,7 +390,7 @@ function createMainWindow(): void {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: "Super PI",
+    title: "Sora",
     icon: appIconPath ?? undefined,
     backgroundColor: initialBg,
     frame: isMac,
@@ -441,15 +457,18 @@ function createMainWindow(): void {
 
   win.webContents.on("did-start-loading", () => {
     rendererReady = false;
+    browserManager.destroy();
   });
 
   win.webContents.on("did-finish-load", () => {
     rendererReady = true;
+    browserManager.setHostWindow(win);
   });
 
   win.webContents.on("render-process-gone", (_event, details) => {
     if (details.reason === "clean-exit") return;
     rendererReady = false;
+    browserManager.destroy();
     const now = Date.now();
     recordDesktopCrash(hostManager.homeDir, {
       processType: "renderer",
@@ -474,10 +493,26 @@ function createMainWindow(): void {
     win.show();
   });
 
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedExternalUrl(url)) {
-      void shell.openExternal(url);
+  const openUrlByPreference = (url: string) => {
+    if (!isAllowedExternalUrl(url)) return;
+    let isLocal = false;
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+    } catch {
+      isLocal = false;
     }
+    const prefs = browserManager.getPreferences();
+    const target = isLocal ? prefs.localLinkTarget : prefs.externalLinkTarget;
+    if (target === "builtin" && !win.isDestroyed()) {
+      win.webContents.send(DESKTOP_IPC_CHANNELS.browserOpenTabRequested, url);
+      return;
+    }
+    void shell.openExternal(url);
+  };
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openUrlByPreference(url);
     return { action: "deny" };
   });
 
@@ -485,9 +520,7 @@ function createMainWindow(): void {
     const allowedOrigin = devUrl || APP_ORIGIN;
     if (!isAllowedAppNavigation(url, allowedOrigin)) {
       event.preventDefault();
-      if (isAllowedExternalUrl(url)) {
-        void shell.openExternal(url);
-      }
+      openUrlByPreference(url);
     }
   });
 
@@ -534,6 +567,7 @@ function createMainWindow(): void {
   }
 
   mainWindow = win;
+  browserManager.setHostWindow(win);
 }
 
 function registerIpcHandlers(): void {
@@ -669,7 +703,7 @@ function registerIpcHandlers(): void {
       }
       const iconPath = resolveIconPath(repoRoot, "icon.png");
       const notification = new Notification({
-        title: String(payload?.title || "Super PI"),
+        title: String(payload?.title || "Sora"),
         body: String(payload?.body || ""),
         ...(iconPath ? { icon: iconPath } : {}),
       });
@@ -793,6 +827,70 @@ function registerIpcHandlers(): void {
   ipcMain.handle(DESKTOP_IPC_CHANNELS.browserGetPageContext, async (_event, tabId?: string) =>
     browserManager.getPageContext(tabId),
   );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserPickElement, async (_event, tabId?: string) =>
+    browserManager.pickElement(tabId),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserCancelElementPick, async (_event, tabId?: string) =>
+    browserManager.cancelElementPick(tabId),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserCaptureScreenshot, async (_event, tabId?: string) =>
+    browserManager.captureScreenshot(tabId),
+  );
+  ipcMain.handle(
+    DESKTOP_IPC_CHANNELS.browserFindInPage,
+    async (
+      _event,
+      text: string,
+      options?: { forward?: boolean; findNext?: boolean; tabId?: string },
+    ) => {
+      browserManager.findInPage(String(text ?? ""), options);
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserStopFindInPage, async (_event, tabId?: string) => {
+    browserManager.stopFindInPage(tabId);
+  });
+  ipcMain.handle(
+    DESKTOP_IPC_CHANNELS.browserSetZoom,
+    async (_event, factor: number, tabId?: string) => browserManager.setZoom(Number(factor), tabId),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserGetZoom, async (_event, tabId?: string) =>
+    browserManager.getZoom(tabId),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserPrint, async (_event, tabId?: string) => {
+    browserManager.print(tabId);
+  });
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserGetPreferences, async () =>
+    browserManager.getPreferences(),
+  );
+  ipcMain.handle(
+    DESKTOP_IPC_CHANNELS.browserUpdatePreferences,
+    async (_event, patch: Partial<BrowserPreferences>) =>
+      browserManager.updatePreferences(patch ?? {}),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserGetHistory, async (_event, query?: string) =>
+    browserManager.getHistory(query),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserDeleteHistoryItem, async (_event, id: string) =>
+    browserManager.deleteHistoryItem(String(id ?? "")),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserClearHistory, async () => {
+    browserManager.clearHistory();
+  });
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserGetDownloads, async () =>
+    browserManager.getDownloads(),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserClearDownloads, async () => {
+    browserManager.clearDownloads();
+  });
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserOpenDownload, async (_event, savePath: string) =>
+    browserManager.openDownload(String(savePath ?? "")),
+  );
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserStopAgentControl, async () => {
+    browserManager.stopAgentControl();
+  });
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.browserResumeAgentControl, async () => {
+    browserManager.resumeAgentControl();
+  });
   ipcMain.handle(DESKTOP_IPC_CHANNELS.browserGetStorageSummary, async () =>
     browserManager.getStorageSummary(),
   );
@@ -816,6 +914,8 @@ if (initialDeepLink) {
   if (initialCmd) pendingNavigateCommand = initialCmd;
 }
 
+app.setName("Sora");
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
@@ -836,7 +936,10 @@ if (!gotSingleInstanceLock) {
 
   void app.whenReady().then(() => {
     if (app.isPackaged) {
-      app.setAsDefaultProtocolClient(APP_SCHEME);
+      const registered = app.setAsDefaultProtocolClient(APP_SCHEME);
+      if (!registered) {
+        console.warn(`[desktop] failed to register default protocol client for ${APP_SCHEME}://`);
+      }
     }
     configureApplicationMenu();
     if (!process.env.SUPERPI_DEV_URL) {
@@ -846,7 +949,12 @@ if (!gotSingleInstanceLock) {
     createTray();
     createMainWindow();
 
-    void hostManager.ensureConnected().catch(() => undefined);
+    void browserRpcServer
+      .start()
+      .catch((err) => console.warn("[desktop] failed to start browser RPC server:", err))
+      .finally(() => {
+        void hostManager.ensureConnected().catch(() => undefined);
+      });
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -874,6 +982,7 @@ if (!gotSingleInstanceLock) {
       .flushCookies()
       .catch(() => undefined)
       .then(() => {
+        browserRpcServer.stop();
         browserManager.destroy();
         return hostManager.shutdownIfOwned();
       })

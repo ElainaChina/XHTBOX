@@ -7,7 +7,7 @@
     <string name="floating_settings_permission_missing">未授予</string>
 
 
-    <string name="floating_bubble_description">PI</string>
+    <string name="floating_bubble_description">Sora</string>
     <string name="floating_bubble_pending">%1$d 项待处理</string>
 
     <string name="floating_card_question">需要回答</string>
@@ -23,9 +23,9 @@
     <string name="floating_tracking_tool">工具 · %1$s</string>
     <string name="floating_tracking_thinking">思考 · %1$s</string>
 
-    <string name="floating_panel_title">PI</string>
+    <string name="floating_panel_title">Sora</string>
     <string name="floating_panel_close">收起面板</string>
-    <string name="floating_panel_open_app">进入 PI</string>
+    <string name="floating_panel_open_app">进入 Sora</string>
     <string name="floating_panel_remove_completed">移除这条已完成</string>
     <string name="floating_panel_running">正在运行</string>
     <string name="floating_panel_questions">待回答</string>
@@ -36,8 +36,8 @@
     <string name="floating_preview_starting">虚拟屏启动中…</string>
     <string name="floating_preview_failed">虚拟屏启动失败</string>
     <string name="floating_preview_waiting">等待画面…</string>
-    <string name="floating_preview_auto_hint">虚拟屏已启动，长按 PI 可以查看或关闭预览</string>
-    <string name="floating_panel_empty">PI 暂无会话动态</string>
+    <string name="floating_preview_auto_hint">虚拟屏已启动，长按 Sora 可以查看或关闭预览</string>
+    <string name="floating_panel_empty">Sora 暂无会话动态</string>
 
     <string name="floating_activity_thinking">正在思考…</string>
     <string name="floating_activity_retrying">正在重试（第 %1$d 次）…</string>

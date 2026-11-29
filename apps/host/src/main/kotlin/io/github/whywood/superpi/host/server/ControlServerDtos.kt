@@ -137,12 +137,28 @@ data class SaveAgentDocRequest(
 )
 
 @Serializable
+data class BotCapabilityPluginDto(
+    val id: String,
+    val name: String,
+)
+
+@Serializable
 data class BotPolicyDto(
     val allCapabilities: Boolean = true,
     val skills: List<String> = emptyList(),
+    val plugins: List<String> = emptyList(),
     val mcpServers: List<String> = emptyList(),
     val availableSkills: List<String> = emptyList(),
+    val availablePlugins: List<BotCapabilityPluginDto> = emptyList(),
     val availableMcpServers: List<String> = emptyList(),
+    val screenTools: Boolean = false,
+    val screenToolsSupported: Boolean = false,
+    val screenToolsReady: Boolean = false,
+    val miniappTools: Boolean = false,
+    val miniappToolsSupported: Boolean = false,
+    val browserTools: Boolean = false,
+    val browserToolsSupported: Boolean = false,
+    val browserToolsReady: Boolean = false,
     val memoryScope: String = "personal",
     val memoryDispatch: Boolean = false,
     val superEnabled: Boolean = false,
@@ -152,7 +168,11 @@ data class BotPolicyDto(
 data class UpdateBotPolicyRequest(
     val allCapabilities: Boolean? = null,
     val skills: List<String>? = null,
+    val plugins: List<String>? = null,
     val mcpServers: List<String>? = null,
+    val screenTools: Boolean? = null,
+    val miniappTools: Boolean? = null,
+    val browserTools: Boolean? = null,
     val memoryScope: String? = null,
     val memoryDispatch: Boolean? = null,
     val superEnabled: Boolean? = null,
@@ -166,6 +186,7 @@ data class RelayStatusDto(
     val deviceId: String? = null,
     val deviceName: String? = null,
     val allowRemote: Boolean = true,
+    val superHostDeviceId: String? = null,
 )
 
 @Serializable
@@ -178,6 +199,7 @@ data class RelayDeviceDto(
     val botCount: Int,
     val capabilities: List<String> = emptyList(),
     val isSelf: Boolean = false,
+    val isSuperHost: Boolean = false,
 )
 
 @Serializable
@@ -576,6 +598,7 @@ data class WorkerDto(
     val deviceId: String? = null,
     val deviceName: String? = null,
     val isRemote: Boolean = false,
+    val isLocalDevice: Boolean = true,
     val pendingQuestion: PendingQuestionDto? = null,
     val pendingApproval: PendingToolApprovalDto? = null,
     val steps: List<WorkerStepDto> = emptyList(),
@@ -607,13 +630,18 @@ data class SuperTeamBotDto(
     val deviceId: String? = null,
     val deviceName: String = "",
     val isRemote: Boolean = false,
+    val isLocalDevice: Boolean = false,
     val online: Boolean = true,
     val supportsSuperWorker: Boolean = true,
     val enabledInSuper: Boolean = false,
     val usedWorkerSlots: Int = 0,
     val maxWorkerSlots: Int = 3,
     val skills: List<String> = emptyList(),
+    val plugins: List<String> = emptyList(),
     val mcpServers: List<String> = emptyList(),
+    val screenTools: Boolean = false,
+    val miniappTools: Boolean = false,
+    val memoryDispatch: Boolean = false,
     val memoryScope: String = "personal",
 )
 
@@ -626,7 +654,7 @@ data class SetSuperTeamRequest(
 @Serializable
 data class SuperSettingsDto(
     val maxConcurrentWorkers: Int = 5,
-    val workerMaxSlotsPerBot: Int = 3,
+    val workerMaxSlotsPerBot: Int = io.github.whywood.superpi.runtime.SuperRuntime.MAX_WORKERS_PER_BOT,
     val workerIdleCleanupMinutes: Int = 5,
     val workerStallTimeoutMinutes: Int = 10,
     val questionTimeoutMinutes: Int = 3,
@@ -652,6 +680,56 @@ data class UpdateSuperSettingsRequest(
 )
 
 @Serializable
+data class SuperHostStatusDto(
+    val mode: String,
+    val selfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+    val hostDeviceId: String? = null,
+    val hostDeviceName: String = "",
+    val hostPlatform: String = "",
+    val epoch: Long = 0L,
+    val hostOnline: Boolean = true,
+    val lastSyncedAt: Long? = null,
+    val notice: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class SuperHostCandidateDto(
+    val deviceId: String,
+    val name: String,
+    val platform: String,
+    val online: Boolean,
+    val supportsSuperHost: Boolean,
+    val isSelf: Boolean,
+    val isCurrentHost: Boolean,
+    val lastSeen: Long = 0L,
+)
+
+@Serializable
+data class SuperHostResponseDto(
+    val status: SuperHostStatusDto,
+    val candidates: List<SuperHostCandidateDto> = emptyList(),
+)
+
+@Serializable
+data class SwitchSuperHostRequest(
+    val targetDeviceId: String,
+    val abortIfBusy: Boolean = false,
+)
+
+@Serializable
+data class SwitchSuperHostResponse(
+    val ok: Boolean,
+    val needsBusyConfirmation: Boolean = false,
+    val busyHostName: String? = null,
+    val hostDeviceId: String? = null,
+    val epoch: Long? = null,
+    val modelFallbackNotice: String? = null,
+    val error: String? = null,
+    val code: String? = null,
+)
+
+@Serializable
 data class SuperStateResponse(
     val busy: Boolean,
     val ready: Boolean,
@@ -667,6 +745,7 @@ data class SuperStateResponse(
     val pendingQuestion: PendingQuestionDto? = null,
     val messages: List<MessageDto> = emptyList(),
     val workers: List<WorkerDto> = emptyList(),
+    val hostStatus: SuperHostStatusDto? = null,
 )
 
 @Serializable
@@ -1030,34 +1109,41 @@ internal fun AssistantMessage.toDto(): MessageDto = MessageDto(
     },
 )
 
-internal fun WorkerRunRecord.toDto(pendingApproval: PendingToolApproval? = null): WorkerDto = WorkerDto(
-    workerId = workerId,
-    botId = botId,
-    botName = botName,
-    title = title,
-    status = status.name.lowercase(),
-    lastOutcome = lastOutcome.name.lowercase(),
-    turnCount = turnCount,
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-    lastSummary = lastSummary,
-    lastError = lastError,
-    activeStepText = activeStepText,
-    deviceId = deviceId,
-    deviceName = deviceName.takeIf { it.isNotBlank() },
-    isRemote = isRemote,
-    pendingQuestion = pendingQuestion?.toDto(),
-    pendingApproval = pendingApproval?.toDto(),
-    steps = steps.map { s ->
-        WorkerStepDto(
-            label = s.toolName,
-            status = s.status.name.lowercase(),
-            outputPreview = s.outputPreview,
-            isError = s.isError,
-            updatedAt = s.updatedAt,
-        )
-    },
-)
+internal fun WorkerRunRecord.toDto(
+    pendingApproval: PendingToolApproval? = null,
+    selfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+): WorkerDto {
+    val local = isOnDevice(selfDeviceId)
+    return WorkerDto(
+        workerId = workerId,
+        botId = botId,
+        botName = botName,
+        title = title,
+        status = status.name.lowercase(),
+        lastOutcome = lastOutcome.name.lowercase(),
+        turnCount = turnCount,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        lastSummary = lastSummary,
+        lastError = lastError,
+        activeStepText = activeStepText,
+        deviceId = deviceId,
+        deviceName = deviceName.takeIf { it.isNotBlank() },
+        isRemote = !local,
+        isLocalDevice = local,
+        pendingQuestion = pendingQuestion?.toDto(),
+        pendingApproval = pendingApproval?.toDto(),
+        steps = steps.map { s ->
+            WorkerStepDto(
+                label = s.toolName,
+                status = s.status.name.lowercase(),
+                outputPreview = s.outputPreview,
+                isError = s.isError,
+                updatedAt = s.updatedAt,
+            )
+        },
+    )
+}
 
 internal fun PendingToolApproval.toDto(): PendingToolApprovalDto = PendingToolApprovalDto(
     id = id,
@@ -1104,24 +1190,34 @@ internal fun QueuedInput.toDto(): QueuedInputDto = QueuedInputDto(
     text = text,
 )
 
-internal fun BotBlueprint.toTeamDto(): SuperTeamBotDto = SuperTeamBotDto(
-    ref = ref,
-    botId = botId,
-    name = name,
-    avatar = avatar,
-    intro = intro,
-    deviceId = deviceId,
-    deviceName = deviceName,
-    isRemote = isRemote,
-    online = online,
-    supportsSuperWorker = supportsSuperWorker,
-    enabledInSuper = enabledInSuper,
-    usedWorkerSlots = usedWorkerSlots,
-    maxWorkerSlots = maxWorkerSlots,
-    skills = capabilities.skills,
-    mcpServers = capabilities.mcpServers,
-    memoryScope = capabilities.memoryScope.wire.lowercase(),
-)
+internal fun BotBlueprint.toTeamDto(
+    selfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+): SuperTeamBotDto {
+    val local = isOnDevice(selfDeviceId)
+    return SuperTeamBotDto(
+        ref = ref,
+        botId = botId,
+        name = name,
+        avatar = avatar,
+        intro = intro,
+        deviceId = deviceId,
+        deviceName = deviceName,
+        isRemote = !local,
+        isLocalDevice = local,
+        online = online,
+        supportsSuperWorker = supportsSuperWorker,
+        enabledInSuper = enabledInSuper,
+        usedWorkerSlots = usedWorkerSlots,
+        maxWorkerSlots = maxWorkerSlots,
+        skills = capabilities.skills,
+        plugins = capabilities.plugins,
+        mcpServers = capabilities.mcpServers,
+        screenTools = capabilities.screenTools,
+        miniappTools = capabilities.miniappTools,
+        memoryDispatch = capabilities.memoryDispatch,
+        memoryScope = capabilities.memoryScope.wire.lowercase(),
+    )
+}
 
 internal fun HostSuperSettings.toDto(): SuperSettingsDto = SuperSettingsDto(
     maxConcurrentWorkers = maxConcurrentWorkers,
@@ -1134,6 +1230,43 @@ internal fun HostSuperSettings.toDto(): SuperSettingsDto = SuperSettingsDto(
     workerJobWake = workerJobWake,
     workerCompactionOverrideEnabled = workerCompactionOverrideEnabled,
     workerCompactionTriggerPercent = workerCompactionTriggerPercent,
+)
+
+internal fun io.github.whywood.superpi.runtime.SuperRuntimeSettings.toDto(): SuperSettingsDto = SuperSettingsDto(
+    maxConcurrentWorkers = maxConcurrentWorkers,
+    workerMaxSlotsPerBot = maxSlotsPerBot,
+    workerIdleCleanupMinutes = (idleEvictMs / 60_000L).toInt().coerceIn(5, 1440),
+    workerStallTimeoutMinutes = (stallTimeoutMs / 60_000L).toInt().coerceIn(0, 60),
+    questionTimeoutMinutes = (questionTimeoutMs / 60_000L).toInt().coerceIn(0, 60),
+    coalesceWindowMs = coalesceWindowMs,
+    receiptMaxChars = receiptMaxChars,
+    workerJobWake = workerJobWake,
+    workerCompactionOverrideEnabled = workerCompactionOverrideEnabled,
+    workerCompactionTriggerPercent = workerCompactionTriggerPercent,
+)
+
+internal fun io.github.whywood.superpi.runtime.SuperHostStatus.toDto(): SuperHostStatusDto = SuperHostStatusDto(
+    mode = mode.name.lowercase(),
+    selfDeviceId = selfDeviceId,
+    hostDeviceId = hostDeviceId,
+    hostDeviceName = hostDeviceName,
+    hostPlatform = hostPlatform,
+    epoch = epoch,
+    hostOnline = hostOnline,
+    lastSyncedAt = lastSyncedAt,
+    notice = notice,
+    error = error,
+)
+
+internal fun io.github.whywood.superpi.runtime.SuperHostCandidate.toDto(): SuperHostCandidateDto = SuperHostCandidateDto(
+    deviceId = deviceId,
+    name = name,
+    platform = platform,
+    online = online,
+    supportsSuperHost = supportsSuperHost,
+    isSelf = isSelf,
+    isCurrentHost = isCurrentHost,
+    lastSeen = lastSeen,
 )
 
 private val ALLOWED_IMAGE_MIMES = setOf("image/png", "image/jpeg", "image/webp", "image/gif")

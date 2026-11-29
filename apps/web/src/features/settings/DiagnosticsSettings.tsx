@@ -12,7 +12,7 @@ import {
 } from "../../platform/bridge";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
-import { Badge, Button, Card, NoticeBar, Skeleton, Switch } from "../../ui";
+import { Button, Card, NoticeBar, Skeleton, StatusDot, Switch } from "../../ui";
 import { BrandIcon, PiBrandMark } from "../shared/BrandAssets";
 
 const RELEASES_PAGE_URL = "https://github.com/Sadami3066/SuperPI/releases/latest";
@@ -147,10 +147,9 @@ export function DiagnosticsSettings({
             style={{ background: "var(--pi-paper)", border: "1px solid var(--pi-canvas-border)" }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Badge tone="accent">
-                  {t("about.updateAvailable", { version: updateResult.latestVersion || "" })}
-                </Badge>
+              <div className="flex items-center gap-2 text-[12.5px] font-medium" style={{ color: "var(--pi-accent)" }}>
+                <StatusDot tone="accent" />
+                <span>{t("about.updateAvailable", { version: updateResult.latestVersion || "" })}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 {updateResult.releaseUrl && (
@@ -271,7 +270,7 @@ export function DiagnosticsSettings({
             <Card key={`${item.category}-${item.name}-${idx}`} className="space-y-1.5 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Badge
+                  <StatusDot
                     tone={
                       item.status === "PASS"
                         ? "success"
@@ -279,11 +278,22 @@ export function DiagnosticsSettings({
                           ? "warning"
                           : "danger"
                     }
-                  >
-                    {formatDiagStatus(item.status, t)}
-                  </Badge>
+                  />
                   <span className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
                     {item.name}
+                  </span>
+                  <span
+                    className="text-[11.5px] font-medium"
+                    style={{
+                      color:
+                        item.status === "PASS"
+                          ? "var(--pi-success)"
+                          : item.status === "WARN"
+                            ? "var(--pi-warning)"
+                            : "var(--pi-danger)",
+                    }}
+                  >
+                    {formatDiagStatus(item.status, t)}
                   </span>
                 </div>
                 <span className="text-[11px]" style={{ color: "var(--pi-ink-tertiary)" }}>
@@ -360,10 +370,7 @@ export function DiagnosticsSettings({
           </p>
         </div>
 
-        <div
-          className="space-y-1 pt-3"
-          style={{ borderTop: "1px solid var(--pi-canvas-border)" }}
-        >
+        <div className="space-y-1 pt-2">
           <div className="text-[13.5px] font-semibold" style={{ color: "var(--pi-ink)" }}>
             {t("about.privacyTitle")}
           </div>

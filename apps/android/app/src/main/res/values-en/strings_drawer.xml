@@ -59,8 +59,9 @@
     <string name="bot_avatar_crop_hint">Drag and pinch to frame the avatar</string>
     <string name="bot_avatar_crop_failed">This image can\'t be read</string>
     <string name="bot_avatar_crop_confirm">Done</string>
-    <string name="bot_avatar_choose">Choose image</string>
-    <string name="bot_avatar_change">Change image</string>
+    <string name="bot_avatar_choose">Custom photo</string>
+    <string name="bot_avatar_change">Change photo</string>
+    <string name="bot_avatar_presets">Default avatars</string>
     <string name="bot_avatar_use_default">Reset avatar</string>
     <string name="bot_intro">Intro</string>
     <string name="bot_intro_placeholder">One line about what it is good at</string>
@@ -79,6 +80,8 @@
     <string name="bot_tools">Tools</string>
     <string name="bot_tools_screen">Screen tools</string>
     <string name="bot_tools_miniapp">Mini app tools</string>
+    <string name="bot_tools_browser">Browser control</string>
+    <string name="bot_tools_browser_not_ready">Enable and open the desktop built-in browser to take effect</string>
     <string name="bot_tools_screen_permission">Requires higher-level control in System Access</string>
     <string name="bot_memory_section">Personal memory</string>
     <string name="bot_memory_scope">Memory scope</string>

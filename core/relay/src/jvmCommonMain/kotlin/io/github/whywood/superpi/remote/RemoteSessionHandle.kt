@@ -96,7 +96,7 @@ data class RemotePendingModelSelection(
 class RemoteSessionHandle internal constructor(
     private val target: RemoteSessionTarget,
     private val transport: RemoteAgentTransport,
-    private val mirror: RemoteMirrorSession,
+    private val mirror: RemoteSessionCache,
     injectedScope: CoroutineScope? = null,
     private val reconnectGraceMillis: Long = RECONNECT_GRACE_MILLIS,
     private val questionCenter: QuestionCenter? = null,
@@ -266,7 +266,7 @@ class RemoteSessionHandle internal constructor(
     override fun removeQueuedInput(text: String, behavior: QueueBehavior): Boolean = false
 
     override fun canRetryLastAssistant(): Boolean {
-        if (closed || activeTurn != null || passiveTurn != null) return false
+        if (closed || activeTurn != null || passiveTurn != null || peerSessionGone) return false
         if (pendingFailedPrompt != null) return true
         if (peerSessionId == null) return false
         if (!transport.supportsPeerCapability(target.deviceId, RemoteBotControlClient.CAP_SESSION_CONTROLS)) {
@@ -898,6 +898,7 @@ class RemoteSessionHandle internal constructor(
     private suspend fun rememberPeerSession(result: JsonObject?) {
         val returned = (result?.get("sessionId") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return
         pendingModelSelection = null
+        peerSessionGone = false
         if (returned == peerSessionId) return
         peerSessionId = returned
         mirror.appendRemoteMapping(target.deviceId, target.botId, returned)
@@ -910,13 +911,16 @@ class RemoteSessionHandle internal constructor(
     private fun markPeerSessionGone() {
         peerSessionGone = true
         passiveLastSeq = -1L
+        passiveWatchRouteId = null
+        passiveEpochJob?.cancel()
+        passiveWatchJob?.cancel()
     }
 
     private fun sessionGoneMessage(): String =
         "This conversation was deleted on ${target.deviceName}."
 
     private fun startPassiveWatchIfNeeded() {
-        if (closed || onPassiveRuntimeEvent == null || peerSessionId == null) return
+        if (closed || peerSessionGone || onPassiveRuntimeEvent == null || peerSessionId == null) return
         if (passiveWatchJob?.isActive == true) return
         passiveWatchJob = scope.launch { runPassiveSubscriptionLoop() }
     }
@@ -938,7 +942,7 @@ class RemoteSessionHandle internal constructor(
     }
 
     private suspend fun runPassiveSubscriptionLoop() {
-        while (!closed && currentCoroutineContext().isActive) {
+        while (!closed && !peerSessionGone && currentCoroutineContext().isActive) {
             if (activeTurn != null || peerSessionId == null) {
                 if (passiveWake.receiveCatching().isClosed) return
                 continue

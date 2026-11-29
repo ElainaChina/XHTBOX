@@ -2,7 +2,11 @@ package io.github.whywood.superpi.host.server
 
 import io.github.whywood.superpi.data.SkillArchiveResult
 import io.github.whywood.superpi.host.core.SuperPiController
+import io.github.whywood.superpi.remote.RemoteSuperCallException
+import io.github.whywood.superpi.runtime.SuperHostMode
 import io.github.whywood.superpi.runtime.SuperRuntime
+import io.github.whywood.superpi.runtime.SuperTimerItem
+import io.github.whywood.superpi.runtime.SuperTimerSaveRequest
 import io.github.whywood.superpi.runtime.Timer
 import io.github.whywood.superpi.runtime.TimerPatch
 import io.github.whywood.superpi.runtime.TimerTrigger
@@ -689,16 +693,44 @@ internal fun Route.installSkillMcpTimerRoutes(
     // ── Timers ───────────────────────────────────────────────────────────────
     get("/v1/timers") {
         val scopeParam = call.request.queryParameters["scope"]?.trim()?.lowercase()
-        val list = controller.timerService.list()
+        val hostMode = controller.superOrchestrator.hostStatus.value.mode
+        val isRemoteSuper = hostMode == SuperHostMode.REMOTE_CLIENT ||
+            hostMode == SuperHostMode.REMOTE_OFFLINE ||
+            hostMode == SuperHostMode.HANDOVER_SWITCHING
+        if (scopeParam == "super" && isRemoteSuper) {
+            if (hostMode != SuperHostMode.REMOTE_CLIENT) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+                return@get
+            }
+            try {
+                call.respond(controller.superOrchestrator.listSuperTimers().map { it.toTimerDto() })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@get
+        }
+        val localList = controller.timerService.list()
             .filter { timer ->
                 when (scopeParam) {
                     "super" -> SuperRuntime.isSuperManagedSessionId(timer.sessionId)
                     "pi" -> !SuperRuntime.isSuperManagedSessionId(timer.sessionId)
-                    else -> true
+                    else -> !isRemoteSuper || !SuperRuntime.isSuperManagedSessionId(timer.sessionId)
                 }
             }
             .map { it.toDto() }
-        call.respond(list)
+        val combined = if (scopeParam == null && hostMode == SuperHostMode.REMOTE_CLIENT) {
+            val remoteSuper = runCatching {
+                controller.superOrchestrator.listSuperTimers().map { it.toTimerDto() }
+            }.getOrDefault(emptyList())
+            localList + remoteSuper
+        } else {
+            localList
+        }
+        call.respond(combined)
     }
 
     post("/v1/timers") {
@@ -719,6 +751,36 @@ internal fun Route.installSkillMcpTimerRoutes(
                 call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(err))
                 return@post
             }
+        }
+        val reqSessionId = req.sessionId?.trim()?.takeIf { it.isNotEmpty() }
+        val hostMode = controller.superOrchestrator.hostStatus.value.mode
+        val isRemoteSuper = hostMode == SuperHostMode.REMOTE_CLIENT ||
+            hostMode == SuperHostMode.REMOTE_OFFLINE ||
+            hostMode == SuperHostMode.HANDOVER_SWITCHING
+        if (reqSessionId != null && SuperRuntime.isSuperManagedSessionId(reqSessionId) && isRemoteSuper) {
+            if (hostMode != SuperHostMode.REMOTE_CLIENT) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+                return@post
+            }
+            try {
+                val created = controller.superOrchestrator.saveSuperTimer(
+                    id = null,
+                    request = req.toSuperTimerSaveRequest(reqSessionId),
+                ) ?: run {
+                    call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Target Super session not found"))
+                    return@post
+                }
+                call.respond(HttpStatusCode.Created, created.toTimerDto())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: IllegalArgumentException) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(err.message ?: "Invalid timer"))
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@post
         }
         val (sessionId, sessionFile, cwd) = resolveTimerTargetSession(controller, req.botId, req.sessionId)
             ?: run {
@@ -755,6 +817,48 @@ internal fun Route.installSkillMcpTimerRoutes(
                 return@put
             }
         }
+        val reqSessionId = req.sessionId?.trim()?.takeIf { it.isNotEmpty() }
+        val localPiMatch = controller.timerService.list().any {
+            it.id == id && !SuperRuntime.isSuperManagedSessionId(it.sessionId)
+        }
+        val hostMode = controller.superOrchestrator.hostStatus.value.mode
+        val isRemoteSuper = hostMode == SuperHostMode.REMOTE_CLIENT ||
+            hostMode == SuperHostMode.REMOTE_OFFLINE ||
+            hostMode == SuperHostMode.HANDOVER_SWITCHING
+        val targetsRemoteSuper = isRemoteSuper && (
+            (reqSessionId != null && SuperRuntime.isSuperManagedSessionId(reqSessionId)) ||
+                !localPiMatch
+            )
+        if (targetsRemoteSuper && (!localPiMatch || reqSessionId != null)) {
+            if (hostMode != SuperHostMode.REMOTE_CLIENT) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+                return@put
+            }
+            try {
+                val updated = controller.superOrchestrator.saveSuperTimer(
+                    id = id,
+                    request = req.toSuperTimerSaveRequest(reqSessionId ?: SuperRuntime.SUPER_THREAD_SESSION_ID),
+                )
+                if (updated == null) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Timer not found: $id"))
+                } else {
+                    call.respond(updated.toTimerDto())
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: IllegalArgumentException) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(err.message ?: "Invalid timer"))
+            } catch (err: RemoteSuperCallException) {
+                if (err.error.code == "not_found") {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Timer not found: $id"))
+                } else {
+                    call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+                }
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@put
+        }
         val rebindRequested = !req.sessionId.isNullOrBlank() || !req.botId.isNullOrBlank()
         val reboundTarget = if (rebindRequested) {
             resolveTimerTargetSession(controller, req.botId, req.sessionId) ?: run {
@@ -790,6 +894,38 @@ internal fun Route.installSkillMcpTimerRoutes(
     post("/v1/timers/{id}/toggle") {
         val id = call.parameters["id"].orEmpty().trim()
         val req = call.receive<ToggleTimerRequest>()
+        val localPiMatch = controller.timerService.list().any {
+            it.id == id && !SuperRuntime.isSuperManagedSessionId(it.sessionId)
+        }
+        val hostMode = controller.superOrchestrator.hostStatus.value.mode
+        val isRemoteSuper = hostMode == SuperHostMode.REMOTE_CLIENT ||
+            hostMode == SuperHostMode.REMOTE_OFFLINE ||
+            hostMode == SuperHostMode.HANDOVER_SWITCHING
+        if (!localPiMatch && isRemoteSuper) {
+            if (hostMode != SuperHostMode.REMOTE_CLIENT) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+                return@post
+            }
+            try {
+                val updated = controller.superOrchestrator.toggleSuperTimer(id, req.enabled)
+                if (updated == null) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Timer not found: $id"))
+                } else {
+                    call.respond(updated.toTimerDto())
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                if (err.error.code == "not_found") {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Timer not found: $id"))
+                } else {
+                    call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+                }
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@post
+        }
         try {
             val updated = controller.timerService.update(id, TimerPatch(enabled = req.enabled))
             if (updated == null) {
@@ -804,6 +940,35 @@ internal fun Route.installSkillMcpTimerRoutes(
 
     post("/v1/timers/{id}/run-now") {
         val id = call.parameters["id"].orEmpty().trim()
+        val localPiMatch = controller.timerService.list().any {
+            it.id == id && !SuperRuntime.isSuperManagedSessionId(it.sessionId)
+        }
+        val hostMode = controller.superOrchestrator.hostStatus.value.mode
+        val isRemoteSuper = hostMode == SuperHostMode.REMOTE_CLIENT ||
+            hostMode == SuperHostMode.REMOTE_OFFLINE ||
+            hostMode == SuperHostMode.HANDOVER_SWITCHING
+        if (!localPiMatch && isRemoteSuper) {
+            if (hostMode != SuperHostMode.REMOTE_CLIENT) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+                return@post
+            }
+            try {
+                val ok = controller.superOrchestrator.runSuperTimerNow(id)
+                if (!ok) {
+                    call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Timer run failed"))
+                } else {
+                    call.respond(HealthResponse(ok = true))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                val status = if (err.error.code == "not_found") HttpStatusCode.NotFound else HttpStatusCode.BadGateway
+                call.respond(status, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@post
+        }
         val res = controller.timerService.runNow(id)
         res.fold(
             onSuccess = { call.respond(HealthResponse(ok = true)) },
@@ -815,6 +980,34 @@ internal fun Route.installSkillMcpTimerRoutes(
 
     delete("/v1/timers/{id}") {
         val id = call.parameters["id"].orEmpty().trim()
+        val localPiMatch = controller.timerService.list().any {
+            it.id == id && !SuperRuntime.isSuperManagedSessionId(it.sessionId)
+        }
+        val hostMode = controller.superOrchestrator.hostStatus.value.mode
+        val isRemoteSuper = hostMode == SuperHostMode.REMOTE_CLIENT ||
+            hostMode == SuperHostMode.REMOTE_OFFLINE ||
+            hostMode == SuperHostMode.HANDOVER_SWITCHING
+        if (!localPiMatch && isRemoteSuper) {
+            if (hostMode != SuperHostMode.REMOTE_CLIENT) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+                return@delete
+            }
+            try {
+                val ok = controller.superOrchestrator.deleteSuperTimer(id)
+                if (!ok) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Timer not found: $id"))
+                } else {
+                    call.respond(HealthResponse(ok = true))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@delete
+        }
         val ok = controller.timerService.delete(id)
         if (!ok) {
             call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Timer not found: $id"))
@@ -1038,3 +1231,33 @@ private fun Timer.toDto(): TimerDto = when (val tr = trigger) {
         lastError = lastError?.name,
     )
 }
+
+private fun SuperTimerItem.toTimerDto(): TimerDto = TimerDto(
+    id = id,
+    name = name,
+    prompt = prompt,
+    triggerType = triggerType,
+    date = date,
+    time = time,
+    days = days,
+    cronExpression = cronExpression,
+    enabled = enabled,
+    sessionId = sessionId,
+    cwd = cwd,
+    nextRunAt = nextRunAt,
+    lastDeliveredAt = lastDeliveredAt,
+    lastError = lastError,
+)
+
+private fun SaveTimerRequest.toSuperTimerSaveRequest(resolvedSessionId: String): SuperTimerSaveRequest =
+    SuperTimerSaveRequest(
+        name = name.trim(),
+        prompt = prompt.trim(),
+        triggerType = triggerType.trim().lowercase(),
+        date = date?.trim()?.takeIf { it.isNotEmpty() },
+        time = time?.trim()?.takeIf { it.isNotEmpty() },
+        days = days,
+        cronExpression = cronExpression?.trim()?.takeIf { it.isNotEmpty() },
+        enabled = enabled,
+        sessionId = resolvedSessionId,
+    )

@@ -16,6 +16,8 @@ export const RELAY_CAPABILITIES = [
   'present-artifacts',
   'memory-v3',
   'super-worker',
+  'super-host',
+  'mesh-v2',
 ] as const
 export type RelayCapability = (typeof RELAY_CAPABILITIES)[number]
 
@@ -88,6 +90,41 @@ export const ROUTE_METHODS = [
   'worker.delete',
   'worker.compact',
   'worker.set_model',
+  'worker.tool_approval',
+  'super.state',
+  'super.subscribe',
+  'super.prompt',
+  'super.abort',
+  'super.compact',
+  'super.reset',
+  'super.question',
+  'super.models',
+  'super.set_model',
+  'super.set_thinking',
+  'super.team.list',
+  'super.team.set',
+  'super.settings.get',
+  'super.settings.set',
+  'super.instructions.get',
+  'super.instructions.set',
+  'super.upload_attachment',
+  'super.artifact.read_chunk',
+  'super.prepare_handover',
+  'super.timers.list',
+  'super.timers.save',
+  'super.timers.delete',
+  'super.timers.toggle',
+  'super.timers.run_now',
+  'super.worker.snapshot',
+  'super.worker.subscribe',
+  'super.worker.prompt',
+  'super.worker.stop',
+  'super.worker.delete',
+  'super.worker.compact',
+  'super.worker.set_model',
+  'super.worker.set_thinking',
+  'super.worker.question',
+  'super.worker.tool_approval',
 ] as const
 
 export type RouteMethod = (typeof ROUTE_METHODS)[number]
@@ -137,6 +174,7 @@ export const SYNC_EVENT_KINDS = [
   'approval_changed',
   'model_changed',
   'capabilities_changed',
+  'super_changed',
 ] as const
 export type SyncEventKind = (typeof SYNC_EVENT_KINDS)[number]
 
@@ -236,6 +274,7 @@ export type BotEvent =
   | { type: 'compaction_end' }
   | { type: 'retry_start' }
   | { type: 'retry_end' }
+  | { type: 'super_event'; kind: string; payload?: unknown }
 
 export interface HelloFrame {
   type: 'hello'
@@ -288,12 +327,42 @@ export type ClientFrame =
   | SyncEventFrame
   | PingFrame
 
+export type SuperHostChangeReason = 'init' | 'switch' | 'failover_revoke'
+
+export interface SuperHostInfo {
+  deviceId: string
+  epoch: number
+  updatedAt: number
+  updatedBy?: string | null
+  snapshotRevision?: number
+  snapshotUpdatedAt?: number | null
+}
+
+export interface SuperHostChangedFrame {
+  type: 'super_host_changed'
+  superHost: SuperHostInfo | null
+  reason: SuperHostChangeReason
+}
+
+export interface UserProfileDto {
+  nickname: string
+  avatarDataUrl: string | null
+  updatedAt: number
+}
+
+export interface ProfileChangedFrame {
+  type: 'profile_changed'
+  profile: UserProfileDto
+}
+
 export interface HelloOkFrame {
   type: 'hello_ok'
   accountId: string
   devices: DeviceInfo[]
   memoryVersion: number
   capabilities?: string[]
+  superHost?: SuperHostInfo | null
+  profile?: UserProfileDto | null
 }
 
 export interface PresenceFrame {
@@ -328,6 +397,8 @@ export type ServerFrame =
   | RouteEventFrame
   | SyncEventFrame
   | MemoryChangedFrame
+  | SuperHostChangedFrame
+  | ProfileChangedFrame
   | PongFrame
 
 export class ProtocolError extends Error {
@@ -429,6 +500,8 @@ export function isBotEvent(value: unknown): value is BotEvent {
     case 'retry_start':
     case 'retry_end':
       return true
+    case 'super_event':
+      return isNonEmptyString(value.kind) && value.kind.length <= 64
     default:
       return false
   }
@@ -473,6 +546,12 @@ export function parseServerFrame(value: unknown): ServerFrame {
         memoryVersion: requireNumber(value, 'memoryVersion'),
       }
       if (capabilities) frame.capabilities = capabilities
+      if (value.superHost !== undefined) {
+        frame.superHost = value.superHost === null ? null : parseSuperHostInfo(value.superHost)
+      }
+      if (value.profile !== undefined) {
+        frame.profile = value.profile === null ? null : parseUserProfile(value.profile)
+      }
       return frame
     }
     case 'presence': {
@@ -508,6 +587,22 @@ export function parseServerFrame(value: unknown): ServerFrame {
       return parseSyncEvent(value, true)
     case 'memory_changed':
       return { type: 'memory_changed', version: requireNumber(value, 'version') }
+    case 'super_host_changed': {
+      const reason = value.reason
+      if (reason !== 'init' && reason !== 'switch' && reason !== 'failover_revoke') {
+        throw new ProtocolError('super_host_changed.reason is invalid')
+      }
+      return {
+        type: 'super_host_changed',
+        superHost: value.superHost === null || value.superHost === undefined ? null : parseSuperHostInfo(value.superHost),
+        reason,
+      }
+    }
+    case 'profile_changed':
+      return {
+        type: 'profile_changed',
+        profile: parseUserProfile(value.profile),
+      }
     case 'pong':
       return { type: 'pong' }
     default:
@@ -667,6 +762,7 @@ const MAX_ROUTE_IMAGE_BASE64_LENGTH = 2_000_000
 const MAX_ROUTE_IMAGES_TOTAL_LENGTH = 3_000_000
 const STRICT_BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const SHA256_HEX_PATTERN = /^[a-fA-F0-9]{64}$/
+const SAFE_TRANSFER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 function decodeAndCheckImageMagic(
   subtype: string,
@@ -1239,6 +1335,154 @@ function validateRouteParams(
         throw new RouteValidationError(routeId, 'tail must be an integer between 1 and 200')
       }
       return params
+    case 'super.state':
+    case 'super.abort':
+    case 'super.compact':
+    case 'super.reset':
+    case 'super.models':
+    case 'super.team.list':
+    case 'super.settings.get':
+    case 'super.instructions.get':
+      validateOptionalExpectedEpoch(params, routeId)
+      return params
+    case 'super.subscribe':
+      validateOptionalExpectedEpoch(params, routeId)
+      if (
+        params.afterSeq !== undefined &&
+        (typeof params.afterSeq !== 'number' || !Number.isInteger(params.afterSeq) || params.afterSeq < 0)
+      ) {
+        throw new RouteValidationError(routeId, 'afterSeq must be a non-negative integer')
+      }
+      return params
+    case 'super.prompt': {
+      validateOptionalExpectedEpoch(params, routeId)
+      const next = requireRouteBoundedTextOrImages(params, 'text', 65_536, routeId)
+      if (next.steer !== undefined && typeof next.steer !== 'boolean') {
+        throw new RouteValidationError(routeId, 'steer must be a boolean')
+      }
+      if (next.callerDeviceId !== undefined) {
+        requireRouteBoundedNonEmpty(next, 'callerDeviceId', 128, routeId)
+      }
+      if (next.callerDeviceName !== undefined && (typeof next.callerDeviceName !== 'string' || next.callerDeviceName.length > 128)) {
+        throw new RouteValidationError(routeId, 'callerDeviceName must be a string within 128 characters')
+      }
+      if (next.callerPlatform !== undefined && (typeof next.callerPlatform !== 'string' || next.callerPlatform.length > 32)) {
+        throw new RouteValidationError(routeId, 'callerPlatform must be a string within 32 characters')
+      }
+      return next
+    }
+    case 'super.question':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteIdentifier(params, 'requestId', routeId)
+      if (params.answers !== undefined) {
+        if (!Array.isArray(params.answers) || params.answers.length > 16 || !params.answers.every(isBotQuestionAnswer)) {
+          throw new RouteValidationError(routeId, 'invalid question answers')
+        }
+      }
+      if (params.dismissed !== undefined && typeof params.dismissed !== 'boolean') {
+        throw new RouteValidationError(routeId, 'dismissed must be a boolean')
+      }
+      if (params.dismissed !== true && params.answers === undefined) {
+        throw new RouteValidationError(routeId, 'answers or dismissed=true is required')
+      }
+      return params
+    case 'super.set_model':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteBoundedNonEmpty(params, 'providerId', 128, routeId)
+      requireRouteBoundedNonEmpty(params, 'modelId', 256, routeId)
+      if (params.thinkingLevel !== undefined) {
+        requireRouteBoundedNonEmpty(params, 'thinkingLevel', 32, routeId)
+      }
+      return params
+    case 'super.set_thinking':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteBoundedNonEmpty(params, 'thinkingLevel', 32, routeId)
+      return params
+    case 'super.team.set':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteBoundedNonEmpty(params, 'botRef', 256, routeId)
+      if (typeof params.enabled !== 'boolean') {
+        throw new RouteValidationError(routeId, 'enabled must be a boolean')
+      }
+      return params
+    case 'super.settings.set':
+      validateOptionalExpectedEpoch(params, routeId)
+      if (!isRecord(params.settings) && !isRecord(params.patch)) {
+        throw new RouteValidationError(routeId, 'settings or patch must be an object')
+      }
+      return params
+    case 'super.instructions.set':
+      validateOptionalExpectedEpoch(params, routeId)
+      if (typeof params.content !== 'string') {
+        throw new RouteValidationError(routeId, 'content must be a string')
+      }
+      if (Buffer.byteLength(params.content, 'utf8') > 65536) {
+        throw new RouteValidationError(routeId, 'instructions exceed 64 KiB limit', 'payload_too_large')
+      }
+      return params
+    case 'super.upload_attachment':
+      validateOptionalExpectedEpoch(params, routeId)
+      return validateSuperUploadAttachmentParams(params, routeId)
+    case 'super.artifact.read_chunk':
+      validateOptionalExpectedEpoch(params, routeId)
+      return validateSuperArtifactReadChunkParams(params, routeId)
+    case 'super.prepare_handover':
+      validateOptionalExpectedEpoch(params, routeId)
+      if (params.abortIfBusy !== undefined && typeof params.abortIfBusy !== 'boolean') {
+        throw new RouteValidationError(routeId, 'abortIfBusy must be a boolean')
+      }
+      return params
+    case 'super.worker.snapshot':
+    case 'super.worker.stop':
+    case 'super.worker.delete':
+    case 'super.worker.compact':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteIdentifier(params, 'workerId', routeId)
+      return params
+    case 'super.worker.subscribe':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteIdentifier(params, 'workerId', routeId)
+      if (
+        params.afterSeq !== undefined &&
+        (typeof params.afterSeq !== 'number' || !Number.isInteger(params.afterSeq) || params.afterSeq < 0)
+      ) {
+        throw new RouteValidationError(routeId, 'afterSeq must be a non-negative integer')
+      }
+      return params
+    case 'super.worker.prompt':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteIdentifier(params, 'workerId', routeId)
+      return requireRouteBoundedTextOrImages(params, 'text', 32_768, routeId)
+    case 'super.worker.set_model':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteIdentifier(params, 'workerId', routeId)
+      requireRouteBoundedNonEmpty(params, 'providerId', 128, routeId)
+      requireRouteBoundedNonEmpty(params, 'modelId', 256, routeId)
+      if (params.thinkingLevel !== undefined) {
+        requireRouteBoundedNonEmpty(params, 'thinkingLevel', 32, routeId)
+      }
+      return params
+    case 'super.worker.set_thinking':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteIdentifier(params, 'workerId', routeId)
+      requireRouteBoundedNonEmpty(params, 'thinkingLevel', 32, routeId)
+      return params
+    case 'super.worker.question':
+      validateOptionalExpectedEpoch(params, routeId)
+      requireRouteIdentifier(params, 'workerId', routeId)
+      requireRouteIdentifier(params, 'requestId', routeId)
+      if (params.answers !== undefined) {
+        if (!Array.isArray(params.answers) || params.answers.length > 16 || !params.answers.every(isBotQuestionAnswer)) {
+          throw new RouteValidationError(routeId, 'invalid worker question answers')
+        }
+      }
+      if (params.dismissed !== undefined && typeof params.dismissed !== 'boolean') {
+        throw new RouteValidationError(routeId, 'dismissed must be a boolean')
+      }
+      if (params.dismissed !== true && params.answers === undefined) {
+        throw new RouteValidationError(routeId, 'answers or dismissed=true is required')
+      }
+      return params
     default:
       return params
   }
@@ -1575,4 +1819,125 @@ function requirePlatform(record: Record<string, unknown>, key: string): DevicePl
     default:
       throw new ProtocolError(`${key} must be a known platform`)
   }
+}
+
+function parseSuperHostInfo(value: unknown): SuperHostInfo {
+  if (!isRecord(value)) throw new ProtocolError('superHost must be an object')
+  const epoch = requireNumber(value, 'epoch')
+  if (!Number.isInteger(epoch) || epoch < 1) {
+    throw new ProtocolError('superHost.epoch must be a positive integer')
+  }
+  const info: SuperHostInfo = {
+    deviceId: requireIdentifier(value, 'deviceId'),
+    epoch,
+    updatedAt: requireNumber(value, 'updatedAt'),
+  }
+  if (value.updatedBy !== undefined && value.updatedBy !== null) {
+    info.updatedBy = requireIdentifier(value, 'updatedBy')
+  } else if (value.updatedBy === null) {
+    info.updatedBy = null
+  }
+  if (value.snapshotRevision !== undefined && value.snapshotRevision !== null) {
+    const rev = requireNumber(value, 'snapshotRevision')
+    if (!Number.isInteger(rev) || rev < 0) {
+      throw new ProtocolError('superHost.snapshotRevision must be a non-negative integer')
+    }
+    info.snapshotRevision = rev
+  }
+  if (value.snapshotUpdatedAt !== undefined && value.snapshotUpdatedAt !== null) {
+    info.snapshotUpdatedAt = requireNumber(value, 'snapshotUpdatedAt')
+  } else if (value.snapshotUpdatedAt === null) {
+    info.snapshotUpdatedAt = null
+  }
+  return info
+}
+
+function parseUserProfile(value: unknown): UserProfileDto {
+  if (!isRecord(value)) throw new ProtocolError('profile must be an object')
+  const nickname = requireBoundedString(value, 'nickname', 64, true)
+  let avatarDataUrl: string | null = null
+  if (value.avatarDataUrl !== undefined && value.avatarDataUrl !== null) {
+    if (typeof value.avatarDataUrl !== 'string') {
+      throw new ProtocolError('profile.avatarDataUrl must be a string or null')
+    }
+    const clean = value.avatarDataUrl.trim()
+    if (clean.length > 0) {
+      if (!clean.startsWith('data:image/') || clean.length > 65_536) {
+        throw new ProtocolError('profile.avatarDataUrl is invalid or too large')
+      }
+      avatarDataUrl = clean
+    }
+  }
+  const updatedAt = requireNumber(value, 'updatedAt')
+  return { nickname, avatarDataUrl, updatedAt }
+}
+
+function validateOptionalExpectedEpoch(params: Record<string, unknown>, routeId: string): void {
+  if (params.expectedEpoch === undefined || params.expectedEpoch === null) return
+  if (typeof params.expectedEpoch !== 'number' || !Number.isInteger(params.expectedEpoch) || params.expectedEpoch < 1) {
+    throw new RouteValidationError(routeId, 'expectedEpoch must be a positive integer')
+  }
+}
+
+function validateSuperUploadAttachmentParams(
+  params: Record<string, unknown>,
+  routeId: string,
+): Record<string, unknown> {
+  const transferId = requireRouteIdentifier(params, 'transferId', routeId)
+  if (!SAFE_TRANSFER_ID_PATTERN.test(transferId)) {
+    throw new RouteValidationError(routeId, 'transferId must match ^[A-Za-z0-9_-]{1,64}$')
+  }
+  const safeName = requireRoutePath(params.name, false, routeId)
+  const offset = params.offset
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) {
+    throw new RouteValidationError(routeId, 'offset must be a non-negative integer')
+  }
+  const maxSuperAttachmentBytes = 20 * 1024 * 1024
+  if (offset > maxSuperAttachmentBytes) {
+    throw new RouteValidationError(routeId, 'attachment exceeds 20 MiB limit', 'payload_too_large')
+  }
+  if (typeof params.eof !== 'boolean') {
+    throw new RouteValidationError(routeId, 'eof must be a boolean')
+  }
+  if (typeof params.data !== 'string') {
+    throw new RouteValidationError(routeId, 'data must be a base64 string')
+  }
+  if (params.data.length > MAX_FILE_CHUNK_BASE64_CHARS) {
+    throw new RouteValidationError(routeId, 'chunk payload exceeds limit', 'payload_too_large')
+  }
+  let decodedBytes = 0
+  if (params.data === '') {
+    if (!params.eof) {
+      throw new RouteValidationError(routeId, 'data must not be empty before eof')
+    }
+  } else {
+    decodedBytes = base64DecodedLength(params.data)
+    if (decodedBytes < 0) {
+      throw new RouteValidationError(routeId, 'data must be valid base64')
+    }
+    if (decodedBytes > MAX_FILE_CHUNK_BYTES) {
+      throw new RouteValidationError(routeId, 'chunk exceeds maximum byte size', 'payload_too_large')
+    }
+  }
+  if (offset + decodedBytes > maxSuperAttachmentBytes) {
+    throw new RouteValidationError(routeId, 'attachment exceeds 20 MiB limit', 'payload_too_large')
+  }
+  return { ...params, name: safeName }
+}
+
+function validateSuperArtifactReadChunkParams(
+  params: Record<string, unknown>,
+  routeId: string,
+): Record<string, unknown> {
+  requireRouteBoundedNonEmpty(params, 'ref', 512, routeId)
+  const offset = params.offset
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) {
+    throw new RouteValidationError(routeId, 'offset must be a non-negative integer')
+  }
+  const length = params.length
+  if (typeof length !== 'number' || !Number.isInteger(length) || length < 1 || length > MAX_FILE_CHUNK_BYTES) {
+    const code = typeof length === 'number' && length > MAX_FILE_CHUNK_BYTES ? 'payload_too_large' : 'bad_request'
+    throw new RouteValidationError(routeId, `length must be an integer between 1 and ${MAX_FILE_CHUNK_BYTES}`, code)
+  }
+  return params
 }

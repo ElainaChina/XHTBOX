@@ -48,7 +48,7 @@
     <string name="settings_theme_dark">深色</string>
     <string name="settings_theme_current">当前</string>
     <string name="settings_theme_empty">安装并启用带主题的插件后，主题会显示在这里。</string>
-    <string name="settings_theme_preset_pi">PI 黑白</string>
+    <string name="settings_theme_preset_pi">Sora</string>
     <string name="settings_theme_preset_tokyo_night">Tokyo Night</string>
     <string name="settings_theme_preset_night_owl">Night Owl</string>
     <string name="settings_theme_preset_catppuccin">Catppuccin</string>
@@ -57,7 +57,7 @@
     <string name="settings_theme_preset_gruvbox">Gruvbox</string>
     <string name="settings_theme_preset_dracula">Dracula</string>
     <string name="settings_theme_preset_solarized">Solarized</string>
-    <string name="settings_theme_pi_subtitle">中性工作室黑白</string>
+    <string name="settings_theme_pi_subtitle">澄澈极简明暗</string>
     <string name="settings_theme_tokyo_night_subtitle">霓虹蓝紫夜景</string>
     <string name="settings_theme_night_owl_subtitle">深海青蓝低眩光</string>
     <string name="settings_theme_catppuccin_subtitle">柔和粉彩摩卡</string>
@@ -85,7 +85,7 @@
     <string name="settings_linux_status_installed">已内置 · Alpine %1$s</string>
     <string name="settings_linux_status_failed">内置环境准备失败</string>
     <string name="settings_linux_builtin">内置环境</string>
-    <string name="settings_linux_enable">允许 PI 运行 Linux 命令</string>
+    <string name="settings_linux_enable">允许 Sora 运行 Linux 命令</string>
     <string name="settings_linux_reset">重新准备内置环境</string>
     <string name="settings_linux_reset_title">重新准备内置环境？</string>
     <string name="settings_linux_reset_dialog">将删除当前内置环境并关闭开关，下次启动会重新准备，文件保留。</string>
@@ -139,13 +139,13 @@
     <string name="personalization_nickname_title">称呼</string>
     <string name="personalization_nickname_hint">你的名字</string>
     <string name="personalization_instruction_title">提示词</string>
-    <string name="personalization_instruction_hint">写下你希望 PI 长期遵守的偏好…</string>
+    <string name="personalization_instruction_hint">写下你希望 Sora 长期遵守的偏好…</string>
     <string name="personalization_instruction_counter">%1$d 字</string>
 
     <string name="agreement_intro">使用本应用即表示你已阅读并同意以下内容。</string>
     <string name="agreement_data_title">数据与隐私</string>
     <string name="agreement_data_local">对话、文件、API Key、OAuth 与连接器凭据只保存在应用私有目录，不会上传到 PI 的服务器。</string>
-    <string name="agreement_data_provider">对话内容只发送给你选择的模型服务商；PI 不在服务端保留副本。</string>
+    <string name="agreement_data_provider">对话内容只发送给你选择的模型服务商；Sora 不在服务端保留副本。</string>
     <string name="agreement_data_connectors">通过连接器读取的内容会进入会话历史，并可能随对话发送给模型服务商。</string>
     <string name="agreement_data_tracking">不接入统计、广告或第三方追踪 SDK。</string>
     <string name="agreement_data_uninstall">卸载应用会删除本地私有数据；系统备份已关闭。</string>
@@ -224,11 +224,11 @@
     <string name="assistant_settings_role">默认助手</string>
     <string name="assistant_settings_role_held">已设置</string>
     <string name="assistant_settings_role_missing">未设置</string>
-    <string name="assistant_settings_power">长按电源键启动 PI</string>
+    <string name="assistant_settings_power">长按电源键启动 Sora</string>
     <string name="assistant_settings_power_unavailable">系统没有这个设置页</string>
 
     <string name="settings_linux_mounts">挂载目录</string>
-    <string name="settings_linux_mounts_empty">把公共存储里的文件夹挂载进来，告诉 PI 它的用途。</string>
+    <string name="settings_linux_mounts_empty">把公共存储里的文件夹挂载进来，告诉 Sora 它的用途。</string>
     <string name="settings_linux_mount_count">%1$d 个目录</string>
     <string name="settings_linux_mount_add">添加挂载目录</string>
     <string name="settings_linux_mount_add_grant">需要先授予「所有文件访问权限」</string>

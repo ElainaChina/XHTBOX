@@ -109,15 +109,26 @@ object HistoryMapper {
                         if (text.trimStart().startsWith(WORKER_UPDATE_PREFIX)) {
                             continue
                         }
-                        val hasNonTextBlocks = (message.content as? BlockContent)?.blocks?.isNotEmpty() == true
+                        val blocks = (message.content as? BlockContent)?.blocks.orEmpty()
+                        val hasNonTextBlocks = blocks.isNotEmpty()
                         if (text.isNotBlank() || hasNonTextBlocks) {
+                            val displayText = if (text.isNotBlank()) {
+                                text
+                            } else {
+                                val imageCount = blocks.count { it is io.github.whywood.superpi.sdk.ai.ImageContent }
+                                when {
+                                    imageCount == 1 -> "[Image]"
+                                    imageCount > 1 -> "[$imageCount Images]"
+                                    else -> "[Attachment]"
+                                }
+                            }
                             val timestamp = entryTimestamp(entry, message.timestamp)
                             val reminder = if (text.isNotBlank()) parseReminder(text) else null
                             if (reminder == null) {
                                 result += AssistantMessage(
                                     id = messageId++,
                                     role = AssistantRole.USER,
-                                    text = text,
+                                    text = displayText,
                                     startedAt = timestamp,
                                 )
                             } else {

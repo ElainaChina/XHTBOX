@@ -7,8 +7,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import io.github.whywood.superpi.data.relay.AvatarCodec
 import java.io.File
 import java.io.IOException
+import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class ProfileAvatarStore(
@@ -50,6 +52,40 @@ class ProfileAvatarStore(
         val removed = !file.exists() || file.delete()
         if (removed) revision.value = revision.value + 1
         return removed
+    }
+
+    fun toDataUrl(): String? = current()?.let { AvatarCodec.normalizeToDataUrl(it.absolutePath) }
+
+    fun saveFromDataUrl(dataUrl: String?): Boolean {
+        if (dataUrl.isNullOrBlank()) {
+            return clear()
+        }
+        val normalized = AvatarCodec.normalizeToDataUrl(dataUrl) ?: return false
+        val marker = ";base64,"
+        val idx = normalized.indexOf(marker)
+        if (idx <= 0) return false
+        val rawBytes = runCatching {
+            Base64.getDecoder().decode(normalized.substring(idx + marker.length))
+        }.getOrNull() ?: return false
+        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return false
+        val square = centerCrop(decoded)
+        if (square !== decoded) decoded.recycle()
+        return try {
+            directory.mkdirs()
+            val temp = File(directory, "$FILE_NAME.tmp")
+            temp.outputStream().use { stream -> square.compress(Bitmap.CompressFormat.JPEG, 90, stream) }
+            if (temp.renameTo(file)) {
+                revision.value = revision.value + 1
+                true
+            } else {
+                temp.delete()
+                false
+            }
+        } catch (_: IOException) {
+            false
+        } finally {
+            square.recycle()
+        }
     }
 
     private fun decode(uri: Uri): Bitmap? {

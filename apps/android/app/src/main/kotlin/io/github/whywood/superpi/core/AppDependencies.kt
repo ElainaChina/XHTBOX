@@ -160,6 +160,15 @@ interface FeatureDependencies {
 
     val superRuntime: io.github.whywood.superpi.runtime.SuperRuntime
 
+    val superHostCandidates: kotlinx.coroutines.flow.StateFlow<List<io.github.whywood.superpi.runtime.SuperHostCandidate>>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+
+    suspend fun switchSuperHost(
+        targetDeviceId: String,
+        abortIfBusy: Boolean = false,
+    ): io.github.whywood.superpi.runtime.SuperSwitchHostResult =
+        io.github.whywood.superpi.runtime.SuperSwitchHostResult.Failed("Not connected")
+
     val updateManager: UpdateManager
 }
 

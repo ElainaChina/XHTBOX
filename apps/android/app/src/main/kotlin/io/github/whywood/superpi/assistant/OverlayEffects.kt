@@ -1,7 +1,6 @@
 package io.github.whywood.superpi.assistant
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,26 +8,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import io.github.whywood.superpi.design.DdThemeVisualFamily
+import io.github.whywood.superpi.design.LocalDdMotionEnabled
+import io.github.whywood.superpi.design.LocalDdThemeVisualFamily
+import io.github.whywood.superpi.design.SuperPIColors
 import io.github.whywood.superpi.design.superPiColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -36,94 +35,206 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
-private const val GLOW_ENTRY_BOOST = 0.8f
-private const val GLOW_PULSE_BOOST = 0.9f
-private const val GLOW_ALPHA_SWING = 0.24f
-private const val GLOW_SCALE_SWING = 0.09f
-private const val GLOW_DRIFT_X = 0.03f
-private const val GLOW_DRIFT_Y = 0.06f
-private const val GLOW_ANGLE_SWING = 6f
-private const val GLOW_AMBIENT_DARK = 0.55f
-private const val GLOW_AMBIENT_LIGHT = 1.0f
-private const val HALO_INTENSITY = 0.55f
-private const val PERIOD_X = 4.6f
-private const val PERIOD_Y = 5.9f
-private const val PERIOD_SCALE = 6.8f
-private const val PERIOD_BASE_X = 13.2f
-private const val PERIOD_BASE_Y = 9.7f
-private const val BASE_CENTER_X = 0.50f
-private const val BASE_CENTER_Y = 0.68f
-private const val BASE_HALF_WIDTH = 0.46f
-private const val BASE_HALF_HEIGHT = 0.30f
-private const val BASE_ALPHA = 0.45f
-private const val HALO_CARD_ALPHA_DARK = 0.90f
-private const val HALO_CARD_ALPHA_LIGHT = 0.96f
+private const val GLOW_ENTRY_BOOST = 0.78f
+private const val GLOW_PULSE_BOOST = 0.85f
+private const val GLOW_ALPHA_SWING = 0.20f
+private const val GLOW_SCALE_SWING = 0.11f
+private const val GLOW_DRIFT_X = 0.045f
+private const val GLOW_DRIFT_Y = 0.060f
+private const val GLOW_ANGLE_SWING = 10f
+private const val GLOW_AMBIENT_DARK = 0.42f
+private const val GLOW_AMBIENT_LIGHT = 0.72f
+private const val HALO_INTENSITY_DARK = 0.62f
+private const val HALO_INTENSITY_LIGHT = 0.48f
+private const val HALO_CARD_ALPHA_DARK = 0.92f
+private const val HALO_CARD_ALPHA_LIGHT = 0.97f
+
 private const val UPWELL_LAYERS = 3
-private const val UPWELL_BASE_Y = 1.12f
-private const val UPWELL_STEP_Y = 0.06f
-private const val UPWELL_TRAVEL_Y = 0.62f
-private const val UPWELL_FADE_POWER = 1.4f
-private const val EDGE_ACTIVITY_DARK = 0.07f
-private const val EDGE_ACTIVITY_LIGHT = 0.15f
-private const val EDGE_REPLY_DARK = 0.08f
-private const val EDGE_REPLY_LIGHT = 0.10f
-private const val EDGE_START_DARK = 0.10f
-private const val EDGE_START_LIGHT = 0.10f
-private const val EDGE_ENTRY_DARK = 0.18f
-private const val EDGE_ENTRY_LIGHT = 0.28f
-private const val STROKE_BASE_DARK = 0.08f
-private const val STROKE_BASE_LIGHT = 0.16f
-private const val STROKE_REPLY_DARK = 0.08f
-private const val STROKE_REPLY_LIGHT = 0.10f
-private const val STROKE_START_DARK = 0.10f
-private const val STROKE_START_LIGHT = 0.10f
-private const val STROKE_ENTRY = 0.18f
+private const val UPWELL_BASE_Y = 1.06f
+private const val UPWELL_STEP_Y = 0.055f
+private const val UPWELL_TRAVEL_Y = 0.46f
+private const val UPWELL_FADE_POWER = 1.40f
+private const val WASH_ALPHA_DARK = 0.10f
+private const val WASH_ALPHA_LIGHT = 0.14f
+
+private const val NEBULA_AMBIENT_DARK = 0.08f
+private const val NEBULA_AMBIENT_LIGHT = 0.06f
+private const val NEBULA_ACTIVITY_DARK = 0.56f
+private const val NEBULA_ACTIVITY_LIGHT = 0.48f
+private const val NEBULA_REPLY_DARK = 0.28f
+private const val NEBULA_REPLY_LIGHT = 0.24f
+private const val NEBULA_START_DARK = 0.24f
+private const val NEBULA_START_LIGHT = 0.22f
+private const val NEBULA_ENTRY_DARK = 0.36f
+private const val NEBULA_ENTRY_LIGHT = 0.34f
+private const val NEBULA_DRIFT_X = 0.032f
+private const val NEBULA_DRIFT_Y = 0.028f
+
 private const val HOTSPOT_FROM_Y = 1.06f
 private const val HOTSPOT_TO_Y = -0.06f
-private const val HOTSPOT_HALF_HEIGHT = 0.13f
-private const val HOTSPOT_CORNER_HALF_WIDTH = 0.32f
-private const val HOTSPOT_CORNER_HALF_HEIGHT = 0.10f
+private const val HOTSPOT_HALF_HEIGHT = 0.16f
+private const val HOTSPOT_CORNER_HALF_WIDTH = 0.42f
+private const val HOTSPOT_CORNER_HALF_HEIGHT = 0.13f
 private const val HOTSPOT_BOTTOM_POWER = 1.6f
 private const val HOTSPOT_TOP_POWER = 1.6f
-private const val HOTSPOT_PEAK_DARK = 0.55f
-private const val HOTSPOT_PEAK_LIGHT = 0.60f
-private const val WASH_ALPHA_DARK = 0.14f
-private const val WASH_ALPHA_LIGHT = 0.22f
+private const val HOTSPOT_PEAK_DARK = 0.46f
+private const val HOTSPOT_PEAK_LIGHT = 0.40f
+
 private const val MIN_ALPHA = 0.002f
+
 private val TwoPi = (2.0 * PI).toFloat()
 private val HaloBleed = 44.dp
 private val HaloShape = RoundedCornerShape(28.dp)
-private val EdgeBand = 64.dp
-private val ScreenStroke = 1.5.dp
-private val ScreenCorner = 28.dp
-private val HotspotWidth = 72.dp
-private val UpwellX = floatArrayOf(0f, -0.04f, 0.04f)
-private val UpwellHalfWidth = floatArrayOf(1.05f, 0.90f, 0.75f)
-private val UpwellHalfHeight = floatArrayOf(0.42f, 0.34f, 0.26f)
-private val UpwellAlphaDark = floatArrayOf(0.50f, 0.36f, 0.24f)
-private val UpwellAlphaLight = floatArrayOf(0.58f, 0.44f, 0.32f)
-private val UpwellDark = listOf(Color(0xFFFF5A4F), Color(0xFFFF8A82), Color(0xFFF4F4F5))
-private val UpwellLight = listOf(Color(0xFFE5483F), Color(0xFFEF6C63), Color(0xFF3F3F46))
-private val WashDark = Color(0xFFFF5A4F)
-private val WashLight = Color(0xFFE5483F)
-private val EdgeTopDark = Color(0xFFF4F4F5)
-private val EdgeMidDark = Color(0xFFFFA59E)
-private val EdgeBottomDark = Color(0xFFFF5A4F)
-private val EdgeTopLight = Color(0xFF3F3F46)
-private val EdgeMidLight = Color(0xFFEF6C63)
-private val EdgeBottomLight = Color(0xFFE5483F)
-private val StrokeTopDark = Color(0xFFF4F4F5)
-private val StrokeMidDark = Color(0xFFFF9B93)
-private val StrokeBottomDark = Color(0xFFFF5A4F)
-private val StrokeTopLight = Color(0xFF27272A)
-private val StrokeMidLight = Color(0xFF9F5B58)
-private val StrokeBottomLight = Color(0xFFE5483F)
-private val BaseGlowDark = Color(0xFFFF5A4F)
-private val BaseGlowLight = Color(0xFFE5483F)
-private val HotspotBottomDark = Color(0xFFFF5A4F)
-private val HotspotBottomLight = Color(0xFFE5483F)
-private val HotspotTopDark = Color(0xFFF4F4F5)
-private val HotspotTopLight = Color(0xFF3F3F46)
+private val HotspotWidth = 96.dp
+
+private val UpwellX = floatArrayOf(0f, -0.22f, 0.22f)
+private val UpwellHalfWidth = floatArrayOf(0.95f, 0.72f, 0.72f)
+private val UpwellHalfHeight = floatArrayOf(0.34f, 0.26f, 0.26f)
+private val UpwellAlphaDark = floatArrayOf(0.42f, 0.30f, 0.28f)
+private val UpwellAlphaLight = floatArrayOf(0.34f, 0.24f, 0.22f)
+
+@Immutable
+internal data class OverlayGlowPalette(
+    val primary: Color,
+    val secondary: Color,
+    val highlight: Color,
+    val rimTop: Color,
+    val rimMid: Color,
+    val rimBottom: Color,
+    val shadowAmbient: Color,
+    val shadowSpot: Color,
+    val scrimTint: Color,
+)
+
+internal fun resolveOverlayGlowPalette(
+    family: DdThemeVisualFamily,
+    colors: SuperPIColors,
+): OverlayGlowPalette {
+    val dark = colors.dark
+    return when (family) {
+        DdThemeVisualFamily.MONO -> if (dark) {
+            OverlayGlowPalette(
+                primary = Color(0xFF60A5FA),
+                secondary = Color(0xFF818CF8),
+                highlight = Color(0xFFC4B5FD),
+                rimTop = Color(0xFFE0F2FE),
+                rimMid = Color(0xFF818CF8),
+                rimBottom = Color(0xFF38BDF8),
+                shadowAmbient = Color(0xFF070C1A),
+                shadowSpot = Color(0x524F7CF7),
+                scrimTint = Color(0xFF060913),
+            )
+        } else {
+            OverlayGlowPalette(
+                primary = Color(0xFF2563EB),
+                secondary = Color(0xFF6366F1),
+                highlight = Color(0xFF38BDF8),
+                rimTop = Color(0xFF93C5FD),
+                rimMid = Color(0xFF6366F1),
+                rimBottom = Color(0xFF2563EB),
+                shadowAmbient = Color(0x241D4ED8),
+                shadowSpot = Color(0x3D38BDF8),
+                scrimTint = Color(0xFF0C1426),
+            )
+        }
+
+        DdThemeVisualFamily.VIOLET -> if (dark) {
+            OverlayGlowPalette(
+                primary = Color(0xFF7AA2F7),
+                secondary = Color(0xFFA855F7),
+                highlight = Color(0xFFE879F9),
+                rimTop = Color(0xFFF5D0FE),
+                rimMid = Color(0xFFA855F7),
+                rimBottom = Color(0xFF7AA2F7),
+                shadowAmbient = Color(0xFF0B0718),
+                shadowSpot = Color(0x52A855F7),
+                scrimTint = Color(0xFF090714),
+            )
+        } else {
+            OverlayGlowPalette(
+                primary = Color(0xFF4F46E5),
+                secondary = Color(0xFF7C3AED),
+                highlight = Color(0xFFC084FC),
+                rimTop = Color(0xFFC4B5FD),
+                rimMid = Color(0xFF7C3AED),
+                rimBottom = Color(0xFF4F46E5),
+                shadowAmbient = Color(0x244C1D95),
+                shadowSpot = Color(0x3D8B5CF6),
+                scrimTint = Color(0xFF140D24),
+            )
+        }
+
+        DdThemeVisualFamily.OCEAN -> if (dark) {
+            OverlayGlowPalette(
+                primary = Color(0xFF38BDF8),
+                secondary = Color(0xFF2DD4BF),
+                highlight = Color(0xFF99F6E4),
+                rimTop = Color(0xFFCCFBF1),
+                rimMid = Color(0xFF2DD4BF),
+                rimBottom = Color(0xFF0284C7),
+                shadowAmbient = Color(0xFF04131E),
+                shadowSpot = Color(0x520D9488),
+                scrimTint = Color(0xFF04101A),
+            )
+        } else {
+            OverlayGlowPalette(
+                primary = Color(0xFF0284C7),
+                secondary = Color(0xFF0D9488),
+                highlight = Color(0xFF38BDF8),
+                rimTop = Color(0xFF7DD3FC),
+                rimMid = Color(0xFF0D9488),
+                rimBottom = Color(0xFF0284C7),
+                shadowAmbient = Color(0x240C4A6E),
+                shadowSpot = Color(0x3D14B8A6),
+                scrimTint = Color(0xFF081B26),
+            )
+        }
+
+        DdThemeVisualFamily.WARM -> if (dark) {
+            OverlayGlowPalette(
+                primary = Color(0xFFF59E0B),
+                secondary = Color(0xFFE8798E),
+                highlight = Color(0xFFFDE68A),
+                rimTop = Color(0xFFFEF3C7),
+                rimMid = Color(0xFFE8798E),
+                rimBottom = Color(0xFFF59E0B),
+                shadowAmbient = Color(0xFF1A0E08),
+                shadowSpot = Color(0x52D97706),
+                scrimTint = Color(0xFF160D09),
+            )
+        } else {
+            OverlayGlowPalette(
+                primary = Color(0xFFD97706),
+                secondary = Color(0xFFC25970),
+                highlight = Color(0xFFF59E0B),
+                rimTop = Color(0xFFFCD34D),
+                rimMid = Color(0xFFC25970),
+                rimBottom = Color(0xFFD97706),
+                shadowAmbient = Color(0x2478350F),
+                shadowSpot = Color(0x3DF59E0B),
+                scrimTint = Color(0xFF1F140E),
+            )
+        }
+
+        DdThemeVisualFamily.CUSTOM -> {
+            val primary = colors.accent
+            val secondary = lerp(primary, if (dark) Color(0xFF818CF8) else Color(0xFF3B82F6), 0.35f)
+            val highlight = lerp(primary, Color.White, if (dark) 0.58f else 0.36f)
+            OverlayGlowPalette(
+                primary = primary,
+                secondary = secondary,
+                highlight = highlight,
+                rimTop = highlight,
+                rimMid = secondary,
+                rimBottom = primary,
+                shadowAmbient = lerp(primary, Color.Black, if (dark) 0.85f else 0.70f)
+                    .copy(alpha = if (dark) 1f else 0.24f),
+                shadowSpot = primary.copy(alpha = if (dark) 0.32f else 0.24f),
+                scrimTint = lerp(primary, Color.Black, 0.90f),
+            )
+        }
+    }
+}
 
 private class HotspotBrushes(
     val bottom: Brush,
@@ -140,9 +251,8 @@ internal fun replyBottomHotspotWeight(sweep: Float): Float =
 internal fun replyTopHotspotWeight(sweep: Float): Float =
     sweep.coerceIn(0f, 1f).pow(HOTSPOT_TOP_POWER)
 
-private class HaloBlob(
-    val darkColor: Color,
-    val lightColor: Color,
+private class AuroraLobe(
+    val colorSelector: (OverlayGlowPalette) -> Color,
     val centerX: Float,
     val centerY: Float,
     val halfWidth: Float,
@@ -152,80 +262,194 @@ private class HaloBlob(
     val phase: Float,
     val periodX: Float,
     val periodY: Float,
-    val periodWidth: Float,
-    val periodHeight: Float,
+    val periodScale: Float,
     val periodAngle: Float,
-    val periodAlpha: Float,
+    val idleBias: Float = 1f,
 )
 
-private val HaloBlobs = listOf(
-    HaloBlob(
-        darkColor = Color(0xFFF4F4F5),
-        lightColor = Color(0xFF3F3F46),
-        centerX = 0.50f,
-        centerY = 0.34f,
-        halfWidth = 0.44f,
-        halfHeight = 0.32f,
-        angle = 0f,
-        alpha = 0.48f,
-        phase = 0f,
-        periodX = PERIOD_X,
-        periodY = PERIOD_Y,
-        periodWidth = PERIOD_SCALE,
-        periodHeight = PERIOD_Y,
-        periodAngle = PERIOD_X,
-        periodAlpha = PERIOD_SCALE,
-    ),
-    HaloBlob(
-        darkColor = Color(0xFFFF8A82),
-        lightColor = Color(0xFFEF6C63),
+private val PerimeterNebulaOrbs = listOf(
+    // Bottom cradle pair
+    AuroraLobe(
+        colorSelector = { it.primary },
         centerX = 0.34f,
-        centerY = 0.54f,
-        halfWidth = 0.34f,
-        halfHeight = 0.32f,
+        centerY = 1.00f,
+        halfWidth = 0.56f,
+        halfHeight = 0.16f,
+        angle = -8f,
+        alpha = 0.58f,
+        phase = 0.00f,
+        periodX = 6.4f,
+        periodY = 5.2f,
+        periodScale = 7.0f,
+        periodAngle = 6.8f,
+        idleBias = 1.35f,
+    ),
+    AuroraLobe(
+        colorSelector = { it.secondary },
+        centerX = 0.68f,
+        centerY = 1.01f,
+        halfWidth = 0.54f,
+        halfHeight = 0.15f,
+        angle = 9f,
+        alpha = 0.54f,
+        phase = 0.32f,
+        periodX = 5.9f,
+        periodY = 6.5f,
+        periodScale = 6.4f,
+        periodAngle = 7.2f,
+        idleBias = 1.35f,
+    ),
+    // Bottom-left & bottom-right soft corner wings
+    AuroraLobe(
+        colorSelector = { it.highlight },
+        centerX = 0.02f,
+        centerY = 0.86f,
+        halfWidth = 0.28f,
+        halfHeight = 0.24f,
+        angle = 22f,
+        alpha = 0.42f,
+        phase = 0.15f,
+        periodX = 7.1f,
+        periodY = 5.7f,
+        periodScale = 6.8f,
+        periodAngle = 6.0f,
+        idleBias = 0.85f,
+    ),
+    AuroraLobe(
+        colorSelector = { it.primary },
+        centerX = 0.98f,
+        centerY = 0.84f,
+        halfWidth = 0.28f,
+        halfHeight = 0.24f,
+        angle = -22f,
+        alpha = 0.42f,
+        phase = 0.55f,
+        periodX = 6.7f,
+        periodY = 6.1f,
+        periodScale = 7.3f,
+        periodAngle = 5.8f,
+        idleBias = 0.85f,
+    ),
+    // Mid-left & mid-right organic aurora ribbons (active/entry glow)
+    AuroraLobe(
+        colorSelector = { it.secondary },
+        centerX = -0.02f,
+        centerY = 0.44f,
+        halfWidth = 0.18f,
+        halfHeight = 0.30f,
+        angle = 8f,
+        alpha = 0.36f,
+        phase = 0.42f,
+        periodX = 5.4f,
+        periodY = 7.2f,
+        periodScale = 6.1f,
+        periodAngle = 6.5f,
+        idleBias = 0.25f,
+    ),
+    AuroraLobe(
+        colorSelector = { it.highlight },
+        centerX = 1.02f,
+        centerY = 0.40f,
+        halfWidth = 0.18f,
+        halfHeight = 0.30f,
+        angle = -8f,
+        alpha = 0.36f,
+        phase = 0.78f,
+        periodX = 5.8f,
+        periodY = 6.9f,
+        periodScale = 6.5f,
+        periodAngle = 6.3f,
+        idleBias = 0.25f,
+    ),
+    // Top-left & top-right subtle crown mist
+    AuroraLobe(
+        colorSelector = { it.highlight },
+        centerX = 0.18f,
+        centerY = -0.01f,
+        halfWidth = 0.42f,
+        halfHeight = 0.11f,
         angle = -10f,
-        alpha = 0.38f,
-        phase = 0.25f,
-        periodX = PERIOD_Y,
-        periodY = PERIOD_SCALE,
-        periodWidth = PERIOD_X,
-        periodHeight = PERIOD_SCALE,
-        periodAngle = PERIOD_Y,
-        periodAlpha = PERIOD_X,
+        alpha = 0.30f,
+        phase = 0.63f,
+        periodX = 7.4f,
+        periodY = 5.8f,
+        periodScale = 7.1f,
+        periodAngle = 6.6f,
+        idleBias = 0.20f,
     ),
-    HaloBlob(
-        darkColor = Color(0xFFFF8A82),
-        lightColor = Color(0xFFEF6C63),
-        centerX = 0.66f,
-        centerY = 0.54f,
-        halfWidth = 0.34f,
-        halfHeight = 0.32f,
+    AuroraLobe(
+        colorSelector = { it.secondary },
+        centerX = 0.82f,
+        centerY = -0.01f,
+        halfWidth = 0.42f,
+        halfHeight = 0.11f,
         angle = 10f,
-        alpha = 0.38f,
-        phase = 0.75f,
-        periodX = PERIOD_Y,
-        periodY = PERIOD_SCALE,
-        periodWidth = PERIOD_X,
-        periodHeight = PERIOD_SCALE,
-        periodAngle = PERIOD_Y,
-        periodAlpha = PERIOD_X,
+        alpha = 0.30f,
+        phase = 0.91f,
+        periodX = 6.9f,
+        periodY = 6.2f,
+        periodScale = 6.7f,
+        periodAngle = 7.0f,
+        idleBias = 0.20f,
     ),
-    HaloBlob(
-        darkColor = Color(0xFFFF5A4F),
-        lightColor = Color(0xFFE5483F),
+)
+
+private val ComposerAuroraLobes = listOf(
+    AuroraLobe(
+        colorSelector = { it.primary },
         centerX = 0.50f,
         centerY = 0.68f,
-        halfWidth = 0.44f,
-        halfHeight = 0.34f,
+        halfWidth = 0.54f,
+        halfHeight = 0.38f,
         angle = 0f,
-        alpha = 0.44f,
-        phase = 0.50f,
-        periodX = PERIOD_SCALE,
-        periodY = PERIOD_X,
-        periodWidth = PERIOD_Y,
-        periodHeight = PERIOD_X,
-        periodAngle = PERIOD_SCALE,
-        periodAlpha = PERIOD_Y,
+        alpha = 0.52f,
+        phase = 0.00f,
+        periodX = 5.4f,
+        periodY = 6.0f,
+        periodScale = 6.8f,
+        periodAngle = 5.8f,
+    ),
+    AuroraLobe(
+        colorSelector = { it.secondary },
+        centerX = 0.26f,
+        centerY = 0.56f,
+        halfWidth = 0.44f,
+        halfHeight = 0.36f,
+        angle = -14f,
+        alpha = 0.48f,
+        phase = 0.28f,
+        periodX = 4.9f,
+        periodY = 5.5f,
+        periodScale = 6.1f,
+        periodAngle = 5.3f,
+    ),
+    AuroraLobe(
+        colorSelector = { it.highlight },
+        centerX = 0.74f,
+        centerY = 0.54f,
+        halfWidth = 0.44f,
+        halfHeight = 0.36f,
+        angle = 14f,
+        alpha = 0.46f,
+        phase = 0.61f,
+        periodX = 5.7f,
+        periodY = 4.8f,
+        periodScale = 5.9f,
+        periodAngle = 6.2f,
+    ),
+    AuroraLobe(
+        colorSelector = { it.highlight },
+        centerX = 0.50f,
+        centerY = 0.32f,
+        halfWidth = 0.48f,
+        halfHeight = 0.28f,
+        angle = 0f,
+        alpha = 0.34f,
+        phase = 0.84f,
+        periodX = 6.5f,
+        periodY = 5.2f,
+        periodScale = 6.4f,
+        periodAngle = 4.9f,
     ),
 )
 
@@ -236,14 +460,16 @@ internal fun OverlayComposerCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = superPiColors()
+    val family = LocalDdThemeVisualFamily.current
+    val motionEnabled = LocalDdMotionEnabled.current
     val dark = colors.dark
-    val borderBrush = remember(dark) { haloBorderBrush(dark) }
-    val sheenBrush = remember(dark) {
+    val palette = remember(family, colors) { resolveOverlayGlowPalette(family, colors) }
+    val sheenBrush = remember(palette, dark) {
         Brush.verticalGradient(
             colors = listOf(
-                haloSheenTop(dark),
+                if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.32f),
                 Color.Transparent,
-                haloSheenBottom(dark),
+                palette.primary.copy(alpha = if (dark) 0.06f else 0.04f),
             ),
         )
     }
@@ -254,21 +480,25 @@ internal fun OverlayComposerCard(
     Layout(
         modifier = modifier,
         content = {
-            HaloLayer(dark = dark, glow = glow)
+            HaloLayer(
+                palette = palette,
+                dark = dark,
+                motionEnabled = motionEnabled,
+                glow = glow,
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .shadow(
-                        elevation = if (dark) 10.dp else 14.dp,
+                        elevation = if (dark) 14.dp else 16.dp,
                         shape = HaloShape,
                         clip = false,
-                        ambientColor = haloShadowAmbient(dark),
-                        spotColor = haloShadowSpot(dark),
+                        ambientColor = palette.shadowAmbient,
+                        spotColor = palette.shadowSpot,
                     )
                     .clip(HaloShape)
                     .background(cardColor)
-                    .drawBehind { drawRect(brush = sheenBrush) }
-                    .border(1.dp, borderBrush, HaloShape),
+                    .drawBehind { drawRect(brush = sheenBrush) },
                 content = content,
             )
         },
@@ -290,64 +520,42 @@ internal fun OverlayScreenGlow(
     glow: OverlayGlow,
     modifier: Modifier = Modifier,
 ) {
-    val dark = superPiColors().dark
+    val colors = superPiColors()
+    val family = LocalDdThemeVisualFamily.current
+    val motionEnabled = LocalDdMotionEnabled.current
+    val dark = colors.dark
+    val palette = remember(family, colors) { resolveOverlayGlowPalette(family, colors) }
     Box(
         modifier.fillMaxSize().drawWithCache {
             if (size.width <= 0f || size.height <= 0f) {
                 onDrawBehind { }
             } else {
-                val width = size.width
                 val height = size.height
-                val radius = max(width, height)
-                val upwellBrushes = (if (dark) UpwellDark else UpwellLight)
-                    .map { color -> glowBrush(color, radius) }
-                val washBrush = screenWashBrush(if (dark) WashDark else WashLight, height)
-                val band = EdgeBand.toPx()
-                val layerPaint = Paint()
-                val topMaskBrush = topEdgeBrush(Color.White, band)
-                val bottomMaskBrush = bottomEdgeBrush(Color.White, band, height)
-                val leftMaskBrush = leftEdgeBrush(Color.White, band)
-                val rightMaskBrush = rightEdgeBrush(Color.White, band, width)
-                val verticalFrameBrush = Brush.verticalGradient(
-                    0f to (if (dark) EdgeTopDark else EdgeTopLight),
-                    0.52f to (if (dark) EdgeMidDark else EdgeMidLight),
-                    1f to (if (dark) EdgeBottomDark else EdgeBottomLight),
-                    startY = 0f,
-                    endY = height,
+                val radius = max(size.width, height)
+                val upwellBrushes = listOf(
+                    nebulaBrush(palette.primary, radius),
+                    nebulaBrush(palette.secondary, radius),
+                    nebulaBrush(palette.highlight, radius),
                 )
-                val verticalStrokeBrush = Brush.verticalGradient(
-                    0f to (if (dark) StrokeTopDark else StrokeTopLight),
-                    0.55f to (if (dark) StrokeMidDark else StrokeMidLight),
-                    1f to (if (dark) StrokeBottomDark else StrokeBottomLight),
-                    startY = 0f,
-                    endY = height,
-                )
-                val stroke = Stroke(width = ScreenStroke.toPx())
-                val corner = CornerRadius(ScreenCorner.toPx())
-                val strokeInset = stroke.width / 2f
+                val washBrush = screenWashBrush(palette.primary, height)
+                val orbBrushes = PerimeterNebulaOrbs.map { orb ->
+                    nebulaBrush(orb.colorSelector(palette), radius)
+                }
                 val hotspots = HotspotBrushes(
-                    bottom = glowBrush(if (dark) HotspotBottomDark else HotspotBottomLight, radius),
-                    top = glowBrush(if (dark) HotspotTopDark else HotspotTopLight, radius),
+                    bottom = nebulaBrush(palette.primary, radius),
+                    top = nebulaBrush(palette.highlight, radius),
                     halfWidth = HotspotWidth.toPx() * 0.5f,
                 )
                 onDrawBehind {
                     drawScreenGlow(
                         upwellBrushes = upwellBrushes,
                         washBrush = washBrush,
-                        radius = radius,
-                        band = band,
-                        layerPaint = layerPaint,
-                        topMaskBrush = topMaskBrush,
-                        bottomMaskBrush = bottomMaskBrush,
-                        leftMaskBrush = leftMaskBrush,
-                        rightMaskBrush = rightMaskBrush,
-                        verticalFrameBrush = verticalFrameBrush,
-                        verticalStrokeBrush = verticalStrokeBrush,
+                        orbBrushes = orbBrushes,
                         hotspots = hotspots,
-                        stroke = stroke,
-                        corner = corner,
-                        strokeInset = strokeInset,
+                        radius = radius,
                         dark = dark,
+                        motionEnabled = motionEnabled,
+                        time = glow.time.value,
                         rise = glow.rise.value,
                         entry = glow.entry.value,
                         activity = glow.activity.value,
@@ -363,7 +571,9 @@ internal fun OverlayScreenGlow(
 
 @Composable
 private fun HaloLayer(
+    palette: OverlayGlowPalette,
     dark: Boolean,
+    motionEnabled: Boolean,
     glow: OverlayGlow,
 ) {
     Box(
@@ -372,15 +582,14 @@ private fun HaloLayer(
                 onDrawBehind { }
             } else {
                 val radius = max(size.width, size.height)
-                val localBrushes = HaloBlobs.map { blob ->
-                    glowBrush(if (dark) blob.darkColor else blob.lightColor, radius)
+                val lobeBrushes = ComposerAuroraLobes.map { lobe ->
+                    nebulaBrush(lobe.colorSelector(palette), radius)
                 }
-                val baseBrush = glowBrush(if (dark) BaseGlowDark else BaseGlowLight, radius)
                 onDrawBehind {
                     drawHalo(
-                        localBrushes = localBrushes,
-                        baseBrush = baseBrush,
+                        lobeBrushes = lobeBrushes,
                         dark = dark,
+                        motionEnabled = motionEnabled,
                         time = glow.time.value,
                         activity = glow.activity.value,
                         entry = glow.entry.value,
@@ -395,20 +604,12 @@ private fun HaloLayer(
 private fun DrawScope.drawScreenGlow(
     upwellBrushes: List<Brush>,
     washBrush: Brush,
-    radius: Float,
-    band: Float,
-    layerPaint: Paint,
-    topMaskBrush: Brush,
-    bottomMaskBrush: Brush,
-    leftMaskBrush: Brush,
-    rightMaskBrush: Brush,
-    verticalFrameBrush: Brush,
-    verticalStrokeBrush: Brush,
+    orbBrushes: List<Brush>,
     hotspots: HotspotBrushes,
-    stroke: Stroke,
-    corner: CornerRadius,
-    strokeInset: Float,
+    radius: Float,
     dark: Boolean,
+    motionEnabled: Boolean,
+    time: Float,
     rise: Float,
     entry: Float,
     activity: Float,
@@ -419,11 +620,13 @@ private fun DrawScope.drawScreenGlow(
     val width = size.width
     val height = size.height
     if (width <= 0f || height <= 0f) return
+    val effectiveTime = if (motionEnabled) time else 0f
 
+    // Layer 1: Awakening horizon bloom (pure soft feathered nebula waves)
     val fade = (1f - rise).coerceIn(0f, 1f)
     val upwell = fade.pow(UPWELL_FADE_POWER)
     if (upwell > MIN_ALPHA) {
-        val wash = fade.pow(1.2f) * (if (dark) WASH_ALPHA_DARK else WASH_ALPHA_LIGHT)
+        val wash = fade.pow(1.3f) * (if (dark) WASH_ALPHA_DARK else WASH_ALPHA_LIGHT)
         if (wash > MIN_ALPHA) {
             drawRect(brush = washBrush, alpha = wash)
         }
@@ -442,52 +645,52 @@ private fun DrawScope.drawScreenGlow(
         }
     }
 
-    val edgeAlpha = (
-        activity * (if (dark) EDGE_ACTIVITY_DARK else EDGE_ACTIVITY_LIGHT) +
-            replyPulse * (if (dark) EDGE_REPLY_DARK else EDGE_REPLY_LIGHT) +
-            startPulse * (if (dark) EDGE_START_DARK else EDGE_START_LIGHT) +
-            entry * (if (dark) EDGE_ENTRY_DARK else EDGE_ENTRY_LIGHT)
+    // Layer 2: Fluid perimeter nebula orbs (100% pure glow, zero hard strokes or rigid edge bands)
+    val activeBoost = (
+        activity * (if (dark) NEBULA_ACTIVITY_DARK else NEBULA_ACTIVITY_LIGHT) +
+            replyPulse * (if (dark) NEBULA_REPLY_DARK else NEBULA_REPLY_LIGHT) +
+            startPulse * (if (dark) NEBULA_START_DARK else NEBULA_START_LIGHT) +
+            entry * (if (dark) NEBULA_ENTRY_DARK else NEBULA_ENTRY_LIGHT)
         ).coerceIn(0f, 1f)
-    if (edgeAlpha > MIN_ALPHA) {
-        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), layerPaint)
-        try {
-            drawRect(brush = topMaskBrush, size = Size(width, band))
-            drawRect(
-                brush = bottomMaskBrush,
-                topLeft = Offset(0f, height - band),
-                size = Size(width, band),
+    val ambientBase = if (dark) NEBULA_AMBIENT_DARK else NEBULA_AMBIENT_LIGHT
+
+    PerimeterNebulaOrbs.forEachIndexed { index, orb ->
+        val orbIntensity = (ambientBase * orb.idleBias + activeBoost).coerceIn(0f, 1f)
+        if (orbIntensity > MIN_ALPHA) {
+            val phase = orb.phase * TwoPi
+            val wave = if (motionEnabled) sin(effectiveTime * TwoPi / orb.periodScale + phase) else 0f
+            val driftX = if (motionEnabled) sin(effectiveTime * TwoPi / orb.periodX + phase) * width * NEBULA_DRIFT_X else 0f
+            val driftY = if (motionEnabled) cos(effectiveTime * TwoPi / orb.periodY + phase + 0.9f * index) * height * NEBULA_DRIFT_Y else 0f
+            val angleDelta = if (motionEnabled) GLOW_ANGLE_SWING * sin(effectiveTime * TwoPi / orb.periodAngle + phase) else 0f
+            drawBlob(
+                brush = orbBrushes[index],
+                radius = radius,
+                centerX = width * orb.centerX + driftX,
+                centerY = height * orb.centerY + driftY,
+                halfWidth = width * orb.halfWidth * (1f + GLOW_SCALE_SWING * wave),
+                halfHeight = height * orb.halfHeight * (1f - 0.55f * GLOW_SCALE_SWING * wave),
+                angle = orb.angle + angleDelta,
+                alpha = orb.alpha * orbIntensity * (1f + GLOW_ALPHA_SWING * wave),
             )
-            drawRect(brush = leftMaskBrush, size = Size(band, height))
-            drawRect(
-                brush = rightMaskBrush,
-                topLeft = Offset(width - band, 0f),
-                size = Size(band, height),
-            )
-            drawRect(
-                brush = verticalFrameBrush,
-                alpha = edgeAlpha,
-                blendMode = BlendMode.SrcIn,
-            )
-        } finally {
-            drawContext.canvas.restore()
         }
     }
 
+    // Reply arrival twin starlight wings gliding upward along the side edges
     if (replyPulse > MIN_ALPHA) {
         val peak = if (dark) HOTSPOT_PEAK_DARK else HOTSPOT_PEAK_LIGHT
         val sideAlpha = replyPulse * peak
         val sweep = replySweep.coerceIn(0f, 1f)
         val centerY = height * replyHotspotCenterFraction(sweep)
         val halfHeight = height * HOTSPOT_HALF_HEIGHT
-        val sideRedAlpha = sideAlpha * (1f - sweep)
-        val sideWhiteAlpha = sideAlpha * sweep
-        if (sideRedAlpha > MIN_ALPHA) {
-            drawBlob(hotspots.bottom, radius, 0f, centerY, hotspots.halfWidth, halfHeight, 0f, sideRedAlpha)
-            drawBlob(hotspots.bottom, radius, width, centerY, hotspots.halfWidth, halfHeight, 0f, sideRedAlpha)
+        val bottomTintAlpha = sideAlpha * (1f - sweep)
+        val topTintAlpha = sideAlpha * sweep
+        if (bottomTintAlpha > MIN_ALPHA) {
+            drawBlob(hotspots.bottom, radius, 0f, centerY, hotspots.halfWidth, halfHeight, 0f, bottomTintAlpha)
+            drawBlob(hotspots.bottom, radius, width, centerY, hotspots.halfWidth, halfHeight, 0f, bottomTintAlpha)
         }
-        if (sideWhiteAlpha > MIN_ALPHA) {
-            drawBlob(hotspots.top, radius, 0f, centerY, hotspots.halfWidth, halfHeight, 0f, sideWhiteAlpha)
-            drawBlob(hotspots.top, radius, width, centerY, hotspots.halfWidth, halfHeight, 0f, sideWhiteAlpha)
+        if (topTintAlpha > MIN_ALPHA) {
+            drawBlob(hotspots.top, radius, 0f, centerY, hotspots.halfWidth, halfHeight, 0f, topTintAlpha)
+            drawBlob(hotspots.top, radius, width, centerY, hotspots.halfWidth, halfHeight, 0f, topTintAlpha)
         }
         val bottomWeight = replyBottomHotspotWeight(sweep)
         if (bottomWeight > MIN_ALPHA) {
@@ -516,29 +719,12 @@ private fun DrawScope.drawScreenGlow(
             )
         }
     }
-
-    val strokeAlpha = (
-        activity * (if (dark) STROKE_BASE_DARK else STROKE_BASE_LIGHT) +
-            replyPulse * (if (dark) STROKE_REPLY_DARK else STROKE_REPLY_LIGHT) +
-            startPulse * (if (dark) STROKE_START_DARK else STROKE_START_LIGHT) +
-            entry * STROKE_ENTRY
-        ).coerceIn(0f, 1f)
-    if (strokeAlpha > MIN_ALPHA) {
-        drawRoundRect(
-            brush = verticalStrokeBrush,
-            topLeft = Offset(strokeInset, strokeInset),
-            size = Size(width - strokeInset * 2f, height - strokeInset * 2f),
-            cornerRadius = corner,
-            style = stroke,
-            alpha = strokeAlpha,
-        )
-    }
 }
 
 private fun DrawScope.drawHalo(
-    localBrushes: List<Brush>,
-    baseBrush: Brush,
+    lobeBrushes: List<Brush>,
     dark: Boolean,
+    motionEnabled: Boolean,
     time: Float,
     activity: Float,
     entry: Float,
@@ -548,45 +734,27 @@ private fun DrawScope.drawHalo(
     val height = size.height
     if (width <= 0f || height <= 0f) return
     val ambient = if (dark) GLOW_AMBIENT_DARK else GLOW_AMBIENT_LIGHT
-    val level = HALO_INTENSITY * (ambient + (1f - ambient) * activity) *
+    val intensity = if (dark) HALO_INTENSITY_DARK else HALO_INTENSITY_LIGHT
+    val level = intensity * (ambient + (1f - ambient) * activity) *
         (1f + GLOW_ENTRY_BOOST * entry) *
         (1f + GLOW_PULSE_BOOST * pulse)
     val radius = max(width, height)
+    val effectiveTime = if (motionEnabled) time else 0f
 
-    val basePhaseX = time * TwoPi / PERIOD_BASE_X
-    val basePhaseY = time * TwoPi / PERIOD_BASE_Y
-    drawBlob(
-        brush = baseBrush,
-        radius = radius,
-        centerX = width * BASE_CENTER_X + sin(basePhaseX) * width * GLOW_DRIFT_X,
-        centerY = height * BASE_CENTER_Y + cos(basePhaseY) * height * GLOW_DRIFT_Y,
-        halfWidth = width * BASE_HALF_WIDTH *
-            (1f + GLOW_SCALE_SWING * sin(basePhaseY + 0.9f)) * (1f - 0.04f * pulse),
-        halfHeight = height * BASE_HALF_HEIGHT *
-            (1f + GLOW_SCALE_SWING * cos(basePhaseX + 1.5f)) * (1f - 0.04f * pulse),
-        angle = 0f,
-        alpha = BASE_ALPHA * level * (1f + GLOW_ALPHA_SWING * sin(basePhaseY + 2.1f)),
-    )
-
-    HaloBlobs.forEachIndexed { index, blob ->
-        val phase = blob.phase * TwoPi
-        val alphaWave = sin(time * TwoPi / blob.periodAlpha + phase + 3.1f)
+    ComposerAuroraLobes.forEachIndexed { index, lobe ->
+        val phase = lobe.phase * TwoPi
+        val wave = if (motionEnabled) sin(effectiveTime * TwoPi / lobe.periodScale + phase) else 0f
         drawBlob(
-            brush = localBrushes[index],
+            brush = lobeBrushes[index],
             radius = radius,
-            centerX = width * blob.centerX +
-                sin(time * TwoPi / blob.periodX + phase) * width * GLOW_DRIFT_X,
-            centerY = height * blob.centerY +
-                cos(time * TwoPi / blob.periodY + phase + 1.3f + index) * height * GLOW_DRIFT_Y,
-            halfWidth = width * blob.halfWidth *
-                (1f + GLOW_SCALE_SWING * sin(time * TwoPi / blob.periodWidth + phase + 0.6f)) *
-                (1f - 0.04f * pulse),
-            halfHeight = height * blob.halfHeight *
-                (1f + GLOW_SCALE_SWING * cos(time * TwoPi / blob.periodHeight + phase + 1.9f)) *
-                (1f - 0.04f * pulse),
-            angle = blob.angle +
-                GLOW_ANGLE_SWING * sin(time * TwoPi / blob.periodAngle + phase + 2.4f),
-            alpha = blob.alpha * level * (1f + GLOW_ALPHA_SWING * alphaWave),
+            centerX = width * lobe.centerX +
+                sin(effectiveTime * TwoPi / lobe.periodX + phase) * width * GLOW_DRIFT_X,
+            centerY = height * lobe.centerY +
+                cos(effectiveTime * TwoPi / lobe.periodY + phase + 1.1f * index) * height * GLOW_DRIFT_Y,
+            halfWidth = width * lobe.halfWidth * (1f + GLOW_SCALE_SWING * wave),
+            halfHeight = height * lobe.halfHeight * (1f - GLOW_SCALE_SWING * 0.6f * wave),
+            angle = lobe.angle + GLOW_ANGLE_SWING * sin(effectiveTime * TwoPi / lobe.periodAngle + phase),
+            alpha = lobe.alpha * level * (1f + GLOW_ALPHA_SWING * wave),
         )
     }
 }
@@ -616,12 +784,12 @@ private fun DrawScope.drawBlob(
     }
 }
 
-private fun glowBrush(color: Color, radius: Float): Brush = Brush.radialGradient(
+private fun nebulaBrush(color: Color, radius: Float): Brush = Brush.radialGradient(
     *arrayOf(
         0f to color,
-        0.34f to color.copy(alpha = 0.58f),
-        0.62f to color.copy(alpha = 0.22f),
-        0.85f to color.copy(alpha = 0.05f),
+        0.25f to color.copy(alpha = 0.58f),
+        0.52f to color.copy(alpha = 0.22f),
+        0.78f to color.copy(alpha = 0.05f),
         1f to Color.Transparent,
     ),
     center = Offset.Zero,
@@ -631,64 +799,10 @@ private fun glowBrush(color: Color, radius: Float): Brush = Brush.radialGradient
 private fun screenWashBrush(color: Color, height: Float): Brush = Brush.verticalGradient(
     *arrayOf(
         0f to Color.Transparent,
-        0.45f to color.copy(alpha = 0.12f),
-        0.78f to color.copy(alpha = 0.55f),
+        0.58f to color.copy(alpha = 0.06f),
+        0.86f to color.copy(alpha = 0.34f),
         1f to color,
     ),
     startY = 0f,
     endY = height,
 )
-
-private fun topEdgeBrush(color: Color, band: Float): Brush = Brush.verticalGradient(
-    *arrayOf(0f to color, 1f to Color.Transparent),
-    startY = 0f,
-    endY = band,
-)
-
-private fun bottomEdgeBrush(color: Color, band: Float, height: Float): Brush = Brush.verticalGradient(
-    *arrayOf(0f to Color.Transparent, 1f to color),
-    startY = height - band,
-    endY = height,
-)
-
-private fun leftEdgeBrush(color: Color, band: Float): Brush = Brush.horizontalGradient(
-    *arrayOf(0f to color, 1f to Color.Transparent),
-    startX = 0f,
-    endX = band,
-)
-
-private fun rightEdgeBrush(color: Color, band: Float, width: Float): Brush = Brush.horizontalGradient(
-    *arrayOf(0f to Color.Transparent, 1f to color),
-    startX = width - band,
-    endX = width,
-)
-
-private fun haloBorderBrush(dark: Boolean): Brush = if (dark) {
-    Brush.verticalGradient(
-        colors = listOf(
-            Color(0x99F4F4F6),
-            Color(0x55A1A1AA),
-            Color(0x99FF5A4F),
-        ),
-    )
-} else {
-    Brush.verticalGradient(
-        colors = listOf(
-            Color(0x5218181B),
-            Color(0x3371717A),
-            Color(0x5CE5483F),
-        ),
-    )
-}
-
-private fun haloShadowAmbient(dark: Boolean): Color =
-    if (dark) Color(0xFF09090B) else Color(0x26111113)
-
-private fun haloShadowSpot(dark: Boolean): Color =
-    if (dark) Color(0x6618181B) else Color(0x3318181B)
-
-private fun haloSheenTop(dark: Boolean): Color =
-    if (dark) Color(0x24FFFFFF) else Color(0x18FFFFFF)
-
-private fun haloSheenBottom(dark: Boolean): Color =
-    if (dark) Color(0x1FFF5A4F) else Color(0x14E5483F)

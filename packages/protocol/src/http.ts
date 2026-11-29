@@ -1,4 +1,4 @@
-import type { DeviceInfo, DevicePlatform, ErrorCode } from './frames.ts'
+import type { DeviceInfo, DevicePlatform, ErrorCode, SuperHostInfo, UserProfileDto } from './frames.ts'
 
 export interface HealthResponse {
   ok: boolean
@@ -57,4 +57,30 @@ export interface ApiErrorBody {
   code: ErrorCode
   message: string
   details?: unknown
+}
+
+export interface SuperHostResponse {
+  superHost: SuperHostInfo | null
+}
+
+export interface SetSuperHostRequest {
+  targetDeviceId: string
+  expectedEpoch?: number
+}
+
+export interface SuperSnapshotPushResponse {
+  epoch: number
+  revision: number
+  updatedAt: number
+  sha256: string
+}
+
+export interface UserProfileResponse {
+  profile: UserProfileDto | null
+}
+
+export interface UpdateUserProfileRequest {
+  nickname?: string
+  avatarDataUrl?: string | null
+  updatedAt?: number
 }

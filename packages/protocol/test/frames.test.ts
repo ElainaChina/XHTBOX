@@ -1041,4 +1041,92 @@ describe('protocol validation', () => {
       expect(lifecycle).toMatchObject({ type: 'route_event', event: { type } })
     }
   })
+
+  it('rejects path traversal in super.upload_attachment transferId', () => {
+    expect(() =>
+      parseClientFrame({
+        type: 'route',
+        id: 'u-bad-1',
+        to: 'dev-host',
+        method: 'super.upload_attachment',
+        params: {
+          transferId: '../../escape',
+          name: 'note.txt',
+          offset: 0,
+          eof: true,
+          data: 'aGVsbG8=',
+        },
+      }),
+    ).toThrow(RouteValidationError)
+
+    const valid = parseClientFrame({
+      type: 'route',
+      id: 'u-ok-1',
+      to: 'dev-host',
+      method: 'super.upload_attachment',
+      params: {
+        transferId: 'xfer_2026-ok_1',
+        name: 'note.txt',
+        offset: 0,
+        eof: true,
+        data: 'aGVsbG8=',
+      },
+    })
+    expect(valid).toMatchObject({ type: 'route', method: 'super.upload_attachment' })
+  })
+
+  it('validates hello_ok.profile, profile_changed, and mesh-v2 Super control route methods', () => {
+    const profile = {
+      nickname: 'Alice',
+      avatarDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      updatedAt: 1_700_000_000_123,
+    }
+    const hello = parseServerFrame({
+      type: 'hello_ok',
+      accountId: 'acct-1',
+      devices: [],
+      memoryVersion: 1,
+      capabilities: [...RELAY_CAPABILITIES],
+      profile,
+    })
+    expect(hello).toMatchObject({ type: 'hello_ok', profile })
+
+    const changed = parseServerFrame({
+      type: 'profile_changed',
+      profile: { nickname: 'Bob', avatarDataUrl: null, updatedAt: 1_700_000_000_999 },
+    })
+    expect(changed).toMatchObject({
+      type: 'profile_changed',
+      profile: { nickname: 'Bob', avatarDataUrl: null, updatedAt: 1_700_000_000_999 },
+    })
+    expect(decodeFrameLine('server', encodeFrame(changed).trimEnd())).toEqual(changed)
+
+    for (const method of [
+      'worker.tool_approval',
+      'super.worker.tool_approval',
+      'super.timers.list',
+      'super.timers.save',
+      'super.timers.delete',
+      'super.timers.toggle',
+      'super.timers.run_now',
+    ] as const) {
+      const route = parseClientFrame({
+        type: 'route',
+        id: `rt-${method}`,
+        to: 'dev-host',
+        method,
+        params: {},
+      })
+      expect(route).toMatchObject({ type: 'route', method })
+    }
+
+    const patchRoute = parseClientFrame({
+      type: 'route',
+      id: 'rt-super-settings-patch',
+      to: 'dev-host',
+      method: 'super.settings.set',
+      params: { patch: { maxConcurrentWorkers: 4 } },
+    })
+    expect(patchRoute).toMatchObject({ type: 'route', method: 'super.settings.set' })
+  })
 })

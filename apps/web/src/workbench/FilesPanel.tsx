@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconFolderPlus, IconMessageForward, IconUpload } from "@tabler/icons-react";
 import { classifyAttachmentKind, formatAttachmentSize } from "../api/mappers";
+import { HostApiError } from "../api/hostClient";
 import type { HostWorkspaceFileEntryDto } from "../api/types";
 import { BrandIcon } from "../features/shared/BrandAssets";
 import { useI18n } from "../i18n";
@@ -71,6 +72,9 @@ export default function FilesPanel({
   const [renameTarget, setRenameTarget] = useState<HostWorkspaceFileEntryDto | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<HostWorkspaceFileEntryDto | null>(null);
+  const [overwriteQueue, setOverwriteQueue] = useState<
+    Array<{ rel: string; name: string; dataBase64: string }>
+  >([]);
   const [modalError, setModalError] = useState<string | null>(null);
 
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -158,16 +162,49 @@ export default function FilesPanel({
     useSessionStore.getState().requestComposerFocus();
   };
 
+  const uploadEntries = async (
+    items: Array<{ rel: string; name: string; dataBase64: string }>,
+    allowOverwriteFirst = false,
+  ) => {
+    if (!client) return;
+    setError(null);
+    let idx = 0;
+    try {
+      for (; idx < items.length; idx++) {
+        const item = items[idx]!;
+        const overwrite = idx === 0 ? allowOverwriteFirst : false;
+        try {
+          await client.uploadBotFile(bot.id, {
+            path: item.rel,
+            dataBase64: item.dataBase64,
+            overwrite,
+          });
+        } catch (err) {
+          if (!overwrite && err instanceof HostApiError && err.status === 409) {
+            setOverwriteQueue(items.slice(idx));
+            await loadDir(currentPath);
+            return;
+          }
+          throw err;
+        }
+      }
+      await loadDir(currentPath);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    }
+  };
+
   const handleUploadFiles = async (files: FileList | null) => {
     if (!client || !files || files.length === 0) return;
     setError(null);
     try {
+      const prepared: Array<{ rel: string; name: string; dataBase64: string }> = [];
       for (const file of Array.from(files)) {
         const dataBase64 = await fileToBase64(file);
         const rel = currentPath ? `${currentPath}/${file.name}` : file.name;
-        await client.uploadBotFile(bot.id, { path: rel, dataBase64, overwrite: true });
+        prepared.push({ rel, name: file.name, dataBase64 });
       }
-      await loadDir(currentPath);
+      await uploadEntries(prepared, false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     }
@@ -598,6 +635,28 @@ export default function FilesPanel({
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={overwriteQueue.length > 0}
+        onOpenChange={(v) => {
+          if (!v && overwriteQueue.length > 0) {
+            const rest = overwriteQueue.slice(1);
+            setOverwriteQueue([]);
+            if (rest.length > 0) void uploadEntries(rest, false);
+          }
+        }}
+        title={t("files.overwriteTitle")}
+        description={t("files.overwriteConfirm", { name: overwriteQueue[0]?.name ?? "" })}
+        confirmLabel={t("files.overwriteAction")}
+        cancelLabel={t("common.cancel")}
+        onConfirm={() => {
+          const items = overwriteQueue;
+          setOverwriteQueue([]);
+          if (items.length > 0) {
+            void uploadEntries(items, true);
+          }
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

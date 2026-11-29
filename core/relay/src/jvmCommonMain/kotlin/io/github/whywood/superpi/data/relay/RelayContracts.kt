@@ -33,3 +33,36 @@ interface RelayEnroller {
 
     fun fingerprintOf(caPem: String): String?
 }
+
+interface RelaySuperHostApi {
+    suspend fun fetchSuperHost(account: RelayAccount, token: String): RelaySuperHostInfo?
+    suspend fun setSuperHost(
+        account: RelayAccount,
+        token: String,
+        targetDeviceId: String,
+        expectedEpoch: Long?,
+    ): RelaySuperHostInfo
+    suspend fun pushSuperSnapshot(
+        account: RelayAccount,
+        token: String,
+        epoch: Long,
+        gzipBytes: ByteArray,
+    ): RelaySuperSnapshotResult
+    suspend fun pullSuperSnapshot(
+        account: RelayAccount,
+        token: String,
+    ): RelaySuperSnapshotDownload?
+}
+
+interface RelayProfileApi {
+    suspend fun fetchUserProfile(account: RelayAccount, token: String): RelayUserProfile?
+
+    suspend fun updateUserProfile(
+        account: RelayAccount,
+        token: String,
+        nickname: String? = null,
+        avatarDataUrl: String? = null,
+        clearAvatar: Boolean = false,
+        updatedAt: Long? = null,
+    ): RelayUserProfile
+}

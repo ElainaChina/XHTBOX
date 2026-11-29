@@ -38,7 +38,7 @@ class AppPreferencesTest {
     fun normalizeCompactionTriggerPercentClampsAndSnapsToFivePercentSteps() {
         assertEquals(75, COMPACTION_TRIGGER_DEFAULT)
         assertEquals(50, normalizeCompactionTriggerPercent(20))
-        assertEquals(90, normalizeCompactionTriggerPercent(98))
+        assertEquals(95, normalizeCompactionTriggerPercent(98))
         assertEquals(75, normalizeCompactionTriggerPercent(75))
         assertEquals(75, normalizeCompactionTriggerPercent(73))
         assertEquals(80, normalizeCompactionTriggerPercent(78))

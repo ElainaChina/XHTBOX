@@ -10,11 +10,13 @@ import io.github.whywood.superpi.data.NormalizedImage
 import io.github.whywood.superpi.runtime.AssistantMessage
 import io.github.whywood.superpi.runtime.AssistantRole
 import io.github.whywood.superpi.runtime.ModelOption
+import io.github.whywood.superpi.runtime.PendingToolApproval
 import io.github.whywood.superpi.runtime.ProviderDirectory
 import io.github.whywood.superpi.runtime.ProviderSummary
 import io.github.whywood.superpi.runtime.QuestionAnswer
 import io.github.whywood.superpi.runtime.SuperRuntime
 import io.github.whywood.superpi.runtime.ThinkingLevel
+import io.github.whywood.superpi.runtime.ToolApprovalDecision
 import io.github.whywood.superpi.runtime.WorkerRunRecord
 import io.github.whywood.superpi.runtime.WorkerSessionSnapshot
 import io.github.whywood.superpi.runtime.WorkerStatus
@@ -38,11 +40,13 @@ import kotlinx.coroutines.launch
 internal data class WorkerChatUiState(
     val worker: WorkerRunRecord? = null,
     val session: WorkerSessionSnapshot = WorkerSessionSnapshot(workerId = ""),
+    val selfDeviceId: String = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
     val messages: List<AssistantMessage> = emptyList(),
     val presentedCards: Map<String, PresentedCardRef> = emptyMap(),
     val draft: SuperComposerDraftState = SuperComposerDraftState(),
     val attachmentRoot: File = File("/"),
     val isRemoteOnline: Boolean = true,
+    val pendingToolApproval: PendingToolApproval? = null,
     val models: List<ModelOption> = emptyList(),
     val thinkingLevels: List<ThinkingLevel> = listOf(ThinkingLevel.OFF),
     val error: String? = null,
@@ -75,15 +79,24 @@ internal class WorkerChatViewModel(
     private val actionFlags = MutableStateFlow(WorkerActionFlags())
 
     val state: StateFlow<WorkerChatUiState> = combine(
-        combine(superRuntime.workers, superRuntime.blueprints) { workers, blueprints -> workers to blueprints },
+        combine(
+            superRuntime.workers,
+            superRuntime.blueprints,
+            superRuntime.pendingWorkerToolApprovals,
+        ) { workers, blueprints, toolApprovals ->
+            Triple(workers, blueprints, toolApprovals)
+        },
         superRuntime.observeWorkerSession(workerId),
         draftState,
         expandedStepIds,
         actionFlags,
-    ) { (workers, blueprints), session, draft, expanded, flags ->
+    ) { (workers, blueprints, toolApprovals), session, draft, expanded, flags ->
         val worker = workers.firstOrNull { it.workerId == workerId }
-        val isRemoteOnline = if (worker?.isRemote == true && blueprints.isNotEmpty()) {
-            blueprints.firstOrNull { it.ref == worker.botRef }?.online == true
+        val pendingToolApproval = toolApprovals.firstOrNull { it.workerId == workerId }
+        val selfDeviceId = superRuntime.selfDeviceId
+        val isRemoteWorker = worker != null && !worker.isOnDevice(selfDeviceId)
+        val isRemoteOnline = if (isRemoteWorker && blueprints.isNotEmpty()) {
+            blueprints.firstOrNull { it.ref == worker!!.botRef }?.online == true
         } else {
             true
         }
@@ -94,7 +107,7 @@ internal class WorkerChatViewModel(
             workers = listOfNotNull(worker),
             lookupById = superRuntime::cardById,
         )
-        val models = if (worker?.isRemote != true && session.providerId.isNotBlank()) {
+        val models = if (!isRemoteWorker && session.providerId.isNotBlank()) {
             providers.models(session.providerId)
         } else {
             emptyList()
@@ -107,11 +120,13 @@ internal class WorkerChatViewModel(
         WorkerChatUiState(
             worker = worker,
             session = session,
+            selfDeviceId = selfDeviceId,
             messages = displayMessages,
             presentedCards = mergedCards,
             draft = draft,
             attachmentRoot = root,
             isRemoteOnline = isRemoteOnline,
+            pendingToolApproval = pendingToolApproval,
             models = models,
             thinkingLevels = thinkingLevels,
             error = draft.localError ?: session.error,
@@ -200,8 +215,9 @@ internal class WorkerChatViewModel(
     fun sendDirect(rawText: String): Boolean {
         val snapshot = state.value
         val worker = snapshot.worker ?: return false
+        val isRemoteWorker = !worker.isOnDevice(snapshot.selfDeviceId)
         val draft = snapshot.draft
-        if (draft.importingAttachment || (worker.isRemote && !snapshot.isRemoteOnline)) return false
+        if (draft.importingAttachment || (isRemoteWorker && !snapshot.isRemoteOnline)) return false
         val clean = rawText.trim()
         if (clean.isEmpty() && draft.attachments.isEmpty()) return false
         val root = snapshot.attachmentRoot
@@ -210,7 +226,7 @@ internal class WorkerChatViewModel(
             attachments = draft.attachments,
             root = root,
             body = clean,
-            remote = worker.isRemote,
+            remote = isRemoteWorker,
         )
         val imageRefs = draft.attachments.filter { it.kind == AttachmentKind.IMAGE }
         draftState.update {
@@ -254,7 +270,7 @@ internal class WorkerChatViewModel(
         val current = state.value
         val worker = current.worker ?: return
         if (worker.status.isBusyForCommands || current.session.streaming) return
-        if (worker.isRemote && !current.isRemoteOnline) return
+        if (!worker.isOnDevice(current.selfDeviceId) && !current.isRemoteOnline) return
         val targetIndex = current.messages.indexOfFirst { it.id == messageId }
         val sourceMessages = if (targetIndex >= 0) current.messages.take(targetIndex + 1) else current.messages
         val lastUser = sourceMessages.lastOrNull { it.role == AssistantRole.USER } ?: return
@@ -296,7 +312,7 @@ internal class WorkerChatViewModel(
         val current = state.value
         val worker = current.worker ?: return
         if (worker.status.isBusyForCommands || current.session.streaming) return
-        if (worker.isRemote && !current.isRemoteOnline) return
+        if (!worker.isOnDevice(current.selfDeviceId) && !current.isRemoteOnline) return
         dismissError()
         launchAction(strings.compactionFailed) {
             superRuntime.compactWorker(workerId)
@@ -305,7 +321,8 @@ internal class WorkerChatViewModel(
 
     fun setProvider(providerId: String) {
         val current = state.value
-        if (current.worker?.isRemote == true) return
+        val worker = current.worker
+        if (worker != null && !worker.isOnDevice(current.selfDeviceId)) return
         val session = current.session
         if (providerId == session.providerId) return
         val options = providers.models(providerId)
@@ -318,7 +335,8 @@ internal class WorkerChatViewModel(
 
     fun setModel(modelId: String) {
         val current = state.value
-        if (current.worker?.isRemote == true) return
+        val worker = current.worker
+        if (worker != null && !worker.isOnDevice(current.selfDeviceId)) return
         val session = current.session
         val options = providers.models(session.providerId)
         val target = options.firstOrNull { it.id == modelId } ?: return
@@ -331,7 +349,8 @@ internal class WorkerChatViewModel(
 
     fun setThinkingLevel(level: ThinkingLevel) {
         val current = state.value
-        if (current.worker?.isRemote == true) return
+        val worker = current.worker
+        if (worker != null && !worker.isOnDevice(current.selfDeviceId)) return
         if (current.session.thinkingLevel == level) return
         launchAction(strings.switchThinkingFailed) {
             superRuntime.changeWorkerThinking(workerId, level)
@@ -341,6 +360,16 @@ internal class WorkerChatViewModel(
     fun answerQuestion(requestId: String, answers: List<QuestionAnswer>) {
         launchAction(strings.requestFailed) {
             superRuntime.answerWorkerQuestion(workerId, requestId, answers)
+        }
+    }
+
+    fun resolveToolApproval(
+        approvalId: String,
+        decision: ToolApprovalDecision,
+        note: String? = null,
+    ) {
+        launchAction(strings.requestFailed) {
+            superRuntime.resolveWorkerToolApproval(workerId, approvalId, decision, note)
         }
     }
 
@@ -387,7 +416,7 @@ internal class WorkerChatViewModel(
         )
 
     private fun currentAttachmentRoot(worker: WorkerRunRecord?): File {
-        if (worker?.isRemote == true) return routerWorkspaceDir
+        if (worker != null && !worker.isOnDevice(superRuntime.selfDeviceId)) return routerWorkspaceDir
         return superRuntime.workerWorkspaceDir(workerId) ?: routerWorkspaceDir
     }
 }

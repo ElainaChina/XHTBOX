@@ -30,7 +30,7 @@ import kotlinx.serialization.json.Json
 data class HostSuperSettings(
     val maxConcurrentWorkers: Int = 5,
     val workerMaxSlotsPerBot: Int = SuperRuntime.MAX_WORKERS_PER_BOT,
-    val workerIdleCleanupMinutes: Int = 15,
+    val workerIdleCleanupMinutes: Int = 5,
     val workerStallTimeoutMinutes: Int = 10,
     val questionTimeoutMinutes: Int = 3,
     val coalesceWindowMs: Long = 1_500L,
@@ -40,17 +40,17 @@ data class HostSuperSettings(
     val workerCompactionTriggerPercent: Int = 75,
 ) {
     fun toRuntime(): SuperRuntimeSettings = SuperRuntimeSettings(
-        maxConcurrentWorkers = maxConcurrentWorkers.coerceIn(1, 10),
-        maxSlotsPerBot = workerMaxSlotsPerBot.coerceIn(1, 16),
-        idleEvictMs = workerIdleCleanupMinutes.coerceIn(5, 1440) * 60_000L,
-        stallTimeoutMs = workerStallTimeoutMinutes.coerceIn(0, 60) * 60_000L,
-        questionTimeoutMs = questionTimeoutMinutes.coerceIn(0, 60) * 60_000L,
-        coalesceWindowMs = coalesceWindowMs.coerceIn(0L, 10_000L),
-        receiptMaxChars = receiptMaxChars.coerceIn(500, 10_000),
+        maxConcurrentWorkers = maxConcurrentWorkers,
+        maxSlotsPerBot = workerMaxSlotsPerBot,
+        idleEvictMs = workerIdleCleanupMinutes * 60_000L,
+        stallTimeoutMs = workerStallTimeoutMinutes * 60_000L,
+        questionTimeoutMs = questionTimeoutMinutes * 60_000L,
+        coalesceWindowMs = coalesceWindowMs,
+        receiptMaxChars = receiptMaxChars,
         workerJobWake = workerJobWake,
         workerCompactionOverrideEnabled = workerCompactionOverrideEnabled,
-        workerCompactionTriggerPercent = workerCompactionTriggerPercent.coerceIn(50, 95),
-    )
+        workerCompactionTriggerPercent = workerCompactionTriggerPercent,
+    ).normalized()
 }
 
 @Serializable
@@ -73,6 +73,7 @@ data class HostSettings(
     val sessionTitleModel: String = "",
     val userNickname: String = "",
     val userAvatar: String = "",
+    val userProfileUpdatedAt: Long = 0L,
     val customSystemInstruction: String = "",
     val botPermissionModes: Map<String, String> = emptyMap(),
     val superMode: HostSuperSettings = HostSuperSettings(),
@@ -194,6 +195,7 @@ class HostSettingsStore(
         sessionTitleModel = value.sessionTitleModel.trim().take(128),
         userNickname = value.userNickname.trim().take(64),
         userAvatar = value.userAvatar.trim().take(262_144),
+        userProfileUpdatedAt = value.userProfileUpdatedAt.coerceAtLeast(0L),
         customSystemInstruction = value.customSystemInstruction.trim().take(4_000),
         disabledExtensions = value.disabledExtensions.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
     )

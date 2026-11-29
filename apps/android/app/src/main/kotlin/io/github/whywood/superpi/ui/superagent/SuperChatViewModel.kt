@@ -21,13 +21,18 @@ import io.github.whywood.superpi.runtime.BotBlueprint
 import io.github.whywood.superpi.runtime.ImagePart
 import io.github.whywood.superpi.runtime.ModelOption
 import io.github.whywood.superpi.runtime.PendingQuestion
+import io.github.whywood.superpi.runtime.PendingToolApproval
 import io.github.whywood.superpi.runtime.ProviderDirectory
 import io.github.whywood.superpi.runtime.ProviderSummary
 import io.github.whywood.superpi.runtime.QuestionAnswer
+import io.github.whywood.superpi.runtime.SuperHostMode
+import io.github.whywood.superpi.runtime.SuperHostStatus
+import io.github.whywood.superpi.runtime.SuperModelCatalog
 import io.github.whywood.superpi.runtime.SuperRuntime
 import io.github.whywood.superpi.runtime.SuperThreadState
 import io.github.whywood.superpi.runtime.ThinkingLevel
 import io.github.whywood.superpi.runtime.ToolActivityStatus
+import io.github.whywood.superpi.runtime.ToolApprovalDecision
 import io.github.whywood.superpi.runtime.ToolResultPayload
 import io.github.whywood.superpi.runtime.ToolTrace
 import io.github.whywood.superpi.runtime.WorkerCardRef
@@ -70,14 +75,17 @@ internal data class SuperComposerDraftState(
 
 internal data class SuperChatUiState(
     val thread: SuperThreadState = SuperThreadState(),
+    val hostStatus: SuperHostStatus = SuperHostStatus(),
     val messages: List<AssistantMessage> = emptyList(),
     val workers: List<WorkerRunRecord> = emptyList(),
     val activeWorkers: List<WorkerRunRecord> = emptyList(),
     val pendingWorkerApprovals: List<Pair<WorkerRunRecord, PendingQuestion>> = emptyList(),
+    val pendingWorkerToolApprovals: List<Pair<WorkerRunRecord?, PendingToolApproval>> = emptyList(),
     val enabledTeamCount: Int = 0,
     val presentedCards: Map<String, PresentedCardRef> = emptyMap(),
     val draft: SuperComposerDraftState = SuperComposerDraftState(),
     val models: List<ModelOption> = emptyList(),
+    val remoteProviders: List<ProviderSummary>? = null,
     val thinkingLevels: List<ThinkingLevel> = listOf(ThinkingLevel.OFF),
     val error: String? = null,
 )
@@ -99,22 +107,55 @@ internal class SuperChatViewModel(
     private val draftState = MutableStateFlow(SuperComposerDraftState())
     private val expandedStepIds = MutableStateFlow<Set<Long>>(emptySet())
     private val modelRefreshTick = MutableStateFlow(0L)
+    private val remoteCatalog = MutableStateFlow<SuperModelCatalog?>(null)
+
+    init {
+        scope.launch {
+            superRuntime.hostStatus.collect { status ->
+                if (status.mode == SuperHostMode.REMOTE_CLIENT) {
+                    val catalog = runCatching { superRuntime.listSuperModels() }.getOrNull()
+                    if (catalog != null) remoteCatalog.value = catalog
+                } else {
+                    remoteCatalog.value = null
+                }
+            }
+        }
+    }
 
     val state: StateFlow<SuperChatUiState> = combine(
         superRuntime.threadState,
         superRuntime.workers,
         superRuntime.blueprints,
         draftState,
-        combine(expandedStepIds, modelRefreshTick) { expanded, tick -> expanded to tick },
-    ) { thread, workers, blueprints, draft, (expanded, _) ->
+        combine(
+            expandedStepIds,
+            modelRefreshTick,
+            superRuntime.hostStatus,
+            remoteCatalog,
+            superRuntime.pendingWorkerToolApprovals,
+        ) { expanded, tick, hostStatus, catalog, toolApprovals ->
+            UiExtras(expanded, tick, hostStatus, catalog, toolApprovals)
+        },
+    ) { thread, workers, blueprints, draft, extras ->
         buildUiState(
             thread = thread,
             workers = workers,
             blueprints = blueprints,
             draft = draft,
-            expanded = expanded,
+            expanded = extras.expanded,
+            hostStatus = extras.hostStatus,
+            remoteCatalog = extras.remoteCatalog,
+            toolApprovals = extras.toolApprovals,
         )
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, SuperChatUiState())
+
+    private data class UiExtras(
+        val expanded: Set<Long>,
+        val tick: Long,
+        val hostStatus: SuperHostStatus,
+        val remoteCatalog: SuperModelCatalog?,
+        val toolApprovals: List<PendingToolApproval>,
+    )
 
     fun updateStrings(next: ConversationStrings) {
         strings = next
@@ -178,11 +219,15 @@ internal class SuperChatViewModel(
     fun sendDirect(rawText: String): Boolean {
         val snapshot = state.value
         val draft = snapshot.draft
+        if (snapshot.hostStatus.isReadOnlyOffline) return false
         if (!snapshot.thread.ready || draft.importingAttachment) return false
         val clean = rawText.trim()
         if (clean.isEmpty() && draft.attachments.isEmpty()) return false
-        val prompt = buildSuperPrompt(draft.quote, draft.attachments, routerWorkspaceDir, clean)
-        val imageRefs = draft.attachments.filter { it.kind == AttachmentKind.IMAGE }
+        val allAttachments = draft.attachments
+        val quote = draft.quote
+        val imageRefs = allAttachments.filter { it.kind == AttachmentKind.IMAGE }
+        val nonImageRefs = allAttachments.filter { it.kind != AttachmentKind.IMAGE }
+        val isRemoteClient = snapshot.hostStatus.mode == SuperHostMode.REMOTE_CLIENT
         val wasBusy = snapshot.thread.busy
         draftState.update {
             it.copy(
@@ -193,21 +238,70 @@ internal class SuperChatViewModel(
             )
         }
         superRuntime.dismissError()
-        launchAction(strings.requestFailed) {
-            val images = normalizeSuperImages(
-                refs = imageRefs,
-                root = routerWorkspaceDir,
-                attachmentStore = attachmentStore,
-                normalizeImage = normalizeImage,
-                ioDispatcher = ioDispatcher,
-            )
-            if (wasBusy) {
-                superRuntime.steer(prompt, images)
-            } else {
-                superRuntime.send(prompt, images)
+        scope.launch {
+            try {
+                val images = normalizeSuperImages(
+                    refs = imageRefs,
+                    root = routerWorkspaceDir,
+                    attachmentStore = attachmentStore,
+                    normalizeImage = normalizeImage,
+                    ioDispatcher = ioDispatcher,
+                )
+                val prompt = if (isRemoteClient && nonImageRefs.isNotEmpty()) {
+                    val uploadedLines = nonImageRefs.map { ref ->
+                        val localFile = attachmentStore.materialize(ref, routerWorkspaceDir)
+                            ?: throw IllegalStateException("Attachment ${ref.name} not found")
+                        val remotePath = superRuntime.stageClientAttachment(ref.name, localFile)
+                        if (remotePath.isNullOrBlank()) {
+                            throw IllegalStateException("Failed to upload attachment ${ref.name}")
+                        }
+                        """<file path="$remotePath" name="${ref.name}" />"""
+                    }
+                    buildString {
+                        quote?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
+                            append(q.lines().joinToString("\n") { "> $it" })
+                            append("\n\n")
+                        }
+                        if (uploadedLines.isNotEmpty()) {
+                            append("<attachments>\n")
+                            uploadedLines.forEach { append(it).append('\n') }
+                            append("</attachments>")
+                            if (clean.isNotEmpty()) append("\n\n")
+                        }
+                        append(clean)
+                    }
+                } else {
+                    buildSuperPrompt(quote, allAttachments, routerWorkspaceDir, clean)
+                }
+                if (wasBusy) {
+                    superRuntime.steer(prompt, images)
+                } else {
+                    superRuntime.send(prompt, images)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                draftState.update { currentDraft ->
+                    currentDraft.copy(
+                        input = currentDraft.input.ifBlank { draft.input },
+                        quote = currentDraft.quote ?: quote,
+                        attachments = currentDraft.attachments.ifEmpty { allAttachments },
+                        localError = error.message?.takeIf { it.isNotBlank() } ?: strings.requestFailed,
+                    )
+                }
             }
         }
         return true
+    }
+
+    fun retryHostConnection() {
+        launchAction(strings.requestFailed) {
+            superRuntime.retryHostConnection()
+        }
+    }
+
+    fun dismissHostNotice() {
+        superRuntime.dismissHostNotice()
     }
 
     fun stop() {
@@ -310,6 +404,17 @@ internal class SuperChatViewModel(
         }
     }
 
+    fun resolveWorkerToolApproval(
+        workerId: String,
+        approvalId: String,
+        decision: ToolApprovalDecision,
+        note: String? = null,
+    ) {
+        launchAction(strings.requestFailed) {
+            superRuntime.resolveWorkerToolApproval(workerId, approvalId, decision, note)
+        }
+    }
+
     fun archiveAndReset() {
         draftState.update {
             it.copy(
@@ -348,6 +453,9 @@ internal class SuperChatViewModel(
         blueprints: List<BotBlueprint>,
         draft: SuperComposerDraftState,
         expanded: Set<Long>,
+        hostStatus: SuperHostStatus,
+        remoteCatalog: SuperModelCatalog?,
+        toolApprovals: List<PendingToolApproval>,
     ): SuperChatUiState {
         val displayMessages = applyExpandedStepOverrides(thread.messages, expanded)
         val mergedCards = mergePresentedCards(
@@ -359,8 +467,12 @@ internal class SuperChatViewModel(
         val approvals = workers.mapNotNull { worker ->
             worker.pendingQuestion?.let { question -> worker to question }
         }
+        val workersById = workers.associateBy { it.workerId }
+        val mappedToolApprovals = toolApprovals.map { approval ->
+            approval.workerId?.let { workersById[it] } to approval
+        }
         val models = if (thread.providerId.isNotBlank()) {
-            providers.models(thread.providerId)
+            remoteCatalog?.modelsByProvider?.get(thread.providerId) ?: providers.models(thread.providerId)
         } else {
             emptyList()
         }
@@ -369,14 +481,17 @@ internal class SuperChatViewModel(
             ?: thread.thinkingLevels
         return SuperChatUiState(
             thread = thread,
+            hostStatus = hostStatus,
             messages = displayMessages,
             workers = workers,
             activeWorkers = activeWorkers,
             pendingWorkerApprovals = approvals,
+            pendingWorkerToolApprovals = mappedToolApprovals,
             enabledTeamCount = blueprints.count { it.enabledInSuper },
             presentedCards = mergedCards,
             draft = draft,
             models = models,
+            remoteProviders = remoteCatalog?.providers?.takeIf { it.isNotEmpty() },
             thinkingLevels = thinkingLevels,
             error = draft.localError ?: thread.error,
         )

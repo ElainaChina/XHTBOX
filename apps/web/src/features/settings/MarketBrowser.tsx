@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { IconCheck, IconDownload, IconExternalLink, IconLoader2, IconSearch } from "@tabler/icons-react";
+import { IconDownload, IconExternalLink, IconLoader2, IconSearch } from "@tabler/icons-react";
 import type {
   HostMarketCatalogResponse,
   HostMarketEntryDto,
@@ -8,7 +8,7 @@ import type {
 import { useI18n, type ResolvedLocale } from "../../i18n";
 import { openExternalUrl } from "../../platform/bridge";
 import { useConnectionStore } from "../../stores/connectionStore";
-import { Badge, Button, Card, Dialog, IconButton, Input } from "../../ui";
+import { Button, Card, Dialog, IconButton, Input, MetaLine, StatusDot } from "../../ui";
 import { BrandIcon } from "../shared/BrandAssets";
 
 function resolveLocalized(
@@ -262,19 +262,25 @@ export function MarketBrowser({
               <Card key={entry.id} className="space-y-2.5 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[14px] font-semibold" style={{ color: "var(--pi-ink)" }}>
                         {title}
                       </span>
-                      {entry.version && <Badge tone="neutral">v{entry.version}</Badge>}
-                      {entry.category && (
-                        <Badge tone="neutral">{categoryLabel(entry.category)}</Badge>
-                      )}
+                      <MetaLine
+                        items={[
+                          entry.version && `v${entry.version}`,
+                          entry.category && categoryLabel(entry.category),
+                        ]}
+                      />
                       {entry.type === "mcp" && entry.mcp?.auth?.type === "apiKey" && (
-                        <Badge tone="warning">{t("market.requiresKeyBadge")}</Badge>
+                        <span className="text-[11.5px] font-medium" style={{ color: "var(--pi-warning)" }}>
+                          {t("market.requiresKeyBadge")}
+                        </span>
                       )}
                       {entry.type === "mcp" && entry.mcp?.auth?.type === "oauth" && (
-                        <Badge tone="warning">{t("market.requiresSignInBadge")}</Badge>
+                        <span className="text-[11.5px] font-medium" style={{ color: "var(--pi-warning)" }}>
+                          {t("market.requiresSignInBadge")}
+                        </span>
                       )}
                     </div>
                     {summary && (
@@ -284,16 +290,7 @@ export function MarketBrowser({
                     )}
                     {(tags.length > 0 || entry.license || entry.sourceUrl) && (
                       <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                        {tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded px-1.5 py-0.5"
-                            style={{ background: "var(--pi-wash)" }}
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                        {entry.license && <span>{entry.license}</span>}
+                        <MetaLine items={[...tags, entry.license]} />
                         {entry.sourceUrl && (
                           <button
                             type="button"
@@ -310,10 +307,13 @@ export function MarketBrowser({
 
                   <div className="shrink-0">
                     {entry.installState === "installed" ? (
-                      <Badge tone="success">
-                        <IconCheck size={12} className="mr-0.5 inline" />
-                        {t("market.installed")}
-                      </Badge>
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[12px] font-medium"
+                        style={{ color: "var(--pi-success)" }}
+                      >
+                        <StatusDot tone="success" />
+                        <span>{t("market.installed")}</span>
+                      </span>
                     ) : entry.installState === "update_available" ? (
                       <Button
                         variant="secondary"

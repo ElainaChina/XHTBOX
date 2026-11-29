@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IconArrowDown, IconArrowLeft, IconLayoutSidebarRight } from "@tabler/icons-react";
 import { formatWorkerStatus } from "../../api/formatters";
 import {
@@ -6,17 +6,17 @@ import {
   mapHostMessageToTurn,
   normalizeThinkingLevel,
 } from "../../api/mappers";
-import type { HostWorkerDetailDto } from "../../api/types";
+import type { ComposerAttachment, HostWorkerDetailDto } from "../../api/types";
 import { useI18n } from "../../i18n";
 import { useBotStore } from "../../stores/botStore";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSuperStore } from "../../stores/superStore";
 import { useWorkbenchStore } from "../../stores/workbenchStore";
-import { Badge, ConfirmDialog, IconButton, NoticeBar, Popover } from "../../ui";
+import { ConfirmDialog, IconButton, NoticeBar, Popover, StatusDot } from "../../ui";
 import { AskQuestionCard } from "../chat/AskQuestionCard";
+import { Composer } from "../chat/Composer";
 import { ContextMeter } from "../chat/ContextMeter";
-import { ModelPicker } from "../chat/ModelPicker";
 import { useChatScroll } from "../chat/scrollPolicy";
 import { ToolApprovalCard } from "../chat/ToolApprovalCard";
 import { TurnItem } from "../chat/TurnItem";
@@ -38,8 +38,10 @@ export function WorkerWorkspace({
   const bots = useBotStore((s) => s.bots);
 
   const selectedWorkerId = useSuperStore((s) => s.selectedWorkerId);
+  const superModels = useSuperStore((s) => s.superModels);
   const superTeam = useSuperStore((s) => s.team);
   const setSelectedWorkerId = useSuperStore((s) => s.setSelectedWorkerId);
+  const refreshSuperModels = useSuperStore((s) => s.refreshSuperModels);
   const stopWorker = useSuperStore((s) => s.stopWorker);
   const deleteWorker = useSuperStore((s) => s.deleteWorker);
 
@@ -48,11 +50,15 @@ export function WorkerWorkspace({
 
   const [detail, setDetail] = useState<HostWorkerDetailDto | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [sending, setSending] = useState(false);
   const [compacting, setCompacting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (client && superModels.length === 0) {
+      void refreshSuperModels(client);
+    }
+  }, [client, refreshSuperModels, superModels.length]);
 
   useEffect(() => {
     if (!client || !selectedWorkerId) {
@@ -98,8 +104,14 @@ export function WorkerWorkspace({
 
   const worker = detail?.worker;
 
-  const { matchedBot, resolvedAvatar } = useMemo(() => {
-    if (!worker) return { matchedBot: undefined, resolvedAvatar: null as string | null };
+  const { matchedBot, teamMatch, resolvedAvatar } = useMemo(() => {
+    if (!worker) {
+      return {
+        matchedBot: undefined,
+        teamMatch: undefined,
+        resolvedAvatar: null as string | null,
+      };
+    }
     const bot =
       bots.find((b) => b.id === worker.botId) ??
       (worker.deviceId
@@ -108,7 +120,7 @@ export function WorkerWorkspace({
       bots.find(
         (b) => b.remoteBotId === worker.botId && (!worker.deviceId || b.deviceId === worker.deviceId),
       );
-    const teamMatch =
+    const tm =
       superTeam.find((m) => m.botId === worker.botId) ??
       superTeam.find(
         (m) =>
@@ -118,9 +130,17 @@ export function WorkerWorkspace({
       );
     return {
       matchedBot: bot,
-      resolvedAvatar: bot?.avatar ?? teamMatch?.avatar ?? null,
+      teamMatch: tm,
+      resolvedAvatar: bot?.avatar ?? tm?.avatar ?? null,
     };
   }, [bots, superTeam, worker]);
+
+  const hostStatus = useSuperStore((s) => s.state?.hostStatus ?? s.hostInfo?.status ?? null);
+  const hostReadOnly =
+    hostStatus?.mode === "remote_offline" || hostStatus?.mode === "handover_switching";
+  const workerOnline = !worker?.isRemote || (teamMatch?.online ?? matchedBot?.online ?? true);
+  const workerControlsDisabled = hostReadOnly || !workerOnline;
+  const effectiveProviders = superModels.length > 0 ? superModels : providers;
 
   const currentModel =
     detail?.providerId && detail?.modelId ? `${detail.providerId}/${detail.modelId}` : "";
@@ -139,18 +159,42 @@ export function WorkerWorkspace({
     { isStreaming: Boolean(detail?.streaming) },
   );
 
-  const handleSend = async () => {
-    if (!client || !selectedWorkerId || !prompt.trim() || sending) return;
-    setSending(true);
+  const handleSend = async (
+    overrideText?: string,
+    attachments?: ComposerAttachment[],
+  ): Promise<boolean> => {
+    const text = (overrideText ?? prompt).trim();
+    const images = (attachments ?? [])
+      .filter((a) => a.isInlineImage && Boolean(a.dataBase64))
+      .map((a) => ({ data: a.dataBase64!, mimeType: a.mimeType, name: a.name }));
+    if (!client || !selectedWorkerId || (!text && images.length === 0) || workerControlsDisabled) {
+      return false;
+    }
     setError(null);
+    if (text === "/compact") {
+      if (!overrideText) setPrompt("");
+      setCompacting(true);
+      try {
+        await client.compactSuperWorker(selectedWorkerId);
+        return true;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to compact");
+        return false;
+      } finally {
+        setCompacting(false);
+      }
+    }
     try {
-      await client.sendSuperWorkerPrompt(selectedWorkerId, { text: prompt.trim() });
-      setPrompt("");
+      await client.sendSuperWorkerPrompt(selectedWorkerId, {
+        text,
+        ...(images.length > 0 ? { images } : {}),
+      });
+      if (!overrideText) setPrompt("");
       snapToBottom();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send message");
-    } finally {
-      setSending(false);
+      return false;
     }
   };
 
@@ -165,10 +209,7 @@ export function WorkerWorkspace({
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <header
-        className="flex h-[44px] shrink-0 items-center justify-between gap-2 px-4"
-        style={{
-          borderBottom: "1px solid var(--pi-canvas-border)",
-        }}
+        className="pi-workspace-header flex h-[46px] shrink-0 items-center justify-between gap-2 px-5"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
           <IconButton
@@ -203,19 +244,32 @@ export function WorkerWorkspace({
                   · {worker.botName}
                 </span>
               )}
-              <Badge
-                tone={
-                  worker.status === "failed"
-                    ? "danger"
-                    : worker.status === "running" || worker.status === "working"
-                      ? "accent"
-                      : "neutral"
-                }
+              <span
+                className="inline-flex items-center gap-1.5 text-[11.5px] font-medium"
+                style={{
+                  color:
+                    worker.status === "failed"
+                      ? "var(--pi-danger)"
+                      : worker.status === "running" || worker.status === "working"
+                        ? "var(--pi-accent)"
+                        : "var(--pi-ink-tertiary)",
+                }}
               >
-                {formatWorkerStatus(worker.status, t)}
-              </Badge>
+                <StatusDot
+                  tone={
+                    worker.status === "failed"
+                      ? "danger"
+                      : worker.status === "running" || worker.status === "working"
+                        ? "accent"
+                        : "neutral"
+                  }
+                />
+                <span>{formatWorkerStatus(worker.status, t)}</span>
+              </span>
               {worker.isRemote && worker.deviceName && (
-                <Badge tone="neutral">{worker.deviceName}</Badge>
+                <span className="text-[11.5px]" style={{ color: "var(--pi-ink-tertiary)" }}>
+                  · {worker.deviceName}
+                </span>
               )}
             </>
           ) : (
@@ -235,9 +289,9 @@ export function WorkerWorkspace({
               percent={ctxPct}
               usage={usage}
               compacting={compacting}
-              busy={Boolean(detail?.streaming) || !client}
+              busy={Boolean(detail?.streaming) || !client || workerControlsDisabled}
               onCompact={() => {
-                if (!client || !selectedWorkerId) return;
+                if (!client || !selectedWorkerId || workerControlsDisabled) return;
                 setCompacting(true);
                 setError(null);
                 void client
@@ -253,6 +307,7 @@ export function WorkerWorkspace({
           <IconButton
             size="sm"
             label={t("super.drawerWorkerDelete")}
+            disabled={hostReadOnly}
             onClick={() => setConfirmDelete(true)}
           >
             <BrandIcon name="action/delete" size={14.5} />
@@ -297,7 +352,6 @@ export function WorkerWorkspace({
                     canRetry={false}
                     onQuote={(q) => {
                       setPrompt((prev) => (prev ? `${prev}\n> ${q}` : `> ${q}`));
-                      textareaRef.current?.focus();
                     }}
                     onRetry={() => void 0}
                   />
@@ -359,87 +413,46 @@ export function WorkerWorkspace({
         )}
       </div>
 
-      <div className="shrink-0 px-4 pt-1 pb-4">
-        <div
-          className="pi-composer-shell mx-auto w-full max-w-[760px] rounded-[20px] px-3.5 py-2.5"
-          data-streaming={isRunning ? "true" : "false"}
-        >
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void handleSend();
-              }
-            }}
-            placeholder={t("super.workerPromptPlaceholder")}
-            className="pi-composer-textarea pi-field-auto max-h-[140px] min-h-[36px] w-full resize-none bg-transparent px-1 py-1 text-[14px] leading-[1.55] placeholder:opacity-55"
-            style={{ color: "var(--pi-ink)" }}
-          />
-          <div className="mt-1.5 flex items-center justify-between gap-2 pt-0.5">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {worker && !worker.isRemote && (
-                <ModelPicker
-                  providers={providers}
-                  currentModel={currentModel}
-                  currentThinking={currentThinking}
-                  dark={dark}
-                  onSelect={(modelSpec, thinking) => {
-                    if (!client || !selectedWorkerId) return;
-                    const slash = modelSpec.indexOf("/");
-                    if (slash < 1) return;
-                    setError(null);
-                    void client
-                      .setSuperWorkerModel(
-                        selectedWorkerId,
-                        modelSpec.slice(0, slash),
-                        modelSpec.slice(slash + 1),
-                        thinking.toUpperCase(),
-                      )
-                      .catch((err) =>
-                        setError(err instanceof Error ? err.message : t("chat.switchFailed")),
-                      );
-                  }}
-                  onOpenProvidersSettings={onOpenProvidersSettings}
-                />
-              )}
-            </div>
-
-            {isRunning && !prompt.trim() ? (
-              <button
-                type="button"
-                onClick={handleStop}
-                aria-label={t("chat.stop")}
-                title={t("chat.stop")}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[opacity,transform] duration-150 hover:opacity-90 motion-safe:active:scale-[0.94]"
-                style={{ background: "var(--pi-accent)", color: "var(--pi-on-accent)" }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-[11px] w-[11px] rounded-[2.5px]"
-                  style={{ background: "currentColor" }}
-                />
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={sending || !prompt.trim()}
-                onClick={() => void handleSend()}
-                aria-label={t("chat.send")}
-                title={t("chat.send")}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-opacity disabled:opacity-35"
-                style={{ background: "var(--pi-accent)", color: "var(--pi-on-accent)" }}
-              >
-                <BrandIcon name="navigation/arrow_up" size={15} />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+      <Composer
+        dark={dark}
+        variant="docked"
+        sessionId={selectedWorkerId ? `worker:${selectedWorkerId}` : "worker:__none__"}
+        controlledValue={prompt}
+        onControlledValueChange={setPrompt}
+        providers={effectiveProviders}
+        currentModel={currentModel}
+        currentThinking={currentThinking}
+        showPermissions={false}
+        allowAttachments={false}
+        showModelPicker={Boolean(worker && !worker.isRemote && !workerControlsDisabled)}
+        isStreamingOverride={isRunning}
+        remoteOffline={workerControlsDisabled}
+        placeholderOverride={
+          hostReadOnly
+            ? t("super.hostOfflinePlaceholder")
+            : t("super.workerPromptPlaceholder")
+        }
+        sendKey={hostSettings?.sendKey === "mod_enter" ? "mod_enter" : "enter"}
+        sendWhileRunning={hostSettings?.sendWhileRunning === "queue" ? "queue" : "steer"}
+        onModelChange={(modelSpec, thinking) => {
+          if (!client || !selectedWorkerId) return;
+          const slash = modelSpec.indexOf("/");
+          if (slash < 1) return;
+          setError(null);
+          return client
+            .setSuperWorkerModel(
+              selectedWorkerId,
+              modelSpec.slice(0, slash),
+              modelSpec.slice(slash + 1),
+              thinking.toUpperCase(),
+            )
+            .then(() => void 0);
+        }}
+        onOpenProvidersSettings={onOpenProvidersSettings}
+        onSend={(overrideText, atts) => handleSend(overrideText, atts)}
+        onStop={handleStop}
+        onSnapToBottom={snapToBottom}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

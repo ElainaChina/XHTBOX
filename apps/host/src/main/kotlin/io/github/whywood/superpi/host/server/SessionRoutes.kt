@@ -1,6 +1,7 @@
 package io.github.whywood.superpi.host.server
 
 import io.github.whywood.superpi.host.core.SuperPiController
+import io.github.whywood.superpi.remote.RemoteAdminResult
 import io.github.whywood.superpi.remote.RemoteControlResult
 import io.github.whywood.superpi.remote.RemoteSessionRegistry
 import io.github.whywood.superpi.runtime.AssistantRole
@@ -51,10 +52,13 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -134,7 +138,11 @@ internal fun Route.installSseEventRoute(
                         closeChannels()
                         parentJob?.cancel()
                     }
+                    val collectorsReady = kotlinx.coroutines.CompletableDeferred<Unit>()
                     val writerJob = launch {
+                        collectorsReady.await()
+                        writeStringUtf8("event: ready\ndata: {\"type\":\"ready\"}\n\n")
+                        flush()
                         while (true) {
                             val next = controlOutbound.tryReceive().getOrNull()
                                 ?: select<String?> {
@@ -204,7 +212,12 @@ internal fun Route.installSseEventRoute(
                         }
                     }
                     val approvalJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.toolApprovalCenter.pending.drop(1).collect { list ->
+                        combine(
+                            controller.toolApprovalCenter.pending,
+                            controller.superOrchestrator.pendingWorkerToolApprovals,
+                        ) { local, remote ->
+                            (local + remote).distinctBy { it.id }
+                        }.drop(1).collect { list ->
                             enqueue(
                                 "approvals_changed",
                                 SseEventPayload(
@@ -220,6 +233,28 @@ internal fun Route.installSseEventRoute(
                                 "devices_changed",
                                 SseEventPayload(
                                     type = "devices_changed",
+                                    status = tag,
+                                ),
+                            )
+                        }
+                    }
+                    val superHostJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                        controller.superHostChangedFlow.collect { tag ->
+                            enqueue(
+                                "super_host_changed",
+                                SseEventPayload(
+                                    type = "super_host_changed",
+                                    status = tag,
+                                ),
+                            )
+                        }
+                    }
+                    val superStateJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                        controller.superStateChangedFlow.collect { tag ->
+                            enqueue(
+                                "super_state_changed",
+                                SseEventPayload(
+                                    type = "super_state_changed",
                                     status = tag,
                                 ),
                             )
@@ -258,17 +293,51 @@ internal fun Route.installSseEventRoute(
                             )
                         }
                     }
+                    val settingsJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                        controller.settingsChangedFlow.collect { tag ->
+                            enqueue(
+                                "settings_changed",
+                                SseEventPayload(
+                                    type = "settings_changed",
+                                    status = tag,
+                                ),
+                            )
+                        }
+                    }
+                    val sessionUpdatedJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                        controller.sessionUpdatedFlow.collect { sid ->
+                            enqueue(
+                                "session_updated",
+                                SseEventPayload(
+                                    type = "session_updated",
+                                    sessionId = sid,
+                                ),
+                            )
+                        }
+                    }
+                    val sessionListChangedJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                        controller.sessionListChangedFlow.collect { sid ->
+                            enqueue(
+                                "session_list_changed",
+                                SseEventPayload(
+                                    type = "session_list_changed",
+                                    sessionId = sid.takeIf { it.isNotBlank() },
+                                ),
+                            )
+                        }
+                    }
                     val heartbeatJob = launch {
                         while (isActive) {
                             delay(15_000L)
                             deltaOutbound.trySend(": heartbeat\n\n")
                         }
                     }
-                    // Emit ready ONLY after all collectors are subscribed.
-                    enqueue("ready", SseEventPayload(type = "ready"))
+                    // Emit ready ONLY after all collectors are subscribed, before draining queued events.
+                    collectorsReady.complete(Unit)
                     try {
                         writerJob.join()
                     } finally {
+                        collectorsReady.cancel()
                         shutdownWatcher?.dispose()
                         closeChannels()
                         heartbeatJob.cancel()
@@ -280,9 +349,14 @@ internal fun Route.installSseEventRoute(
                         questionJob.cancel()
                         approvalJob.cancel()
                         relayJob.cancel()
+                        superHostJob.cancel()
+                        superStateJob.cancel()
                         goalJob.cancel()
                         jobsJob.cancel()
                         inboxJob.cancel()
+                        settingsJob.cancel()
+                        sessionUpdatedJob.cancel()
+                        sessionListChangedJob.cancel()
                         writerJob.cancel()
                     }
                 }
@@ -301,6 +375,9 @@ internal fun Route.installSessionRoutes(
     controller: SuperPiController,
     sseTickets: SseTicketStore,
 ) {
+    val promptMutexes = ConcurrentHashMap<String, Mutex>()
+    val activePromptReservations = ConcurrentHashMap.newKeySet<String>()
+
     post("/v1/auth/sse-ticket") {
         val ticket = sseTickets.issue()
         call.respond(SseTicketResponse(ticket = ticket, expiresInSeconds = 30))
@@ -456,7 +533,7 @@ internal fun Route.installSessionRoutes(
             return@get
         }
         val history = runCatching { controller.runtimeHost.historySnapshot(sessionId) }.getOrDefault(emptyList())
-        val limitParam = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 500)
+        val limitParam = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 5_000)
         val beforeParam = call.request.queryParameters["before"]?.toIntOrNull()
         val total = history.size
         val sliceEnd = if (limitParam == null && beforeParam == null) total else (beforeParam ?: total).coerceIn(0, total)
@@ -515,30 +592,59 @@ internal fun Route.installSessionRoutes(
         val remote = remoteRef?.workspace?.remote
         req.title?.trim()?.takeIf { it.isNotEmpty() }?.let { newTitle ->
             if (remote != null) {
-                runCatching {
-                    controller.remoteBotAdminClient.renameSession(
+                when (
+                    val res = controller.remoteBotAdminClient.renameSession(
                         remote.deviceId,
                         remote.botId,
                         remoteRef.peerSessionId,
                         newTitle,
                     )
+                ) {
+                    is RemoteAdminResult.Error -> {
+                        val status = if (res.code in setOf("not_connected", "disconnected", "unsupported", "capability_unsupported")) {
+                            HttpStatusCode.Conflict
+                        } else {
+                            HttpStatusCode.BadGateway
+                        }
+                        call.respond(status, ApiErrorResponse(res.message))
+                        return@patch
+                    }
+                    is RemoteAdminResult.Ok -> Unit
                 }
             }
             controller.runtimeHost.renameSession(sessionId, newTitle)
         }
         if (remote != null && (req.pinned != null || req.archived != null)) {
-            runCatching {
-                controller.remoteBotAdminClient.updateSessionMeta(
+            when (
+                val res = controller.remoteBotAdminClient.updateSessionMeta(
                     deviceId = remote.deviceId,
                     botId = remote.botId,
                     sessionId = remoteRef.peerSessionId,
                     pinned = req.pinned,
                     archived = req.archived,
                 )
+            ) {
+                is RemoteAdminResult.Error -> {
+                    val status = if (res.code in setOf("not_connected", "disconnected", "unsupported", "capability_unsupported")) {
+                        HttpStatusCode.Conflict
+                    } else {
+                        HttpStatusCode.BadGateway
+                    }
+                    call.respond(status, ApiErrorResponse(res.message))
+                    return@patch
+                }
+                is RemoteAdminResult.Ok -> Unit
             }
         }
         req.pinned?.let { controller.runtimeHost.setSessionPinned(sessionId, it) }
         req.archived?.let { archived ->
+            if (remote == null && archived && sessionId in controller.runtimeHost.busySessionIds.value) {
+                call.respond(
+                    HttpStatusCode.Conflict,
+                    ApiErrorResponse("Cannot archive while response is still generating"),
+                )
+                return@patch
+            }
             if (remote != null && archived) {
                 controller.forgetRemoteMirrorRef(sessionId)
                 controller.runtimeHost.deleteSession(sessionId)
@@ -555,12 +661,23 @@ internal fun Route.installSessionRoutes(
         val remoteRef = controller.resolveRemoteMirrorRef(sessionId)
         val remote = remoteRef?.workspace?.remote
         if (remote != null) {
-            runCatching {
-                controller.remoteBotAdminClient.deleteSession(
+            when (
+                val res = controller.remoteBotAdminClient.deleteSession(
                     remote.deviceId,
                     remote.botId,
                     remoteRef.peerSessionId,
                 )
+            ) {
+                is RemoteAdminResult.Error -> {
+                    val status = if (res.code in setOf("not_connected", "disconnected", "unsupported", "capability_unsupported")) {
+                        HttpStatusCode.Conflict
+                    } else {
+                        HttpStatusCode.BadGateway
+                    }
+                    call.respond(status, ApiErrorResponse(res.message))
+                    return@delete
+                }
+                is RemoteAdminResult.Ok -> Unit
             }
         }
         controller.forgetRemoteMirrorRef(sessionId)
@@ -624,47 +741,66 @@ internal fun Route.installSessionRoutes(
         controller.autoRetryController.cancel(sessionId)
         val cwd = controller.runtimeHost.sessionCwd(sessionId).orEmpty()
         val expanded = if (rawText.isNotEmpty()) controller.expandPromptCommand(cwd, rawText) else ""
-        if (req.steer && sessionId in controller.runtimeHost.busySessionIds.value) {
-            controller.scope.launch {
-                runCatching { controller.runtimeHost.steer(sessionId, expanded, images) }
-                    .onFailure { err ->
-                        if (err !is CancellationException) {
-                            controller.emitSessionError(sessionId, err.message ?: "Failed to steer turn")
-                        }
-                    }
+        val promptLock = promptMutexes.computeIfAbsent(sessionId) { Mutex() }
+        val decision = promptLock.withLock {
+            val isBusy = sessionId in controller.runtimeHost.busySessionIds.value
+            when {
+                req.steer && isBusy -> 1
+                isBusy || !activePromptReservations.add(sessionId) -> 0
+                else -> 2
             }
-        } else {
-            if (sessionId in controller.runtimeHost.busySessionIds.value) {
+        }
+        when (decision) {
+            0 -> {
                 call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Agent session is busy"))
                 return@post
             }
-            val preHistory = runCatching { controller.runtimeHost.historySnapshot(sessionId) }.getOrDefault(emptyList())
-            val userTurnIndex = preHistory.count { it.role.name.equals("USER", ignoreCase = true) }
-            val preMessageCount = preHistory.size
-            controller.scope.launch {
-                if (cwd.isNotBlank() && !controller.isRemoteCwd(cwd)) {
-                    withTimeoutOrNull(4_000L) {
+            1 -> {
+                controller.scope.launch {
+                    runCatching { controller.runtimeHost.steer(sessionId, expanded, images) }
+                        .onFailure { err ->
+                            if (err !is CancellationException) {
+                                controller.emitSessionError(sessionId, err.message ?: "Failed to steer turn")
+                            }
+                        }
+                }
+            }
+            else -> {
+                val preHistory = runCatching { controller.runtimeHost.historySnapshot(sessionId) }.getOrDefault(emptyList())
+                val userTurnIndex = preHistory.count { it.role.name.equals("USER", ignoreCase = true) }
+                val preMessageCount = preHistory.size
+                try {
+                    controller.scope.launch {
                         try {
-                            controller.checkpointStore.capture(
-                                sessionId = sessionId,
-                                workspaceDir = File(cwd),
-                                turnIndex = userTurnIndex,
-                                label = rawText.take(60),
-                                messageCount = preMessageCount,
-                            )
+                            if (cwd.isNotBlank() && !controller.isRemoteCwd(cwd)) {
+                                withTimeoutOrNull(4_000L) {
+                                    try {
+                                        controller.checkpointStore.capture(
+                                            sessionId = sessionId,
+                                            workspaceDir = File(cwd),
+                                            turnIndex = userTurnIndex,
+                                            label = rawText.take(60),
+                                            messageCount = preMessageCount,
+                                        )
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Throwable) {
+                                        // Best-effort checkpoint capture
+                                    }
+                                }
+                            }
+                            controller.runtimeHost.send(sessionId, expanded, images)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Throwable) {
-                            // Best-effort checkpoint capture
+                        } catch (err: Throwable) {
+                            controller.emitSessionError(sessionId, err.message ?: "Failed to send message")
+                        } finally {
+                            activePromptReservations.remove(sessionId)
                         }
                     }
-                }
-                try {
-                    controller.runtimeHost.send(sessionId, expanded, images)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
                 } catch (err: Throwable) {
-                    controller.emitSessionError(sessionId, err.message ?: "Failed to send message")
+                    activePromptReservations.remove(sessionId)
+                    throw err
                 }
             }
         }
@@ -690,6 +826,11 @@ internal fun Route.installSessionRoutes(
         }
         controller.scope.launch {
             runCatching { controller.runtimeHost.steer(sessionId, req.text.trim(), images) }
+                .onFailure { err ->
+                    if (err !is CancellationException) {
+                        controller.emitSessionError(sessionId, err.message ?: "Failed to steer turn")
+                    }
+                }
         }
         call.respond(HttpStatusCode.Accepted, HealthResponse(ok = true))
     }
@@ -713,6 +854,11 @@ internal fun Route.installSessionRoutes(
         }
         controller.scope.launch {
             runCatching { controller.runtimeHost.followUp(sessionId, req.text.trim(), images) }
+                .onFailure { err ->
+                    if (err !is CancellationException) {
+                        controller.emitSessionError(sessionId, err.message ?: "Failed to queue follow-up")
+                    }
+                }
         }
         call.respond(HttpStatusCode.Accepted, HealthResponse(ok = true))
     }
@@ -749,6 +895,11 @@ internal fun Route.installSessionRoutes(
         if (removed) {
             controller.scope.launch {
                 runCatching { controller.runtimeHost.steer(sessionId, text, emptyList()) }
+                    .onFailure { err ->
+                        if (err !is CancellationException) {
+                            controller.emitSessionError(sessionId, err.message ?: "Failed to promote queued message")
+                        }
+                    }
             }
         }
         call.respond(controller.runtimeHost.queuedInputs(sessionId).map { it.toDto() })
@@ -783,7 +934,10 @@ internal fun Route.installSessionRoutes(
     get("/v1/approvals") {
         val sessionFilter = call.request.queryParameters["sessionId"]?.trim()?.takeIf { it.isNotEmpty() }
         val workerFilter = call.request.queryParameters["workerId"]?.trim()?.takeIf { it.isNotEmpty() }
-        val list = controller.toolApprovalCenter.pending.value.filter { item ->
+        val merged = (controller.toolApprovalCenter.pending.value +
+            controller.superOrchestrator.pendingWorkerToolApprovals.value)
+            .distinctBy { it.id }
+        val list = merged.filter { item ->
             (sessionFilter == null || item.sessionId == sessionFilter) &&
                 (workerFilter == null || item.workerId == workerFilter)
         }
@@ -802,7 +956,27 @@ internal fun Route.installSessionRoutes(
             call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Invalid decision: ${req.decision}"))
             return@post
         }
-        val resolved = controller.toolApprovalCenter.resolve(approvalId, decision, req.note)
+        val resolvedLocally = controller.toolApprovalCenter.resolve(approvalId, decision, req.note)
+        val resolved = if (resolvedLocally) {
+            true
+        } else {
+            val workerId = controller.superOrchestrator.pendingWorkerToolApprovals.value
+                .firstOrNull { it.id == approvalId }
+                ?.workerId
+            if (workerId != null) {
+                try {
+                    controller.superOrchestrator.resolveWorkerToolApproval(workerId, approvalId, decision, req.note)
+                } catch (err: io.github.whywood.superpi.remote.RemoteSuperCallException) {
+                    call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+                    return@post
+                } catch (err: io.github.whywood.superpi.runtime.WorkerNotFoundException) {
+                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse(err.message ?: "Worker not found"))
+                    return@post
+                }
+            } else {
+                false
+            }
+        }
         if (!resolved) {
             call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Pending tool approval not found: $approvalId"))
             return@post

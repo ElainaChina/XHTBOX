@@ -5,7 +5,7 @@ import { useI18n } from "../../i18n";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSuperStore } from "../../stores/superStore";
-import { Badge, Button, Dialog, IconButton } from "../../ui";
+import { Button, Dialog, IconButton, StatusDot } from "../../ui";
 import { BrandIcon } from "../shared/BrandAssets";
 
 export function JobsBar({ sessionId }: { sessionId: string }) {
@@ -72,7 +72,12 @@ export function JobsBar({ sessionId }: { sessionId: string }) {
               <span className="truncate text-[12.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
                 {t("inspector.jobsTitle")}
               </span>
-              <Badge tone={runningCount > 0 ? "accent" : "neutral"}>{jobs.length}</Badge>
+              <span
+                className="text-[11.5px] font-medium tabular-nums"
+                style={{ color: runningCount > 0 ? "var(--pi-accent)" : "var(--pi-ink-tertiary)" }}
+              >
+                {jobs.length}
+              </span>
             </button>
 
             {jobs.some((j) => j.status !== "running") && (
@@ -111,17 +116,28 @@ export function JobsBar({ sessionId }: { sessionId: string }) {
                     <span className="truncate font-medium" style={{ color: "var(--pi-ink)" }}>
                       {job.label || job.command}
                     </span>
-                    <Badge
-                      tone={
-                        job.status === "running"
-                          ? "accent"
-                          : job.status === "failed"
-                            ? "danger"
-                            : "neutral"
-                      }
+                    <span
+                      className="inline-flex items-center gap-1.5 text-[11.5px] font-medium"
+                      style={{
+                        color:
+                          job.status === "running"
+                            ? "var(--pi-accent)"
+                            : job.status === "failed"
+                              ? "var(--pi-danger)"
+                              : "var(--pi-ink-tertiary)",
+                      }}
                     >
-                      {formatJobStatus(job.status, t)}
-                    </Badge>
+                      <StatusDot
+                        tone={
+                          job.status === "running"
+                            ? "accent"
+                            : job.status === "failed"
+                              ? "danger"
+                              : "neutral"
+                        }
+                      />
+                      <span>{formatJobStatus(job.status, t)}</span>
+                    </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <Button

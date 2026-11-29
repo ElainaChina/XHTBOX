@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="super_mode_switch_to_super">Switch to Super mode</string>
-    <string name="super_mode_switch_to_normal">Switch to Normal mode</string>
+    <string name="super_mode_switch_to_super">Switch to Orch mode</string>
+    <string name="super_mode_switch_to_normal">Switch to Bot mode</string>
     <string name="super_drawer_team">Team</string>
     <string name="super_drawer_team_enabled_count">%1$d</string>
     <string name="super_drawer_workers_active">Active</string>
@@ -26,7 +26,7 @@
         <item>Limiters off.</item>
         <item>Deep compute online.</item>
         <item>Overclocked and ready, {name}.</item>
-        <item>Super PI in control.</item>
+        <item>Orch in control.</item>
         <item>Heavy lifting, engaged.</item>
         <item>Give me your hardest problem.</item>
         <item>Let\'s go deeper.</item>
@@ -41,7 +41,7 @@
         <item>Limiters off.</item>
         <item>Deep compute online.</item>
         <item>Overclocked and ready.</item>
-        <item>Super PI in control.</item>
+        <item>Orch in control.</item>
         <item>Heavy lifting, engaged.</item>
         <item>Give me your hardest problem.</item>
         <item>Let\'s go deeper.</item>
@@ -65,8 +65,8 @@
     <string name="super_chat_empty_team_summary">%1$d team members enabled</string>
     <string name="super_chat_empty_team_action">Set up team</string>
     <string name="super_team_idle_slots">Idle · Limit %1$d</string>
-    <string name="super_settings_advanced_expand">Show advanced scheduling (5)</string>
-    <string name="super_settings_advanced_collapse">Hide advanced scheduling</string>
+    <string name="super_settings_advanced_expand">Show advanced settings</string>
+    <string name="super_settings_advanced_collapse">Hide advanced settings</string>
     <string name="super_chat_error_retry">Retry</string>
     <string name="super_chat_error_dismiss">Dismiss</string>
     <string name="super_chat_worker_approval_title">%1$s needs input</string>
@@ -84,6 +84,7 @@
     <string name="super_team_cap_mcp">%1$d connectors</string>
     <string name="super_team_cap_screen">Screen</string>
     <string name="super_team_cap_miniapp">Miniapps</string>
+    <string name="super_team_cap_browser">Browser</string>
     <string name="super_team_empty">No Bots available to add</string>
     <string name="super_worker_monitor_title">Task conversation</string>
     <string name="super_worker_monitor_delete">Remove</string>
@@ -95,25 +96,25 @@
     <string name="super_worker_delete_confirm">Remove</string>
     <string name="super_worker_cancel">Cancel</string>
     <string name="super_team_refresh_failed">Couldn\'t refresh. Please try again.</string>
-    <string name="settings_super">SuperPI Settings</string>
-    <string name="super_settings_title">SuperPI Settings</string>
+    <string name="settings_super">Orch Settings</string>
+    <string name="super_settings_title">Orch Settings</string>
     <string name="super_settings_instructions">Instructions</string>
-    <string name="super_settings_instructions_subtitle">Add persistent guidance and rules for Super PI</string>
+    <string name="super_settings_instructions_subtitle">Add persistent guidance and rules for Orch</string>
     <string name="super_agents_doc_note">Changes apply on the next message.</string>
     <string name="super_settings_reset">Reset to defaults</string>
-    <string name="super_settings_reset_title">Reset SuperPI settings</string>
-    <string name="super_settings_reset_body">Restore SuperPI settings to defaults?</string>
+    <string name="super_settings_reset_title">Reset Orch settings</string>
+    <string name="super_settings_reset_body">Restore Orch settings to defaults?</string>
     <string name="super_settings_reset_confirm">Reset</string>
     <string name="super_settings_section_concurrency">Team capacity</string>
     <string name="super_settings_concurrency_title">Parallel tasks</string>
     <string name="super_settings_concurrency_value">Up to %1$d</string>
-    <string name="super_settings_slots_title">Saved tasks per assistant</string>
+    <string name="super_settings_slots_title">Saved tasks per Bot</string>
     <string name="super_settings_slots_value">%1$d</string>
     <string name="super_settings_stall_title">Idle progress check-in</string>
     <string name="super_settings_stall_desc">Remind without interrupting</string>
     <string name="super_settings_question_timeout_title">Confirmation timeout handoff</string>
-    <string name="super_settings_question_timeout_desc">Let Super decide on timeout</string>
-    <string name="super_settings_job_wake_title">Wake assistant on background jobs</string>
+    <string name="super_settings_question_timeout_desc">Let Orch decide on timeout</string>
+    <string name="super_settings_job_wake_title">Wake Bot on background jobs</string>
     <string name="super_settings_coalesce_title">Report batching delay</string>
     <string name="super_settings_coalesce_desc">Batch nearby updates</string>
     <string name="super_settings_receipt_chars_title">Report length per task</string>
@@ -134,4 +135,28 @@
     <string name="super_worker_failed_fallback">Task failed</string>
     <string name="super_miniapp_create_prompt">Create a new miniapp for me: </string>
     <string name="memory_source_worker_removed">The background task this memory came from has been removed</string>
+    <string name="super_host_section_title">Orch host device</string>
+    <string name="super_host_row_title">Active host</string>
+    <string name="super_host_row_subtitle">All linked devices talk to the same Orch on this device</string>
+    <string name="super_host_dialog_title">Choose Orch host</string>
+    <string name="super_host_current_tag">Active host</string>
+    <string name="super_host_self_tag">This phone</string>
+    <string name="super_host_online">Online</string>
+    <string name="super_host_offline">Offline</string>
+    <string name="super_host_need_online">Device must be online to become host</string>
+    <string name="super_host_need_update">Update Sora on this device first</string>
+    <string name="super_host_switching">Switching Orch host…</string>
+    <string name="super_host_offline_banner">Host “%1$s” is offline. Viewing cached history.</string>
+    <string name="super_host_retry">Retry</string>
+    <string name="super_host_switch_action">Switch host</string>
+    <string name="super_host_busy_title">Orch host is busy</string>
+    <string name="super_host_busy_body">“%1$s” is currently replying. Switching will stop the current reply and move your conversation and settings. Continue?</string>
+    <string name="super_host_offline_takeover_title">Take over from backup</string>
+    <string name="super_host_offline_takeover_body">The previous host is offline. “%1$s” will continue from the most recently synced history. Continue?</string>
+    <string name="super_host_confirm_switch">Set as host</string>
+    <string name="super_host_model_fallback">Previous model (%1$s) isn\'t configured on this device. Switched to the default model.</string>
+    <string name="super_worker_tool_approval_title">%1$s wants to run: %2$s</string>
+    <string name="super_tool_approve_once">Allow once</string>
+    <string name="super_tool_approve_session">Allow in task</string>
+    <string name="super_tool_deny">Deny</string>
 </resources>

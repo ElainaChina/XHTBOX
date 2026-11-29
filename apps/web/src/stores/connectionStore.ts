@@ -127,6 +127,27 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
     return;
   }
 
+  if (ev.type === "super_host_changed") {
+    const sup = useSuperStore.getState();
+    void sup.refreshHost(client);
+    void sup.refreshState(client);
+    void sup.refreshTeam(client);
+    void sup.refreshSuperModels(client);
+    void sup.refreshSuperSettings(client).catch(() => void 0);
+    void useSettingsStore.getState().refreshRelay(client);
+    return;
+  }
+
+  if (ev.type === "super_state_changed") {
+    useSuperStore.getState().scheduleRefreshState(client);
+    return;
+  }
+
+  if (ev.type === "settings_changed") {
+    void settingsStore.refreshSettingsData(client);
+    return;
+  }
+
   if (ev.type.startsWith("super_")) {
     const baseType = ev.type.slice("super_".length);
     const runId = ev.runId || "super-live";
@@ -236,21 +257,26 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
 
   if (ev.type === "devices_changed") {
     void botStore.refreshBots(client).then(async (bots) => {
+      const prevActiveId = useSessionStore.getState().activeSessionId;
       await sessionStore.refreshSessionLists(client, bots);
-      const activeId = useSessionStore.getState().activeSessionId;
-      if (
+      const nextState = useSessionStore.getState();
+      const activeId = nextState.activeSessionId;
+      if (activeId && activeId !== prevActiveId && !nextState.transcriptsById[activeId]) {
+        void nextState.loadSession(client, activeId, useSettingsStore.getState().locale);
+      } else if (
         activeId &&
         ev.status &&
         (ev.status.startsWith("sync:sessions_changed:") || ev.status.startsWith("sync:bot_activity:"))
       ) {
-        const activeSum = useSessionStore.getState().summariesById[activeId];
+        const activeSum = nextState.summariesById[activeId];
         const activeBot = bots.find((b) => b.id === activeSum?.botId);
         const isStreaming = Boolean(useStreamStore.getState().activeBySession[activeId]);
         if (activeBot?.isRemote && !isStreaming) {
-          void useSessionStore.getState().loadSession(client, activeId, useSettingsStore.getState().locale);
+          void nextState.loadSession(client, activeId, useSettingsStore.getState().locale);
         }
       }
     });
+    void useSuperStore.getState().refreshTeam(client);
     void settingsStore.refreshRelay(client);
     return;
   }
@@ -260,7 +286,14 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
     ev.type === "session_removed" ||
     ev.type === "session_archived"
   ) {
-    void sessionStore.refreshSessionLists(client, botStore.bots);
+    const prevActiveId = useSessionStore.getState().activeSessionId;
+    void sessionStore.refreshSessionLists(client, botStore.bots).then(() => {
+      const nextState = useSessionStore.getState();
+      const nextActiveId = nextState.activeSessionId;
+      if (nextActiveId && nextActiveId !== prevActiveId && !nextState.transcriptsById[nextActiveId]) {
+        void nextState.loadSession(client, nextActiveId, useSettingsStore.getState().locale);
+      }
+    });
     return;
   }
 
@@ -420,18 +453,32 @@ export const useConnectionStore = create<ConnectionStoreState>((set, get) => ({
     if (env) set({ desktopEnv: env });
 
     try {
-      const conn = await discoverHostConnection();
-      if (gen !== connectGeneration) return;
-      if (!conn) {
-        set({
-          client: null,
-          status: env?.isElectron ? "error" : "needs_token",
-          error: null,
-        });
-        return;
-      }
+      let client: HostClient;
+      const useMockPreview =
+        import.meta.env.DEV &&
+        typeof window !== "undefined" &&
+        (() => {
+          const p = new URLSearchParams(window.location.search).get("mock");
+          return p === "1" || p === "true";
+        })();
 
-      const client = new HostClient({ baseUrl: conn.baseUrl, token: conn.token });
+      if (useMockPreview) {
+        const { MockHostClient } = await import("../mock/mockHostClient");
+        if (gen !== connectGeneration) return;
+        client = new MockHostClient();
+      } else {
+        const conn = await discoverHostConnection();
+        if (gen !== connectGeneration) return;
+        if (!conn) {
+          set({
+            client: null,
+            status: env?.isElectron ? "error" : "needs_token",
+            error: null,
+          });
+          return;
+        }
+        client = new HostClient({ baseUrl: conn.baseUrl, token: conn.token });
+      }
       await client.getHealth();
       if (gen !== connectGeneration) return;
 

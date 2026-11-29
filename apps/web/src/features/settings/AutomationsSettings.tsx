@@ -9,7 +9,6 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSuperStore } from "../../stores/superStore";
 import {
-  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -17,8 +16,10 @@ import {
   EmptyState,
   IconButton,
   Input,
+  MetaLine,
   Select,
   Skeleton,
+  StatusDot,
   Switch,
   Textarea,
 } from "../../ui";
@@ -26,7 +27,7 @@ import { BrandIcon } from "../shared/BrandAssets";
 import { formatTimerSchedule, validateTimerDraft, weekdayLabel } from "./timerSchedule";
 
 const SUPER_ROUTER_SESSION_ID = "super:router";
-const SUPER_WORKER_PREFIX = "super:worker:";
+const SUPER_WORKER_PREFIX = "worker:";
 
 function isSuperSessionId(sessionId: string): boolean {
   return sessionId === SUPER_ROUTER_SESSION_ID || sessionId.startsWith(SUPER_WORKER_PREFIX);
@@ -311,12 +312,16 @@ export function AutomationsSettings({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[14px] font-semibold" style={{ color: "var(--pi-ink)" }}>
+              <StatusDot tone={timer.lastError ? "danger" : timer.enabled ? "success" : "neutral"} />
+              <span className="text-[13.5px] font-semibold" style={{ color: "var(--pi-ink)" }}>
                 {timer.name}
               </span>
-              <Badge tone="neutral">{formatTimerSchedule(timer, locale)}</Badge>
-              {targetLabel && <Badge tone="accent">{targetLabel}</Badge>}
-              {timer.lastError && <Badge tone="danger">{formatTimerError(timer.lastError)}</Badge>}
+              <MetaLine items={[formatTimerSchedule(timer, locale), targetLabel]} />
+              {timer.lastError && (
+                <span className="text-[11.5px]" style={{ color: "var(--pi-danger)" }}>
+                  {formatTimerError(timer.lastError)}
+                </span>
+              )}
             </div>
             <p className="line-clamp-2 text-[12.5px]" style={{ color: "var(--pi-ink-secondary)" }}>
               {timer.prompt}
@@ -354,10 +359,7 @@ export function AutomationsSettings({
           />
         </div>
 
-        <div
-          className="flex flex-wrap items-center justify-end gap-1.5 pt-2"
-          style={{ borderTop: "1px solid var(--pi-canvas-border)" }}
-        >
+        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
           {timer.sessionId && (
             <Button variant="ghost" size="sm" onClick={() => handleOpenTimerTarget(timer)}>
               <BrandIcon name="navigation/external_link" size={13.5} />

@@ -8,10 +8,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -44,19 +47,27 @@ import io.github.whywood.superpi.data.normalizeSuperSlotsPerBot
 import io.github.whywood.superpi.design.DdDialog
 import io.github.whywood.superpi.design.DdExpandToggle
 import io.github.whywood.superpi.design.DdGroupCard
+import io.github.whywood.superpi.design.DdIcon
 import io.github.whywood.superpi.design.DdIconButton
 import io.github.whywood.superpi.design.DdIcons
+import io.github.whywood.superpi.design.DdInfoTooltip
 import io.github.whywood.superpi.design.DdListRow
 import io.github.whywood.superpi.design.DdMotion
+import io.github.whywood.superpi.design.DdNoticeBar
+import io.github.whywood.superpi.design.DdNoticeTone
 import io.github.whywood.superpi.design.DdPageScaffold
 import io.github.whywood.superpi.design.DdRowDivider
 import io.github.whywood.superpi.design.DdSectionLabel
 import io.github.whywood.superpi.design.DdSpacing
+import io.github.whywood.superpi.design.DdSpinner
 import io.github.whywood.superpi.design.DdText
 import io.github.whywood.superpi.design.DdTextAction
 import io.github.whywood.superpi.design.DdType
 import io.github.whywood.superpi.design.LocalDdMotionEnabled
 import io.github.whywood.superpi.design.superPiColors
+import io.github.whywood.superpi.runtime.SuperHostCandidate
+import io.github.whywood.superpi.runtime.SuperHostMode
+import io.github.whywood.superpi.runtime.SuperHostStatus
 
 @Composable
 fun SuperSettingsScreen(
@@ -75,6 +86,15 @@ fun SuperSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenInstructions: (() -> Unit)? = null,
+    hostStatus: SuperHostStatus = SuperHostStatus(),
+    hostCandidates: List<SuperHostCandidate> = emptyList(),
+    switchingHost: Boolean = false,
+    hostError: String? = null,
+    onDismissHostError: () -> Unit = {},
+    onSwitchHost: (targetDeviceId: String, abortIfBusy: Boolean) -> Unit = { _, _ -> },
+    busyConfirmTarget: Pair<SuperHostCandidate, String>? = null,
+    onDismissBusyConfirm: () -> Unit = {},
+    readOnlyControls: Boolean = false,
 ) {
     val colors = superPiColors()
     val motionEnabled = LocalDdMotionEnabled.current
@@ -85,6 +105,9 @@ fun SuperSettingsScreen(
     var idleEvictMenu by remember { mutableStateOf(false) }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var resetConfirmOpen by remember { mutableStateOf(false) }
+    var hostPickerOpen by remember { mutableStateOf(false) }
+    var offlineTakeoverTarget by remember { mutableStateOf<SuperHostCandidate?>(null) }
+    val controlsEnabled = !readOnlyControls && !hostStatus.isReadOnlyOffline
 
     DdPageScaffold(
         topBar = {
@@ -99,6 +122,7 @@ fun SuperSettingsScreen(
             DdTextAction(
                 text = stringResource(R.string.super_settings_reset),
                 onClick = { resetConfirmOpen = true },
+                enabled = controlsEnabled,
                 color = colors.inkSecondary,
                 modifier = Modifier.testTag("super_settings_reset"),
             )
@@ -118,12 +142,66 @@ fun SuperSettingsScreen(
             )
             Spacer(Modifier.height(DdSpacing.Xl))
 
+            if (hostCandidates.isNotEmpty()) {
+                val currentCandidate = hostCandidates.firstOrNull { it.isCurrentHost }
+                val selfTag = stringResource(R.string.super_host_self_tag)
+                val baseHostName = hostStatus.hostDeviceName.ifBlank { currentCandidate?.name.orEmpty() }
+                val hostDisplayValue = when {
+                    baseHostName.isBlank() -> null
+                    currentCandidate?.isSelf == true -> "$baseHostName ($selfTag)"
+                    else -> baseHostName
+                }
+                Row(
+                    modifier = Modifier.padding(start = DdSpacing.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DdSectionLabel(stringResource(R.string.super_host_section_title))
+                    DdInfoTooltip(text = stringResource(R.string.super_host_row_subtitle))
+                }
+                DdGroupCard {
+                    DdListRow(
+                        icon = DdIcons.Monitor,
+                        title = stringResource(R.string.super_host_row_title),
+                        subtitle = if (switchingHost) {
+                            stringResource(R.string.super_host_switching)
+                        } else {
+                            null
+                        },
+                        value = if (switchingHost) null else hostDisplayValue,
+                        enabled = !switchingHost,
+                        onClick = { hostPickerOpen = true },
+                        showChevron = !switchingHost,
+                        trailing = if (switchingHost) {
+                            {
+                                DdSpinner(
+                                    modifier = Modifier.size(18.dp),
+                                    color = colors.accent,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.testTag("super_settings_host"),
+                    )
+                }
+                if (hostError != null) {
+                    Spacer(Modifier.height(DdSpacing.Sm))
+                    DdNoticeBar(
+                        text = hostError,
+                        tone = DdNoticeTone.DANGER,
+                        actionLabel = stringResource(R.string.relay_pair_close),
+                        onAction = onDismissHostError,
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+
             if (onOpenInstructions != null) {
                 DdGroupCard {
                     DdListRow(
                         icon = DdIcons.Pen,
                         title = stringResource(R.string.super_settings_instructions),
-                        subtitle = stringResource(R.string.super_settings_instructions_subtitle),
+                        enabled = controlsEnabled,
                         onClick = onOpenInstructions,
                         showChevron = true,
                         modifier = Modifier.testTag("super_settings_instructions"),
@@ -149,59 +227,8 @@ fun SuperSettingsScreen(
                     normalize = ::normalizeSuperConcurrency,
                     onChange = onMaxConcurrentWorkersChange,
                     sliderTag = "super_concurrency_slider",
+                    enabled = controlsEnabled,
                 )
-                DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
-                SteppedIntSliderRow(
-                    title = stringResource(R.string.super_settings_slots_title),
-                    subtitle = null,
-                    valueText = { v -> stringResource(R.string.super_settings_slots_value, v) },
-                    value = preferences.superMaxSlotsPerBot,
-                    min = SUPER_SLOTS_MIN,
-                    max = SUPER_SLOTS_MAX,
-                    stepSize = 1,
-                    normalize = ::normalizeSuperSlotsPerBot,
-                    onChange = onMaxSlotsPerBotChange,
-                    sliderTag = "super_slots_slider",
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-            DdSectionLabel(
-                stringResource(R.string.super_settings_section_context),
-                Modifier.padding(start = DdSpacing.Xs),
-            )
-            Spacer(Modifier.height(DdSpacing.Sm))
-            DdGroupCard {
-                SwitchSettingRow(
-                    title = stringResource(R.string.super_settings_job_wake_title),
-                    subtitle = null,
-                    checked = preferences.superWorkerJobWake,
-                    onCheckedChange = onWorkerJobWakeChange,
-                    tag = "super_job_wake",
-                )
-                DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
-                SwitchSettingRow(
-                    title = stringResource(R.string.super_settings_compaction_override_title),
-                    subtitle = stringResource(R.string.super_settings_compaction_override_desc),
-                    checked = preferences.superWorkerCompactionOverrideEnabled,
-                    onCheckedChange = onWorkerCompactionOverrideChange,
-                    tag = "super_worker_compaction_override",
-                )
-                if (preferences.superWorkerCompactionOverrideEnabled) {
-                    DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
-                    SteppedIntSliderRow(
-                        title = stringResource(R.string.super_settings_compaction_threshold_title),
-                        subtitle = null,
-                        valueText = { p -> stringResource(R.string.super_settings_compaction_threshold_value, p) },
-                        value = preferences.superWorkerCompactionPercent,
-                        min = COMPACTION_TRIGGER_MIN,
-                        max = COMPACTION_TRIGGER_MAX,
-                        stepSize = 5,
-                        normalize = ::normalizeCompactionTriggerPercent,
-                        onChange = onWorkerCompactionPercentChange,
-                        sliderTag = "super_worker_compaction_slider",
-                    )
-                }
             }
 
             Spacer(Modifier.height(DdSpacing.Lg))
@@ -230,9 +257,57 @@ fun SuperSettingsScreen(
                 ) {
                     Column {
                         DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
+                        SteppedIntSliderRow(
+                            title = stringResource(R.string.super_settings_slots_title),
+                            subtitle = null,
+                            valueText = { v -> stringResource(R.string.super_settings_slots_value, v) },
+                            value = preferences.superMaxSlotsPerBot,
+                            min = SUPER_SLOTS_MIN,
+                            max = SUPER_SLOTS_MAX,
+                            stepSize = 1,
+                            normalize = ::normalizeSuperSlotsPerBot,
+                            onChange = onMaxSlotsPerBotChange,
+                            sliderTag = "super_slots_slider",
+                            enabled = controlsEnabled,
+                        )
+                        DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
+                        SwitchSettingRow(
+                            title = stringResource(R.string.super_settings_job_wake_title),
+                            subtitle = null,
+                            checked = preferences.superWorkerJobWake,
+                            onCheckedChange = onWorkerJobWakeChange,
+                            tag = "super_job_wake",
+                            enabled = controlsEnabled,
+                        )
+                        DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
+                        SwitchSettingRow(
+                            title = stringResource(R.string.super_settings_compaction_override_title),
+                            infoText = stringResource(R.string.super_settings_compaction_override_desc),
+                            checked = preferences.superWorkerCompactionOverrideEnabled,
+                            onCheckedChange = onWorkerCompactionOverrideChange,
+                            tag = "super_worker_compaction_override",
+                            enabled = controlsEnabled,
+                        )
+                        if (preferences.superWorkerCompactionOverrideEnabled) {
+                            DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
+                            SteppedIntSliderRow(
+                                title = stringResource(R.string.super_settings_compaction_threshold_title),
+                                subtitle = null,
+                                valueText = { p -> stringResource(R.string.super_settings_compaction_threshold_value, p) },
+                                value = preferences.superWorkerCompactionPercent,
+                                min = COMPACTION_TRIGGER_MIN,
+                                max = COMPACTION_TRIGGER_MAX,
+                                stepSize = 5,
+                                normalize = ::normalizeCompactionTriggerPercent,
+                                onChange = onWorkerCompactionPercentChange,
+                                sliderTag = "super_worker_compaction_slider",
+                                enabled = controlsEnabled,
+                            )
+                        }
+                        DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
                         SettingsDropdownRow(
                             title = stringResource(R.string.super_settings_stall_title),
-                            subtitle = stringResource(R.string.super_settings_stall_desc),
+                            infoText = stringResource(R.string.super_settings_stall_desc),
                             value = formatStallTimeoutLabel(preferences.superStallTimeoutMinutes),
                             expanded = stallMenu,
                             onExpandedChange = { stallMenu = it },
@@ -242,11 +317,12 @@ fun SuperSettingsScreen(
                             onSelect = onStallTimeoutMinutesChange,
                             rowTag = "super_stall_timeout",
                             optionTag = { mins -> "super_stall_$mins" },
+                            enabled = controlsEnabled,
                         )
                         DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
                         SettingsDropdownRow(
                             title = stringResource(R.string.super_settings_question_timeout_title),
-                            subtitle = stringResource(R.string.super_settings_question_timeout_desc),
+                            infoText = stringResource(R.string.super_settings_question_timeout_desc),
                             value = formatQuestionTimeoutLabel(preferences.superQuestionTimeoutMinutes),
                             expanded = questionTimeoutMenu,
                             onExpandedChange = { questionTimeoutMenu = it },
@@ -256,11 +332,12 @@ fun SuperSettingsScreen(
                             onSelect = onQuestionTimeoutMinutesChange,
                             rowTag = "super_question_timeout",
                             optionTag = { mins -> "super_question_timeout_$mins" },
+                            enabled = controlsEnabled,
                         )
                         DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
                         SettingsDropdownRow(
                             title = stringResource(R.string.super_settings_coalesce_title),
-                            subtitle = stringResource(R.string.super_settings_coalesce_desc),
+                            infoText = stringResource(R.string.super_settings_coalesce_desc),
                             value = formatCoalesceWindowLabel(preferences.superCoalesceWindowMs),
                             expanded = coalesceMenu,
                             onExpandedChange = { coalesceMenu = it },
@@ -270,6 +347,7 @@ fun SuperSettingsScreen(
                             onSelect = onCoalesceWindowMsChange,
                             rowTag = "super_coalesce_window",
                             optionTag = { ms -> "super_coalesce_$ms" },
+                            enabled = controlsEnabled,
                         )
                         DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
                         SettingsDropdownRow(
@@ -284,11 +362,12 @@ fun SuperSettingsScreen(
                             onSelect = onReceiptMaxCharsChange,
                             rowTag = "super_receipt_chars",
                             optionTag = { chars -> "super_receipt_chars_$chars" },
+                            enabled = controlsEnabled,
                         )
                         DdRowDivider(leadingInset = DdSpacing.RowHorizontal)
                         SettingsDropdownRow(
                             title = stringResource(R.string.super_settings_idle_evict_title),
-                            subtitle = stringResource(R.string.super_settings_idle_evict_desc),
+                            infoText = stringResource(R.string.super_settings_idle_evict_desc),
                             value = stringResource(R.string.super_settings_minutes, preferences.superIdleEvictMinutes),
                             expanded = idleEvictMenu,
                             onExpandedChange = { idleEvictMenu = it },
@@ -298,6 +377,7 @@ fun SuperSettingsScreen(
                             onSelect = onIdleEvictMinutesChange,
                             rowTag = "super_idle_evict",
                             optionTag = { mins -> "super_idle_evict_$mins" },
+                            enabled = controlsEnabled,
                         )
                     }
                 }
@@ -328,6 +408,133 @@ fun SuperSettingsScreen(
                     onClick = {
                         resetConfirmOpen = false
                         onResetDefaults()
+                    },
+                )
+            },
+        )
+    }
+
+    if (hostPickerOpen && hostCandidates.isNotEmpty()) {
+        val selfTag = stringResource(R.string.super_host_self_tag)
+        DdDialog(
+            onDismissRequest = { hostPickerOpen = false },
+            title = stringResource(R.string.super_host_dialog_title),
+            content = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    hostCandidates.forEachIndexed { index, candidate ->
+                        if (index > 0) DdRowDivider()
+                        val selectable = candidate.online && candidate.supportsSuperHost && !switchingHost
+                        val title = if (candidate.isSelf) {
+                            "${candidate.name} ($selfTag)"
+                        } else {
+                            candidate.name
+                        }
+                        val subtitle = when {
+                            candidate.isCurrentHost -> stringResource(R.string.super_host_current_tag)
+                            !candidate.online -> stringResource(R.string.super_host_need_online)
+                            !candidate.supportsSuperHost -> stringResource(R.string.super_host_need_update)
+                            else -> stringResource(R.string.super_host_online)
+                        }
+                        DdListRow(
+                            title = title,
+                            subtitle = subtitle,
+                            subtitleMaxLines = 2,
+                            enabled = candidate.isCurrentHost || selectable,
+                            onClick = if (candidate.isCurrentHost) {
+                                { hostPickerOpen = false }
+                            } else if (selectable) {
+                                {
+                                    hostPickerOpen = false
+                                    if (hostStatus.mode == SuperHostMode.REMOTE_OFFLINE) {
+                                        offlineTakeoverTarget = candidate
+                                    } else {
+                                        onSwitchHost(candidate.deviceId, false)
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            trailing = if (candidate.isCurrentHost) {
+                                {
+                                    DdIcon(
+                                        icon = DdIcons.Check,
+                                        tint = colors.accent,
+                                        size = 18.dp,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.testTag("super_host_candidate_${candidate.deviceId}"),
+                        )
+                    }
+                }
+            },
+            actions = {
+                DdTextAction(
+                    text = stringResource(R.string.super_worker_cancel),
+                    onClick = { hostPickerOpen = false },
+                    color = colors.inkSecondary,
+                )
+            },
+        )
+    }
+
+    val pendingTakeover = offlineTakeoverTarget
+    if (pendingTakeover != null) {
+        DdDialog(
+            onDismissRequest = { offlineTakeoverTarget = null },
+            title = stringResource(R.string.super_host_offline_takeover_title),
+            content = {
+                DdText(
+                    text = stringResource(R.string.super_host_offline_takeover_body, pendingTakeover.name),
+                    style = DdType.body,
+                    color = colors.inkSecondary,
+                )
+            },
+            actions = {
+                DdTextAction(
+                    text = stringResource(R.string.super_worker_cancel),
+                    onClick = { offlineTakeoverTarget = null },
+                    color = colors.inkSecondary,
+                )
+                DdTextAction(
+                    text = stringResource(R.string.super_host_confirm_switch),
+                    color = colors.accent,
+                    onClick = {
+                        offlineTakeoverTarget = null
+                        onSwitchHost(pendingTakeover.deviceId, true)
+                    },
+                )
+            },
+        )
+    }
+
+    val pendingBusy = busyConfirmTarget
+    if (pendingBusy != null) {
+        DdDialog(
+            onDismissRequest = onDismissBusyConfirm,
+            title = stringResource(R.string.super_host_busy_title),
+            content = {
+                DdText(
+                    text = stringResource(R.string.super_host_busy_body, pendingBusy.second),
+                    style = DdType.body,
+                    color = colors.inkSecondary,
+                )
+            },
+            actions = {
+                DdTextAction(
+                    text = stringResource(R.string.super_worker_cancel),
+                    onClick = onDismissBusyConfirm,
+                    color = colors.inkSecondary,
+                )
+                DdTextAction(
+                    text = stringResource(R.string.super_host_confirm_switch),
+                    color = colors.danger,
+                    onClick = {
+                        val targetId = pendingBusy.first.deviceId
+                        onDismissBusyConfirm()
+                        onSwitchHost(targetId, true)
                     },
                 )
             },

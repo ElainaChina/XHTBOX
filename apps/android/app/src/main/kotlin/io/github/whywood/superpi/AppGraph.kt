@@ -174,6 +174,7 @@ class AppGraph(context: Context) : AppDependencies {
 
     private val remoteBots = MutableStateFlow<List<io.github.whywood.superpi.data.relay.RemoteBot>>(emptyList())
     private val cachedRelayDeviceId = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    private val profileAvatarStore by lazy { io.github.whywood.superpi.data.ProfileAvatarStore(appContext) }
 
     override val relayMemorySync: io.github.whywood.superpi.data.relay.RelayMemorySync by lazy {
         val client = io.github.whywood.superpi.data.relay.RelayMemoryClient(
@@ -219,7 +220,11 @@ class AppGraph(context: Context) : AppDependencies {
                     skills = skills,
                     plugins = plugins,
                     mcpServers = mcpServers,
+                    screenToolsSupported = true,
                     screenToolsReady = screenReady,
+                    miniappToolsSupported = true,
+                    browserToolsSupported = false,
+                    browserToolsReady = false,
                 )
             },
             slashCommands = { cwd ->
@@ -249,6 +254,51 @@ class AppGraph(context: Context) : AppDependencies {
                 live.remoteBots.collect { bots ->
                     remoteBots.value = bots
                     runCatching { superRuntime.refreshBlueprints() }
+                }
+            }
+            scope.launch {
+                var seededProfileAccountId: String? = null
+                live.state.collect { st ->
+                    if (st == io.github.whywood.superpi.data.relay.RelayLiveState.Online) {
+                        val accId = live.currentAccount()?.accountId
+                        if (accId != null && accId != seededProfileAccountId && live.userProfile.value == null) {
+                            seededProfileAccountId = accId
+                            val local = runCatching { dataGraph.personalizationStore.read() }.getOrNull()
+                            val avatarDataUrl = runCatching { profileAvatarStore.toDataUrl() }.getOrNull()
+                            val nickname = local?.nickname?.trim().orEmpty()
+                            if (nickname.isNotEmpty() || avatarDataUrl != null) {
+                                val ts = local?.profileUpdatedAt?.takeIf { it > 0L } ?: System.currentTimeMillis()
+                                if (local?.profileUpdatedAt == 0L) {
+                                    runCatching { dataGraph.personalizationStore.touchProfileUpdatedAt(ts) }
+                                }
+                                runCatching {
+                                    live.updateUserProfile(
+                                        nickname = nickname,
+                                        avatarDataUrl = avatarDataUrl,
+                                        clearAvatar = false,
+                                        updatedAt = ts,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (st == io.github.whywood.superpi.data.relay.RelayLiveState.Disabled) {
+                        seededProfileAccountId = null
+                    }
+                }
+            }
+            scope.launch {
+                live.userProfile.collect { profile ->
+                    if (profile == null) return@collect
+                    val localUpdatedAt = runCatching { dataGraph.personalizationStore.readProfileUpdatedAt() }
+                        .getOrDefault(0L)
+                    if (profile.updatedAt > localUpdatedAt) {
+                        runCatching {
+                            dataGraph.personalizationStore.saveProfileSync(profile.nickname, profile.updatedAt)
+                        }
+                        runCatching {
+                            withContext(Dispatchers.IO) { profileAvatarStore.saveFromDataUrl(profile.avatarDataUrl) }
+                        }
+                    }
                 }
             }
             scope.launch {
@@ -472,10 +522,42 @@ class AppGraph(context: Context) : AppDependencies {
             remoteCacheRoot = File(agentDir, "super/remote-cache"),
             scope = scope,
             settingsProvider = { runtimeGraph.currentSuperSettings() },
+            selfDeviceIdProvider = {
+                relayLive.currentAccount()?.deviceId?.takeIf { it.isNotBlank() }
+                    ?: cachedRelayDeviceId.get()?.takeIf { it.isNotBlank() }
+                    ?: SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
+            },
         )
     }
 
-    override val superRuntime: SuperRuntime get() = runtimeGraph.superRuntime
+    private val unifiedSuperRuntimeLazy = lazy {
+        io.github.whywood.superpi.remote.UnifiedSuperRuntime(
+            localOrchestrator = runtimeGraph.superRuntime,
+            relayLive = relayLive,
+            relayAccounts = dataGraph.relayStore,
+            superHostApi = dataGraph.relayClient,
+            transport = remoteTransport,
+            superDir = File(agentDir, "super"),
+            localPlatform = "android",
+            localDeviceNameProvider = ::localDeviceDisplayName,
+            scope = scope,
+        ).also { unified ->
+            dataGraph.relayController.beforeSignOut = { unified.prepareForSignOut() }
+        }
+    }
+
+    private val unifiedSuperRuntime: io.github.whywood.superpi.remote.UnifiedSuperRuntime by unifiedSuperRuntimeLazy
+
+    override val superRuntime: SuperRuntime get() = unifiedSuperRuntime
+
+    override val superHostCandidates: kotlinx.coroutines.flow.StateFlow<List<io.github.whywood.superpi.runtime.SuperHostCandidate>>
+        get() = unifiedSuperRuntime.candidateDevices
+
+    override suspend fun switchSuperHost(
+        targetDeviceId: String,
+        abortIfBusy: Boolean,
+    ): io.github.whywood.superpi.runtime.SuperSwitchHostResult =
+        unifiedSuperRuntime.switchSuperHost(targetDeviceId, abortIfBusy)
 
     val workerJobs: kotlinx.coroutines.flow.StateFlow<List<io.github.whywood.superpi.runtime.JobSnapshot>>
         get() = runtimeGraph.workerJobs
@@ -691,13 +773,27 @@ class AppGraph(context: Context) : AppDependencies {
         remoteWorkerGateway = { remoteWorkerClient },
         remoteBotsProvider = ::remoteBotBlueprints,
         localDeviceNameProvider = ::localDeviceDisplayName,
+        selfDeviceIdProvider = {
+            relayLive.currentAccount()?.deviceId?.takeIf { it.isNotBlank() }
+                ?: cachedRelayDeviceId.get()?.takeIf { it.isNotBlank() }
+                ?: SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
+        },
         onSuperSettingsChanged = { scope.launch { remoteWorkerClient.onSettingsChanged() } },
         memoryDeviceIdProvider = { cachedRelayDeviceId.get() },
+        multiDeviceSuperModeProvider = {
+            unifiedSuperRuntimeLazy.isInitialized() && unifiedSuperRuntime.isMultiDeviceMode()
+        },
+        activeSuperHostNameProvider = {
+            if (unifiedSuperRuntimeLazy.isInitialized()) unifiedSuperRuntime.activeHostDeviceName()
+            else localDeviceDisplayName()
+        },
         memoryConsolidationCoordinator = { relayMemorySync },
     )
 
     private fun localDeviceDisplayName(): String =
-        android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "This phone"
+        relayLive.currentAccount()?.deviceName?.takeIf { it.isNotBlank() }
+            ?: android.os.Build.MODEL?.takeIf { it.isNotBlank() }
+            ?: "This phone"
 
     private fun remoteBotBlueprints(): List<BotBlueprint> = remoteBots.value.map { bot ->
         val caps = bot.botCapabilities?.let { c ->
@@ -707,15 +803,16 @@ class AppGraph(context: Context) : AppDependencies {
                 mcpServers = c.mcpServers,
                 screenTools = c.screenTools,
                 miniappTools = c.miniappTools,
+                browserTools = c.browserTools,
                 memoryDispatch = c.memoryDispatch ?: false,
                 memoryScope = MemoryAccessScope.fromWire(c.memoryScope),
             )
         } ?: BotCapabilitiesSummary()
         BotBlueprint(
-            ref = SuperRuntime.remoteBotRef(bot.deviceId, bot.botId),
+            ref = SuperRuntime.canonicalBotRef(bot.deviceId, bot.botId),
             botId = bot.botId,
             name = bot.botName,
-            avatar = bot.avatar,
+            avatar = io.github.whywood.superpi.data.relay.AvatarCodec.normalizeToDataUrl(bot.avatar),
             intro = bot.intro,
             deviceId = bot.deviceId,
             deviceName = bot.deviceName,

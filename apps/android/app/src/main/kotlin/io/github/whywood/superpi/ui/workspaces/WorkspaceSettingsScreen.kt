@@ -62,6 +62,7 @@ import io.github.whywood.superpi.runtime.ThinkingLevel
 import io.github.whywood.superpi.runtime.resolveThinkingLevel
 import io.github.whywood.superpi.ui.common.AvatarCropDialog
 import io.github.whywood.superpi.ui.common.BotAvatar
+import io.github.whywood.superpi.ui.common.BotAvatarPresets
 import io.github.whywood.superpi.ui.common.chat.ThinkingEffortSlider
 import io.github.whywood.superpi.ui.common.chat.thinkingLabel
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ fun WorkspaceSettingsScreen(
     screenToolsReady: Boolean,
     onRename: (String) -> Unit,
     onAvatarPicked: (Bitmap?) -> Unit,
+    onPresetAvatarPicked: ((String) -> Unit)? = null,
     onIntroChange: (String) -> Unit,
     onUpdateDefaultModel: (ModelConfig?) -> Unit = {},
     onBack: () -> Unit,
@@ -383,8 +385,17 @@ fun WorkspaceSettingsScreen(
     }
 
     if (showAvatarSheet) {
+        val currentPreset = BotAvatarPresets.detectPresetId(workspace.avatar)
+            ?: if (workspace.avatar.isNullOrBlank()) BotAvatarPresets.defaultPresetId(workspace.name, workspace.isHome) else null
         BotAvatarSheet(
             hasCustomAvatar = !workspace.avatar.isNullOrBlank(),
+            currentPresetId = currentPreset,
+            onSelectPreset = onPresetAvatarPicked?.let { handler ->
+                { presetId ->
+                    showAvatarSheet = false
+                    handler(presetId)
+                }
+            },
             onChooseImage = {
                 showAvatarSheet = false
                 pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -567,15 +578,8 @@ private fun BotDefaultModelSheet(
                         value = selectedThinking,
                         onChange = { level ->
                             selectedThinking = level
-                            val nextConfig = if (current != null && current.providerId == selectedProviderId) {
-                                current.copy(thinkingLevel = level)
-                            } else if (selectedProviderId.isNotBlank() && activeModelId.isNotBlank()) {
-                                ModelConfig(selectedProviderId, activeModelId, level)
-                            } else {
-                                null
-                            }
-                            if (nextConfig != null) {
-                                onSelect(nextConfig)
+                            if (current != null && current.providerId == selectedProviderId) {
+                                onSelect(current.copy(thinkingLevel = level))
                             }
                         },
                     )

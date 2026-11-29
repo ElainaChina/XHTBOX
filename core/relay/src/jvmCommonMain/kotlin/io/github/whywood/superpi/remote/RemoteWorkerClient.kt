@@ -1,10 +1,12 @@
 package io.github.whywood.superpi.remote
 
+import io.github.whywood.superpi.data.relay.AvatarCodec
 import io.github.whywood.superpi.data.relay.RelayFrames
 import io.github.whywood.superpi.data.relay.RemoteCallCodes
 import io.github.whywood.superpi.data.relay.RemoteCallError
 import io.github.whywood.superpi.data.relay.RemoteCallOutcome
 import io.github.whywood.superpi.data.relay.RouteImagePart
+import io.github.whywood.superpi.data.relay.SuperWireCodec
 import io.github.whywood.superpi.runtime.logWarn
 import io.github.whywood.superpi.runtime.AssistantMessage
 import io.github.whywood.superpi.runtime.AssistantRole
@@ -15,12 +17,14 @@ import io.github.whywood.superpi.runtime.JobStatus
 import io.github.whywood.superpi.runtime.MessageStatus
 import io.github.whywood.superpi.runtime.ModelConfig
 import io.github.whywood.superpi.runtime.PendingQuestion
+import io.github.whywood.superpi.runtime.PendingToolApproval
 import io.github.whywood.superpi.runtime.QuestionAnswer
 import io.github.whywood.superpi.runtime.SessionUsage
 import io.github.whywood.superpi.runtime.SuperRuntime
 import io.github.whywood.superpi.runtime.SuperRuntimeSettings
 import io.github.whywood.superpi.runtime.ThinkingLevel
 import io.github.whywood.superpi.runtime.ToolActivityStatus
+import io.github.whywood.superpi.runtime.ToolApprovalDecision
 import io.github.whywood.superpi.runtime.ToolResultDetails
 import io.github.whywood.superpi.runtime.ToolResultPayload
 import io.github.whywood.superpi.runtime.ToolTrace
@@ -84,12 +88,20 @@ class RemoteWorkerClient(
     private val questionTimeoutMs: Long = 0L,
     private val settingsProvider: (() -> SuperRuntimeSettings)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val selfDeviceIdProvider: () -> String = { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID },
 ) : RemoteWorkerGateway {
     private val _progressEvents = MutableSharedFlow<WorkerProgressEvent>(extraBufferCapacity = PROGRESS_BUFFER)
     override val progressEvents: SharedFlow<WorkerProgressEvent> = _progressEvents.asSharedFlow()
 
     private val _milestones = MutableSharedFlow<WorkerMilestone>(extraBufferCapacity = MILESTONE_BUFFER)
     override val milestones: SharedFlow<WorkerMilestone> = _milestones.asSharedFlow()
+
+    private val _pendingToolApprovals = MutableStateFlow<List<PendingToolApproval>>(emptyList())
+    override val pendingToolApprovals: StateFlow<List<PendingToolApproval>> = _pendingToolApprovals.asStateFlow()
+
+    private val toolApprovalsLock = Any()
+    private val toolApprovalsByWorker = ConcurrentHashMap<String, PendingToolApproval>()
+    private val fileClient = RemoteFileClient(transport)
 
     private val timerLock = Any()
     private val routeToWorker = ConcurrentHashMap<String, ActiveRemoteStream>()
@@ -194,12 +206,21 @@ class RemoteWorkerClient(
             MutableStateFlow(WorkerSessionSnapshot(workerId = workerId))
         }.asStateFlow()
 
+    private fun currentSelfDeviceId(): String =
+        selfDeviceIdProvider().trim().ifEmpty { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+
+    private fun remoteDeviceIdOf(deviceId: String): String? =
+        deviceId.trim().takeIf {
+            it.isNotEmpty() && it != currentSelfDeviceId() && it != SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
+        }
+
     override suspend fun loadWorkerSession(worker: WorkerRunRecord) {
         val current = taskStore.currentWorker(worker.workerId) ?: worker
+        val isLocal = current.isOnDevice(currentSelfDeviceId()) || remoteDeviceIdOf(current.deviceId) == null
         updateSessionBuffer(current.workerId) { buf ->
-            buf.loaded = buf.loaded || current.deviceId == null
+            buf.loaded = buf.loaded || isLocal
         }
-        if (current.deviceId == null) return
+        if (isLocal) return
         runCatching { inspectWorker(current, tail = 50) }
             .onFailure { err ->
                 updateSessionBuffer(current.workerId) { buf ->
@@ -239,7 +260,7 @@ class RemoteWorkerClient(
         modelOverride: ModelConfig?,
         title: String?,
     ): WorkerRunRecord {
-        val deviceId = blueprint.deviceId?.takeIf { it.isNotBlank() }
+        val deviceId = remoteDeviceIdOf(blueprint.deviceId)
             ?: throw IllegalArgumentException("blueprint is not remote")
         val cleanTask = task.trim()
         require(cleanTask.isNotEmpty() || images.isNotEmpty()) { "task must not be empty" }
@@ -372,7 +393,7 @@ class RemoteWorkerClient(
         notifySuper: Boolean,
         silentPolling: Boolean,
     ): WorkerRunRecord {
-        val deviceId = blueprint.deviceId?.takeIf { it.isNotBlank() }
+        val deviceId = remoteDeviceIdOf(blueprint.deviceId)
             ?: throw IllegalArgumentException("blueprint is not remote")
         if (worker.status.isBusyForCommands) {
             throw WorkerConflictException(worker.workerId, "Worker ${worker.workerId} is busy (${worker.status.name})")
@@ -508,7 +529,7 @@ class RemoteWorkerClient(
         images: List<ImagePart>,
         silentPolling: Boolean,
     ) {
-        val deviceId = worker.deviceId ?: return
+        val deviceId = remoteDeviceIdOf(worker.deviceId) ?: return
         val cleanMessage = message.trim()
         require(cleanMessage.isNotEmpty() || images.isNotEmpty()) { "message must not be empty" }
         val params = buildJsonObject {
@@ -528,7 +549,7 @@ class RemoteWorkerClient(
     }
 
     override suspend fun stopWorker(worker: WorkerRunRecord) {
-        val deviceId = worker.deviceId ?: return
+        val deviceId = remoteDeviceIdOf(worker.deviceId) ?: return
         val params = buildJsonObject {
             put("botId", worker.botId)
             put("workerId", worker.workerId)
@@ -558,7 +579,8 @@ class RemoteWorkerClient(
     }
 
     override suspend fun compactWorker(worker: WorkerRunRecord): WorkerRunRecord {
-        val deviceId = worker.deviceId ?: throw IllegalArgumentException("blueprint is not remote")
+        val deviceId = remoteDeviceIdOf(worker.deviceId)
+            ?: throw IllegalArgumentException("blueprint is not remote")
         val params = buildJsonObject {
             put("botId", worker.botId)
             put("workerId", worker.workerId)
@@ -585,7 +607,8 @@ class RemoteWorkerClient(
         modelId: String,
         thinkingLevel: ThinkingLevel,
     ) {
-        val deviceId = worker.deviceId ?: throw IllegalArgumentException("blueprint is not remote")
+        val deviceId = remoteDeviceIdOf(worker.deviceId)
+            ?: throw IllegalArgumentException("blueprint is not remote")
         val params = buildJsonObject {
             put("botId", worker.botId)
             put("workerId", worker.workerId)
@@ -606,7 +629,8 @@ class RemoteWorkerClient(
     }
 
     override suspend fun setWorkerThinking(worker: WorkerRunRecord, thinkingLevel: ThinkingLevel) {
-        val deviceId = worker.deviceId ?: throw IllegalArgumentException("blueprint is not remote")
+        val deviceId = remoteDeviceIdOf(worker.deviceId)
+            ?: throw IllegalArgumentException("blueprint is not remote")
         val params = buildJsonObject {
             put("botId", worker.botId)
             put("workerId", worker.workerId)
@@ -627,7 +651,7 @@ class RemoteWorkerClient(
         if (bySuper && questionEscalatedToSuper[worker.workerId] != true) {
             throw WorkerConflictException(worker.workerId, "Worker approval $requestId is still waiting for user confirmation")
         }
-        val deviceId = worker.deviceId ?: return
+        val deviceId = remoteDeviceIdOf(worker.deviceId) ?: return
         val params = buildJsonObject {
             put("botId", worker.botId)
             put("workerId", worker.workerId)
@@ -655,7 +679,7 @@ class RemoteWorkerClient(
         if (bySuper && questionEscalatedToSuper[worker.workerId] != true) {
             throw WorkerConflictException(worker.workerId, "Worker approval $requestId is still waiting for user confirmation")
         }
-        val deviceId = worker.deviceId ?: return
+        val deviceId = remoteDeviceIdOf(worker.deviceId) ?: return
         val params = buildJsonObject {
             put("botId", worker.botId)
             put("workerId", worker.workerId)
@@ -675,8 +699,73 @@ class RemoteWorkerClient(
         _progressEvents.tryEmit(WorkerProgressEvent.ApprovalResolved(worker.workerId, requestId))
     }
 
+    override suspend fun resolveToolApproval(
+        worker: WorkerRunRecord,
+        approvalId: String,
+        decision: ToolApprovalDecision,
+        note: String?,
+    ): Boolean {
+        val deviceId = remoteDeviceIdOf(worker.deviceId) ?: return false
+        val params = buildJsonObject {
+            put("botId", worker.botId)
+            put("workerId", worker.workerId)
+            put("approvalId", approvalId)
+            put("decision", decision.wire)
+            note?.trim()?.takeIf { it.isNotEmpty() }?.let { put("note", it) }
+        }
+        return when (val outcome = transport.callWithOutcome(deviceId, "worker.tool_approval", params)) {
+            is RemoteCallOutcome.Ok -> {
+                val resolved = (outcome.result?.get("ok") as? JsonPrimitive)?.booleanOrNull ?: true
+                if (resolved) {
+                    updateWorkerToolApproval(worker.workerId, null)
+                }
+                resolved
+            }
+            is RemoteCallOutcome.Failed -> {
+                if (outcome.error.code == "not_found") {
+                    updateWorkerToolApproval(worker.workerId, null)
+                    false
+                } else {
+                    throw IllegalStateException(outcome.error.message)
+                }
+            }
+        }
+    }
+
+    override suspend fun stageWorkerInputFile(
+        deviceId: String,
+        botId: String,
+        relativePath: String,
+        file: File,
+    ): String? {
+        if (!file.isFile) return null
+        val targetDeviceId = remoteDeviceIdOf(deviceId) ?: return null
+        val safeRelative = relativePath.trim().replace('\\', '/').trimStart('/')
+        require(safeRelative.isNotEmpty() && !safeRelative.contains("..")) {
+            "Invalid relative worker path: $relativePath"
+        }
+        return when (
+            val outcome = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                file.inputStream().use { input ->
+                    fileClient.uploadFromStream(
+                        deviceId = targetDeviceId,
+                        botId = botId,
+                        remotePath = safeRelative,
+                        inputStream = input,
+                        totalBytes = file.length(),
+                        overwrite = true,
+                    )
+                }
+            }
+        ) {
+            is RemoteFileResult.Ok -> safeRelative
+            is RemoteFileResult.Error -> throw IllegalStateException(outcome.message)
+        }
+    }
+
     override suspend fun inspectWorker(worker: WorkerRunRecord, tail: Int): WorkerInspectResult {
-        val deviceId = worker.deviceId ?: return WorkerInspectResult(worker, worker.steps.takeLast(tail))
+        val deviceId = remoteDeviceIdOf(worker.deviceId)
+            ?: return WorkerInspectResult(worker, worker.steps.takeLast(tail))
         val params = buildJsonObject {
             put("botId", worker.botId)
             put("workerId", worker.workerId)
@@ -718,6 +807,10 @@ class RemoteWorkerClient(
             modelId = modelId,
             thinkingLevel = thinkingLevel,
         )
+        updateWorkerToolApproval(
+            worker.workerId,
+            (workerJson?.get("pendingToolApproval") as? JsonObject)?.let(SuperWireCodec::decodePendingToolApproval),
+        )
         return WorkerInspectResult(
             record = merged,
             recentSteps = merged.steps.takeLast(tail),
@@ -730,7 +823,7 @@ class RemoteWorkerClient(
     }
 
     override suspend fun deleteWorker(worker: WorkerRunRecord) {
-        val deviceId = worker.deviceId
+        val deviceId = remoteDeviceIdOf(worker.deviceId)
         if (deviceId != null) {
             val params = buildJsonObject {
                 put("botId", worker.botId)
@@ -754,6 +847,7 @@ class RemoteWorkerClient(
         routeToWorker.entries.removeIf { it.value.workerId == worker.workerId }
         workerNotifySuper.remove(worker.workerId)
         reattachInFlight.remove(worker.workerId)
+        updateWorkerToolApproval(worker.workerId, null)
         synchronized(sessionStateLock) {
             sessionBuffers.remove(worker.workerId)
             sessionFlows.remove(worker.workerId)
@@ -776,7 +870,8 @@ class RemoteWorkerClient(
         questionEscalatedToSuper[workerId] == true
 
     override suspend fun onSettingsChanged() {
-        val remoteWorkers = taskStore.workers.value.filter { it.deviceId != null }
+        val selfId = currentSelfDeviceId()
+        val remoteWorkers = taskStore.workers.value.filter { !it.isOnDevice(selfId) && remoteDeviceIdOf(it.deviceId) != null }
         for (worker in remoteWorkers) {
             when (worker.status) {
                 WorkerStatus.RUNNING, WorkerStatus.STALLED -> {
@@ -817,13 +912,13 @@ class RemoteWorkerClient(
 
     private suspend fun reattachActiveWorkersForDevices(deviceIds: Set<String>) {
         val activeRemote = taskStore.workers.value.filter { worker ->
-            val dId = worker.deviceId ?: return@filter false
+            val dId = remoteDeviceIdOf(worker.deviceId) ?: return@filter false
             dId in deviceIds && worker.status.isActive && routeToWorker.values.none { it.workerId == worker.workerId }
         }
         for (worker in activeRemote) {
             if (!reattachInFlight.add(worker.workerId)) continue
             try {
-                val deviceId = worker.deviceId ?: continue
+                val deviceId = remoteDeviceIdOf(worker.deviceId) ?: continue
                 val params = buildJsonObject {
                     put("botId", worker.botId)
                     put("workerId", worker.workerId)
@@ -920,6 +1015,11 @@ class RemoteWorkerClient(
     }
 
     private suspend fun handleRemoteEvent(stream: ActiveRemoteStream, seq: Long, eventJson: JsonObject) {
+        if (eventJson.str("type") == "worker_tool_approval") {
+            val approval = (eventJson["approval"] as? JsonObject)?.let(SuperWireCodec::decodePendingToolApproval)
+            updateWorkerToolApproval(stream.workerId, approval)
+            return
+        }
         if (seq > 0L && seq <= stream.lastSeq) return
         stream.lastSeq = seq
         val nowMs = clock()
@@ -1531,6 +1631,17 @@ class RemoteWorkerClient(
         )
     }
 
+    private fun updateWorkerToolApproval(workerId: String, approval: PendingToolApproval?) {
+        synchronized(toolApprovalsLock) {
+            if (approval == null) {
+                toolApprovalsByWorker.remove(workerId)
+            } else {
+                toolApprovalsByWorker[workerId] = approval
+            }
+            _pendingToolApprovals.value = toolApprovalsByWorker.values.sortedBy { it.createdAt }
+        }
+    }
+
     private fun parseSummary(
         json: JsonObject?,
         deviceId: String,
@@ -1539,6 +1650,10 @@ class RemoteWorkerClient(
     ): WorkerRunRecord? {
         if (json == null) return null
         val workerId = json.str("workerId") ?: return null
+        updateWorkerToolApproval(
+            workerId,
+            (json["pendingToolApproval"] as? JsonObject)?.let(SuperWireCodec::decodePendingToolApproval),
+        )
         val botId = json.str("botId") ?: return null
         val botName = json.str("botName") ?: botId
         val pq = (json["pendingQuestion"] as? JsonObject)?.let { pqJson ->
@@ -1557,10 +1672,10 @@ class RemoteWorkerClient(
         }
         return WorkerRunRecord(
             workerId = workerId,
-            botRef = SuperRuntime.remoteBotRef(deviceId, botId),
+            botRef = SuperRuntime.canonicalBotRef(deviceId, botId),
             botId = botId,
             botName = botName,
-            botAvatar = avatar,
+            botAvatar = AvatarCodec.normalizeToDataUrl(avatar),
             deviceId = deviceId,
             deviceName = deviceName,
             title = json.str("title") ?: workerId,

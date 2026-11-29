@@ -772,7 +772,7 @@ class RemoteSessionHandleTest {
         runCurrent()
         assertTrue(job.isCompleted)
 
-        val mirror = RemoteMirrorSession.create(cwd, agentDir)
+        val mirror = RemoteSessionCache.create(cwd, agentDir)
         val dto = io.github.whywood.superpi.data.relay.RemoteHistoryDto(
             sessionId = "peer-history-1",
             title = "Desktop Thread",
@@ -812,7 +812,7 @@ class RemoteSessionHandleTest {
     fun attachesToBusyRemoteTurnRoutesQuestionsToQuestionCenterAndCancelsOnResolved() = runTest {
         val transport = FakeRemoteTransport()
         val questionCenter = io.github.whywood.superpi.runtime.QuestionCenter(persistScope = backgroundScope)
-        val mirror = RemoteMirrorSession.create(cwd, agentDir)
+        val mirror = RemoteSessionCache.create(cwd, agentDir)
         mirror.appendRemoteMapping("device-1", "pi", "peer-busy-1", historySeq = 2L)
         mirror.appendUserMessage("Ask me", emptyList())
         val mirrorPath = mirror.sessionFile!!
@@ -926,7 +926,7 @@ class RemoteSessionHandleTest {
     @Test
     fun passiveWatchStreamsMultipleHostInitiatedLocalTurnsAndPreemptsOnLocalPrompt() = runTest {
         val transport = FakeRemoteTransport()
-        val mirror = RemoteMirrorSession.create(cwd, agentDir)
+        val mirror = RemoteSessionCache.create(cwd, agentDir)
         mirror.appendRemoteMapping("device-1", "pi", "peer-idle-1")
         mirror.appendUserMessage("Initial", emptyList())
         val mirrorPath = mirror.sessionFile!!
@@ -1248,7 +1248,7 @@ class RemoteSessionHandleTest {
                 else -> buildJsonObject {}
             }
         }
-        val mirror = RemoteMirrorSession.create(cwd, agentDir)
+        val mirror = RemoteSessionCache.create(cwd, agentDir)
         mirror.appendRemoteMapping("device-1", "pi", "peer-restarted", historySeq = 1500L)
         mirror.appendUserMessage("Old msg", emptyList())
         val mirrorPath = mirror.sessionFile!!
@@ -1292,7 +1292,7 @@ class RemoteSessionHandleTest {
     @Test
     fun fitsOversizedImagesBeforePromptAndFailsTurnWhenFittingFails() = runTest {
         val transport = FakeRemoteTransport()
-        val mirror = RemoteMirrorSession.create(cwd, agentDir)
+        val mirror = RemoteSessionCache.create(cwd, agentDir)
         var shouldFail = false
         val handle = RemoteSessionHandle(
             target = target(transport),
@@ -1439,7 +1439,7 @@ class RemoteSessionHandleTest {
                 else -> buildJsonObject {}
             }
         }
-        val mirror = RemoteMirrorSession.create(cwd, agentDir)
+        val mirror = RemoteSessionCache.create(cwd, agentDir)
         mirror.appendRemoteMapping("device-1", "pi", "peer-custom-watch", historySeq = 0L)
         mirror.appendUserMessage("Old msg", emptyList())
         val mirrorPath = mirror.sessionFile!!
@@ -1479,6 +1479,120 @@ class RemoteSessionHandleTest {
         assertEquals("Passive plugin output", passiveCustom.text)
         assertEquals(false, passiveCustom.display)
         assertTrue(File(passiveHandle.sessionFile!!).readText().contains("passive_card"))
+    }
+
+    @Test
+    fun pruneStaleMirrorsPreservesUnmappedOrNonCacheFiles() = runTest {
+        val workspace = io.github.whywood.superpi.runtime.RuntimeWorkspace(
+            id = "remote-pi",
+            name = "Pi",
+            cwd = cwd.absolutePath,
+            remote = RemoteBotRef(FakeRemoteTransport.DEVICE_ID, "Phone", "pi", "Pi", online = true),
+        )
+        val runtime = FakeAgentRuntime()
+        val kept = RemoteSessionBrowser.ensureStubMirror(runtime, agentDir, workspace, "peer-keep", "Keep")
+        val unmappedCache = RemoteSessionCache.create(cwd, agentDir, persistEmpty = true)
+        unmappedCache.appendUserMessage("unsent first prompt", emptyList())
+        val unmappedSummary = io.github.whywood.superpi.runtime.ConversationSummary(
+            id = unmappedCache.sessionId,
+            title = "Draft",
+            updatedAt = 100L,
+            filePath = unmappedCache.sessionFile!!,
+            cwd = cwd.absolutePath,
+        )
+        unmappedCache.close()
+        runtime.sessions = listOf(kept, unmappedSummary)
+
+        val pruned = RemoteSessionBrowser.pruneStaleMirrors(
+            runtime = runtime,
+            workspace = workspace,
+            authoritativePeerSessionIds = setOf("peer-keep"),
+        )
+        assertTrue(unmappedSummary.id !in pruned)
+        assertTrue(kept.id !in pruned)
+    }
+
+    @Test
+    fun materializeHistoryInPlacePreservesUnconfirmedTailUserMessage() = runTest {
+        val workspace = io.github.whywood.superpi.runtime.RuntimeWorkspace(
+            id = "remote-pi",
+            name = "Pi",
+            cwd = cwd.absolutePath,
+            remote = RemoteBotRef(FakeRemoteTransport.DEVICE_ID, "Phone", "pi", "Pi", online = true),
+        )
+        val runtime = FakeAgentRuntime()
+        val cache = RemoteSessionCache.create(cwd, agentDir, persistEmpty = true)
+        cache.appendRemoteMapping("device-1", "pi", "peer-tail-1", historySeq = 1L)
+        cache.appendUserMessage("pending local resend", emptyList())
+        val existingSummary = io.github.whywood.superpi.runtime.ConversationSummary(
+            id = cache.sessionId,
+            title = "Tail",
+            updatedAt = 100L,
+            filePath = cache.sessionFile!!,
+            cwd = cwd.absolutePath,
+        )
+        cache.close()
+
+        val result = RemoteSessionBrowser.materializeHistoryInPlaceDetailed(
+            runtime = runtime,
+            agentDir = agentDir,
+            workspace = workspace,
+            history = RemoteHistoryDto(
+                sessionId = "peer-tail-1",
+                title = "Tail",
+                busy = false,
+                seq = 2L,
+                messages = listOf(
+                    buildJsonObject {
+                        put("role", "user")
+                        put("content", "older")
+                    },
+                    buildJsonObject {
+                        put("role", "assistant")
+                        put(
+                            "content",
+                            kotlinx.serialization.json.buildJsonArray {
+                                add(buildJsonObject { put("type", "text"); put("text", "reply") })
+                            },
+                        )
+                    },
+                ),
+            ),
+            existingSummary = existingSummary,
+        )
+        assertFalse(result.updated)
+        val reopened = RemoteSessionCache.open(File(existingSummary.filePath))
+        try {
+            assertTrue(reopened.hasUnconfirmedTailUserMessage())
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test
+    fun peerSessionGoneStopsPassiveWatchAndDisablesRetry() = runTest {
+        val transport = FakeRemoteTransport()
+        transport.failNext = RemoteCallError("session_not_found", "archived")
+        val cache = RemoteSessionCache.create(cwd, agentDir, persistEmpty = true)
+        cache.appendRemoteMapping("device-1", "pi", "peer-gone-1", historySeq = 1L)
+        cache.appendUserMessage("hello", emptyList())
+        val cachePath = cache.sessionFile!!
+        cache.close()
+
+        val engine = RemoteSessionEngine(
+            cwd,
+            agentDir,
+            target(transport),
+            transport,
+            backgroundScope,
+            onPassiveRuntimeEvent = {},
+        )
+        val handle = engine.create(cachePath, ModelConfig()) as RemoteSessionHandle
+        runCurrent()
+
+        assertFalse(handle.canRetryLastAssistant())
+        assertEquals(1, transport.calls.count { it.method == "bot.resume" })
+        handle.close()
     }
 
     private fun engine(transport: FakeRemoteTransport, scope: CoroutineScope): RemoteSessionEngine =

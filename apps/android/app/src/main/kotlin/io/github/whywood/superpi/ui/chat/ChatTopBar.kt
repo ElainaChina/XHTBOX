@@ -141,7 +141,7 @@ internal fun ChatTopBar(
                             }
                         }
                     }
-                    if (remote == null) {
+                    if (remote == null || remote.online) {
                         DdPressable(
                             onClick = { actions.onOpenBotSettings(activeBot.id) },
                             modifier = Modifier.heightIn(min = 44.dp).testTag("assistant_bot"),

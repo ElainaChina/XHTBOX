@@ -4,6 +4,7 @@
     <string name="workspace_settings_agents_set">Set</string>
     <string name="workspace_settings_agents_unset">Not set</string>
     <string name="workspace_settings_loading">…</string>
+    <string name="workspace_settings_load_failed">Failed, tap to retry</string>
 
     <string name="workspace_directory_label">Files folder</string>
     <string name="workspace_directory_private">App private storage</string>

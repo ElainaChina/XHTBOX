@@ -22,7 +22,7 @@ interface LevelVisual {
   stars: boolean;
 }
 
-function resolveThemeEffortPalette(
+export function resolveThemeEffortPalette(
   preset: ThemePresetId,
   customAccent: string | null,
   dark: boolean,
@@ -244,54 +244,54 @@ function resolveThemeEffortPalette(
     };
   }
 
-  // Default "pi" (PI Mono): sharp obsidian -> crimson (猩红)
+  // Default "pi" (Aether / Astra): sky cerulean -> twilight iris -> starlight aurora
   return {
     off: {
       labelColor: "var(--pi-ink-tertiary)",
-      trackBg: "linear-gradient(90deg, #8e8e96 0%, #c4c4cc 100%)",
+      trackBg: "linear-gradient(90deg, #94a3b8 0%, #cbd5e1 100%)",
       glow: "none",
       effectClass: "pi-effort-off",
       stars: false,
     },
     minimal: {
-      labelColor: dark ? "#d4d4dc" : "#3f3f46",
-      trackBg: "linear-gradient(90deg, #52525b 0%, #71717a 100%)",
-      glow: "0 0 10px rgba(82, 82, 91, 0.2)",
+      labelColor: dark ? "#a8c0dd" : "#496385",
+      trackBg: "linear-gradient(90deg, #5a7696 0%, #8aa8c9 100%)",
+      glow: "0 0 10px rgba(90, 118, 150, 0.22)",
       effectClass: "pi-effort-minimal",
       stars: false,
     },
     low: {
-      labelColor: dark ? "#fda4af" : "#881337",
-      trackBg: "linear-gradient(90deg, #3f3f46 0%, #881337 100%)",
-      glow: "0 0 12px rgba(159, 18, 57, 0.26)",
+      labelColor: dark ? "#93c5fd" : "#2b62b8",
+      trackBg: "linear-gradient(90deg, #2d66be 0%, #60a5fa 100%)",
+      glow: "0 0 12px rgba(59, 130, 246, 0.26)",
       effectClass: "pi-effort-low",
       stars: false,
     },
     medium: {
-      labelColor: dark ? "#fb7185" : "#9f1239",
-      trackBg: "linear-gradient(90deg, #27272a 0%, #881337 52%, #be123c 100%)",
-      glow: "0 0 14px rgba(190, 18, 60, 0.34)",
+      labelColor: dark ? "#a5b4fc" : "#3a53b8",
+      trackBg: "linear-gradient(90deg, #2450a6 0%, #4b78e8 56%, #818cf8 100%)",
+      glow: "0 0 14px rgba(99, 102, 241, 0.34)",
       effectClass: "pi-effort-medium",
       stars: false,
     },
     high: {
-      labelColor: dark ? "#fb7185" : "#be123c",
-      trackBg: "linear-gradient(90deg, #18181b 0%, #9f1239 48%, #e11d48 100%)",
-      glow: "0 0 16px rgba(225, 29, 72, 0.4)",
+      labelColor: dark ? "#c4b5fd" : "#4f46b8",
+      trackBg: "linear-gradient(90deg, #1d3678 0%, #4347c9 50%, #7c5ef2 100%)",
+      glow: "0 0 16px rgba(124, 94, 242, 0.38)",
       effectClass: "pi-effort-high",
       stars: false,
     },
     xhigh: {
-      labelColor: dark ? "#fda4af" : "#be123c",
-      trackBg: "linear-gradient(90deg, #141416 0%, #881337 38%, #dc2626 74%, #f43f5e 100%)",
-      glow: "0 0 18px rgba(225, 29, 72, 0.46)",
+      labelColor: dark ? "#bae6fd" : "#3741a8",
+      trackBg: "linear-gradient(90deg, #0f1b3d 0%, #3730a3 44%, #6366f1 78%, #93c5fd 100%)",
+      glow: "0 0 18px rgba(129, 140, 248, 0.44)",
       effectClass: "pi-effort-ultra",
       stars: true,
     },
     max: {
-      labelColor: dark ? "#fecdd3" : "#9f1239",
-      trackBg: "linear-gradient(90deg, #09090b 0%, #881337 35%, #dc2626 70%, #fb7185 100%)",
-      glow: "0 0 20px rgba(244, 63, 94, 0.5)",
+      labelColor: dark ? "#e0f2fe" : "#2e3594",
+      trackBg: "linear-gradient(90deg, #080f26 0%, #312e81 36%, #6d28d9 68%, #60a5fa 90%, #bae6fd 100%)",
+      glow: "0 0 20px rgba(96, 165, 250, 0.5)",
       effectClass: "pi-effort-ultra",
       stars: true,
     },
@@ -359,7 +359,7 @@ export function ThinkingEffortSlider({
   const labelText = t(THINKING_KEY_MAP[activeLevel]);
 
   return (
-    <div className="space-y-2 px-1 py-1 select-none">
+    <div data-ui-id="ThinkingEffortSlider" className="space-y-2 px-1 py-1 select-none">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11.5px] font-medium" style={{ color: "var(--pi-ink-tertiary)" }}>
           {t("model.thinkingLevel")}

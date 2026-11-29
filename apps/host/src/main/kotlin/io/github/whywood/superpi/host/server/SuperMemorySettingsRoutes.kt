@@ -4,6 +4,9 @@ import io.github.whywood.superpi.data.AGENT_DOC_MAX_BYTES
 import io.github.whywood.superpi.host.core.DoctorService
 import io.github.whywood.superpi.host.core.SuperPiController
 import io.github.whywood.superpi.host.platform.HostSecretEnv
+import io.github.whywood.superpi.remote.RemoteSuperCallException
+import io.github.whywood.superpi.runtime.SuperHostMode
+import io.github.whywood.superpi.runtime.SuperSettingsPatch
 import io.github.whywood.superpi.runtime.ThinkingLevel
 import io.github.whywood.superpi.runtime.WorkerNotFoundException
 import io.ktor.http.CacheControl
@@ -56,7 +59,7 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
         controller.superOrchestrator.ensureStarted()
         val state = controller.superOrchestrator.threadState.value
         val workers = controller.superOrchestrator.workers.value
-        val approvalsByWorker = controller.toolApprovalCenter.pending.value
+        val approvalsByWorker = controller.superOrchestrator.pendingWorkerToolApprovals.value
             .mapNotNull { approval -> approval.workerId?.let { it to approval } }
             .toMap()
         val triggerPct = controller.settingsStore.current().compactionTriggerPercent
@@ -75,9 +78,91 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
                 error = state.error,
                 pendingQuestion = state.pendingQuestion?.toDto(),
                 messages = state.messages.map { it.toDto() },
-                workers = workers.map { it.toDto(approvalsByWorker[it.workerId]) },
+                workers = workers.map { it.toDto(approvalsByWorker[it.workerId], controller.currentSelfDeviceId()) },
+                hostStatus = controller.superOrchestrator.hostStatus.value.toDto(),
             ),
         )
+    }
+
+    get("/v1/super/host") {
+        call.respond(
+            SuperHostResponseDto(
+                status = controller.superOrchestrator.hostStatus.value.toDto(),
+                candidates = controller.superOrchestrator.candidateDevices.value.map { it.toDto() },
+            ),
+        )
+    }
+
+    put("/v1/super/host") {
+        val req = call.receive<SwitchSuperHostRequest>()
+        val target = req.targetDeviceId.trim()
+        if (target.isEmpty()) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("targetDeviceId is required"))
+            return@put
+        }
+        when (val result = controller.superOrchestrator.switchSuperHost(target, abortIfBusy = req.abortIfBusy)) {
+            is io.github.whywood.superpi.runtime.SuperSwitchHostResult.Switched -> call.respond(
+                SwitchSuperHostResponse(
+                    ok = true,
+                    hostDeviceId = result.hostDeviceId,
+                    epoch = result.epoch,
+                    modelFallbackNotice = result.modelFallbackNotice,
+                ),
+            )
+            is io.github.whywood.superpi.runtime.SuperSwitchHostResult.NeedsBusyConfirmation -> call.respond(
+                SwitchSuperHostResponse(
+                    ok = false,
+                    needsBusyConfirmation = true,
+                    busyHostName = result.hostDeviceName,
+                    code = "super_busy",
+                ),
+            )
+            is io.github.whywood.superpi.runtime.SuperSwitchHostResult.Failed -> call.respond(
+                HttpStatusCode.Conflict,
+                SwitchSuperHostResponse(
+                    ok = false,
+                    error = result.message,
+                    code = result.code,
+                ),
+            )
+        }
+    }
+
+    post("/v1/super/host/retry") {
+        controller.superOrchestrator.retryHostConnection()
+        call.respond(
+            SuperHostResponseDto(
+                status = controller.superOrchestrator.hostStatus.value.toDto(),
+                candidates = controller.superOrchestrator.candidateDevices.value.map { it.toDto() },
+            ),
+        )
+    }
+
+    post("/v1/super/host/dismiss-notice") {
+        controller.superOrchestrator.dismissHostNotice()
+        call.respond(HealthResponse(ok = true))
+    }
+
+    get("/v1/super/models") {
+        val catalog = runCatching { controller.superOrchestrator.listSuperModels() }.getOrNull()
+        val dtos = catalog?.providers?.map { p ->
+            ProviderDto(
+                id = p.id,
+                name = p.name,
+                baseUrl = p.baseUrl,
+                supportsApiKey = p.supportsApiKey,
+                hasOAuth = p.hasOAuth,
+                configured = true,
+                models = catalog.modelsByProvider[p.id].orEmpty().map { m ->
+                    ModelOptionDto(
+                        id = m.id,
+                        displayName = m.displayName,
+                        thinkingLevels = m.thinkingLevels.map { it.name },
+                    )
+                },
+            )
+        }.orEmpty()
+        call.respond(dtos)
     }
 
     put("/v1/super/model") {
@@ -125,6 +210,104 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
         } catch (err: Exception) {
             call.respond(HttpStatusCode.InternalServerError, ApiErrorResponse(err.message ?: "Failed to reset Super thread"))
         }
+    }
+
+    post("/v1/super/attachments") {
+        val req = call.receive<StageAttachmentRequest>()
+        val cleanName = sanitizeAttachmentFileName(req.name)
+        val rawB64 = req.dataBase64.substringAfter("base64,", req.dataBase64).trim()
+        val maxBytes = 20 * 1024 * 1024
+        val maxEncodedLen = ((maxBytes + 2) / 3) * 4
+        if (rawB64.length > maxEncodedLen) {
+            call.respond(HttpStatusCode.PayloadTooLarge, ApiErrorResponse("Attachment exceeds 20 MB limit"))
+            return@post
+        }
+        val decoded = try {
+            if (rawB64.isEmpty()) ByteArray(0) else java.util.Base64.getDecoder().decode(rawB64)
+        } catch (_: IllegalArgumentException) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Invalid base64 payload"))
+            return@post
+        }
+        if (decoded.size > maxBytes) {
+            call.respond(HttpStatusCode.PayloadTooLarge, ApiErrorResponse("Attachment exceeds 20 MB limit"))
+            return@post
+        }
+        val mime = req.mimeType.trim().ifBlank { guessMimeForFileName(cleanName) }
+        val kind = classifyAttachmentKind(mime, cleanName)
+        val uniqueName = "${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(6)}-$cleanName"
+        val relativePath = "attachments/$uniqueName"
+        val mode = controller.superOrchestrator.hostStatus.value.mode
+        if (mode == SuperHostMode.REMOTE_OFFLINE || mode == SuperHostMode.HANDOVER_SWITCHING) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+            return@post
+        }
+        if (mode == SuperHostMode.REMOTE_CLIENT) {
+            val tmpDir = java.io.File(controller.paths.superDir, "tmp-attachments").apply { mkdirs() }
+            val tmpFile = java.io.File(tmpDir, uniqueName)
+            try {
+                withContext(Dispatchers.IO) { tmpFile.writeBytes(decoded) }
+                val remotePath = controller.superOrchestrator.stageClientAttachment(cleanName, tmpFile)
+                if (remotePath.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadGateway, ApiErrorResponse("Failed to stage attachment on Super host"))
+                    return@post
+                }
+                call.respond(
+                    HttpStatusCode.Created,
+                    StagedAttachmentDto(
+                        id = uniqueName,
+                        name = cleanName,
+                        mime = mime,
+                        size = decoded.size.toLong(),
+                        path = remotePath,
+                        relativePath = relativePath,
+                        kind = kind,
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: IllegalArgumentException) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(err.message ?: "Invalid attachment"))
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            } finally {
+                runCatching { tmpFile.delete() }
+            }
+            return@post
+        }
+        val staged = withContext(Dispatchers.IO) {
+            runCatching {
+                val rootReal = controller.superRouterWorkspaceDir().toPath().toRealPath()
+                val attachDir = rootReal.resolve("attachments").toFile().apply { mkdirs() }
+                val attachDirReal = attachDir.toPath().toRealPath()
+                require(attachDirReal.startsWith(rootReal)) { "Attachments directory escapes workspace root" }
+                val targetPath = attachDirReal.resolve(uniqueName).normalize()
+                require(targetPath.startsWith(attachDirReal)) { "Attachment path escapes attachments directory" }
+                val targetFile = targetPath.toFile()
+                targetFile.writeBytes(decoded)
+                val finalReal = targetFile.toPath().toRealPath()
+                require(finalReal.startsWith(rootReal)) {
+                    runCatching { targetFile.delete() }
+                    "Attachment target escapes workspace root"
+                }
+                StagedAttachmentDto(
+                    id = uniqueName,
+                    name = cleanName,
+                    mime = mime,
+                    size = decoded.size.toLong(),
+                    path = finalReal.toString(),
+                    relativePath = relativePath,
+                    kind = kind,
+                )
+            }
+        }
+        staged.fold(
+            onSuccess = { call.respond(HttpStatusCode.Created, it) },
+            onFailure = { err ->
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(err.message ?: "Failed to stage attachment"))
+            },
+        )
     }
 
     post("/v1/super/prompt") {
@@ -182,7 +365,8 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
     get("/v1/super/team") {
         controller.superOrchestrator.ensureStarted()
         controller.superOrchestrator.refreshBlueprints()
-        call.respond(controller.superOrchestrator.blueprints.value.map { it.toTeamDto() })
+        val selfId = controller.currentSelfDeviceId()
+        call.respond(controller.superOrchestrator.blueprints.value.map { it.toTeamDto(selfId) })
     }
 
     put("/v1/super/team") {
@@ -192,17 +376,86 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
             call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("botRef is required"))
             return@put
         }
-        controller.superOrchestrator.ensureStarted()
-        controller.superOrchestrator.setBotEnabledInSuper(ref, req.enabled)
-        call.respond(controller.superOrchestrator.blueprints.value.map { it.toTeamDto() })
+        try {
+            controller.superOrchestrator.ensureStarted()
+            controller.superOrchestrator.setBotEnabledInSuper(ref, req.enabled)
+            val selfId = controller.currentSelfDeviceId()
+            call.respond(controller.superOrchestrator.blueprints.value.map { it.toTeamDto(selfId) })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (err: RemoteSuperCallException) {
+            call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+        } catch (err: IllegalStateException) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+        }
     }
 
     get("/v1/super/settings") {
+        val mode = controller.superOrchestrator.hostStatus.value.mode
+        if (mode == SuperHostMode.REMOTE_OFFLINE || mode == SuperHostMode.HANDOVER_SWITCHING) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+            return@get
+        }
+        if (mode == SuperHostMode.REMOTE_CLIENT) {
+            try {
+                val remote = controller.superOrchestrator.readSuperSettings()
+                if (remote == null) {
+                    call.respond(HttpStatusCode.BadGateway, ApiErrorResponse("Failed to load Super settings from host"))
+                    return@get
+                }
+                call.respond(remote.toDto())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@get
+        }
         call.respond(controller.settingsStore.current().superMode.toDto())
     }
 
     put("/v1/super/settings") {
         val req = call.receive<UpdateSuperSettingsRequest>()
+        val mode = controller.superOrchestrator.hostStatus.value.mode
+        if (mode == SuperHostMode.REMOTE_OFFLINE || mode == SuperHostMode.HANDOVER_SWITCHING) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+            return@put
+        }
+        if (mode == SuperHostMode.REMOTE_CLIENT) {
+            val patch = SuperSettingsPatch(
+                maxConcurrentWorkers = req.maxConcurrentWorkers?.coerceIn(1, 10),
+                maxSlotsPerBot = req.workerMaxSlotsPerBot?.coerceIn(1, 16),
+                idleEvictMs = req.workerIdleCleanupMinutes?.coerceIn(5, 1440)?.toLong()?.times(60_000L),
+                stallTimeoutMs = req.workerStallTimeoutMinutes?.coerceIn(0, 60)?.toLong()?.times(60_000L),
+                questionTimeoutMs = req.questionTimeoutMinutes?.coerceIn(0, 180)?.toLong()?.times(60_000L),
+                coalesceWindowMs = req.coalesceWindowMs?.coerceIn(0L, 10_000L),
+                receiptMaxChars = req.receiptMaxChars?.coerceIn(500, 10_000),
+                workerJobWake = req.workerJobWake,
+                workerCompactionOverrideEnabled = req.workerCompactionOverrideEnabled,
+                workerCompactionTriggerPercent = req.workerCompactionTriggerPercent?.coerceIn(50, 95),
+            )
+            if (!patch.hasAnyField()) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("No settings fields provided"))
+                return@put
+            }
+            try {
+                val saved = controller.superOrchestrator.patchSuperSettings(patch)
+                if (saved == null) {
+                    call.respond(HttpStatusCode.BadGateway, ApiErrorResponse("Failed to update Super settings on host"))
+                    return@put
+                }
+                call.respond(saved.toDto())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@put
+        }
         val updated = controller.settingsStore.update { cur ->
             val sm = cur.superMode
             cur.copy(
@@ -211,7 +464,7 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
                     workerMaxSlotsPerBot = req.workerMaxSlotsPerBot?.coerceIn(1, 16) ?: sm.workerMaxSlotsPerBot,
                     workerIdleCleanupMinutes = req.workerIdleCleanupMinutes?.coerceIn(5, 1440) ?: sm.workerIdleCleanupMinutes,
                     workerStallTimeoutMinutes = req.workerStallTimeoutMinutes?.coerceIn(0, 60) ?: sm.workerStallTimeoutMinutes,
-                    questionTimeoutMinutes = req.questionTimeoutMinutes?.coerceIn(0, 60) ?: sm.questionTimeoutMinutes,
+                    questionTimeoutMinutes = req.questionTimeoutMinutes?.coerceIn(0, 180) ?: sm.questionTimeoutMinutes,
                     coalesceWindowMs = req.coalesceWindowMs?.coerceIn(0L, 10_000L) ?: sm.coalesceWindowMs,
                     receiptMaxChars = req.receiptMaxChars?.coerceIn(500, 10_000) ?: sm.receiptMaxChars,
                     workerJobWake = req.workerJobWake ?: sm.workerJobWake,
@@ -230,6 +483,28 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
     }
 
     get("/v1/super/agents-doc") {
+        val mode = controller.superOrchestrator.hostStatus.value.mode
+        if (mode == SuperHostMode.REMOTE_OFFLINE || mode == SuperHostMode.HANDOVER_SWITCHING) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+            return@get
+        }
+        if (mode == SuperHostMode.REMOTE_CLIENT) {
+            try {
+                val content = controller.superOrchestrator.readSuperInstructions()
+                if (content == null) {
+                    call.respond(HttpStatusCode.BadGateway, ApiErrorResponse("Failed to load Super instructions from host"))
+                    return@get
+                }
+                call.respond(AgentDocDto(exists = content.isNotBlank(), fileName = "AGENTS.md", content = content, isOverride = false))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@get
+        }
         val dir = controller.superRouterWorkspaceDir()
         val doc = withContext(Dispatchers.IO) { controller.botRegistry.agentDocStore.read(dir.absolutePath) }
         if (doc == null) {
@@ -255,6 +530,24 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
             )
             return@put
         }
+        val mode = controller.superOrchestrator.hostStatus.value.mode
+        if (mode == SuperHostMode.REMOTE_OFFLINE || mode == SuperHostMode.HANDOVER_SWITCHING) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+            return@put
+        }
+        if (mode == SuperHostMode.REMOTE_CLIENT) {
+            try {
+                controller.superOrchestrator.writeSuperInstructions(req.content)
+                call.respond(AgentDocDto(exists = req.content.isNotBlank(), fileName = "AGENTS.md", content = req.content, isOverride = false))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@put
+        }
         val dir = controller.superRouterWorkspaceDir()
         val saved = withContext(Dispatchers.IO) {
             dir.mkdirs()
@@ -272,6 +565,24 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
     }
 
     delete("/v1/super/agents-doc") {
+        val mode = controller.superOrchestrator.hostStatus.value.mode
+        if (mode == SuperHostMode.REMOTE_OFFLINE || mode == SuperHostMode.HANDOVER_SWITCHING) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Super host is offline or switching"))
+            return@delete
+        }
+        if (mode == SuperHostMode.REMOTE_CLIENT) {
+            try {
+                controller.superOrchestrator.writeSuperInstructions("")
+                call.respond(HealthResponse(ok = true))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: RemoteSuperCallException) {
+                call.respond(HttpStatusCode.BadGateway, ApiErrorResponse(err.message ?: "Super host error"))
+            } catch (err: IllegalStateException) {
+                call.respond(HttpStatusCode.Conflict, ApiErrorResponse(err.message ?: "Super host unavailable"))
+            }
+            return@delete
+        }
         val dir = controller.superRouterWorkspaceDir()
         withContext(Dispatchers.IO) {
             controller.botRegistry.agentDocStore.delete(dir.absolutePath)
@@ -318,7 +629,7 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
                             val workerFlow = controller.superOrchestrator.workers.map { list ->
                                 list.firstOrNull { it.workerId == workerId }
                             }
-                            val workerApprovalFlow = controller.toolApprovalCenter.pending.map { list ->
+                            val workerApprovalFlow = controller.superOrchestrator.pendingWorkerToolApprovals.map { list ->
                                 list.firstOrNull { it.workerId == workerId }
                             }
                             combine(
@@ -339,7 +650,7 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
                                     else it.compactionTriggerPercent
                                 }
                                 val dto = WorkerDetailDto(
-                                    worker = currentWorker.toDto(pendingApproval),
+                                    worker = currentWorker.toDto(pendingApproval, controller.currentSelfDeviceId()),
                                     messages = snapshot.messages.map { it.toDto() },
                                     streaming = snapshot.streaming,
                                     activeToolText = snapshot.activeToolText,
@@ -394,10 +705,10 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
             if (it.superMode.workerCompactionOverrideEnabled) it.superMode.workerCompactionTriggerPercent
             else it.compactionTriggerPercent
         }
-        val pendingApproval = controller.toolApprovalCenter.pending.value.firstOrNull { it.workerId == workerId }
+        val pendingApproval = controller.superOrchestrator.pendingWorkerToolApprovals.value.firstOrNull { it.workerId == workerId }
         call.respond(
             WorkerDetailDto(
-                worker = worker.toDto(pendingApproval),
+                worker = worker.toDto(pendingApproval, controller.currentSelfDeviceId()),
                 messages = snapshot.messages.map { it.toDto() },
                 streaming = snapshot.streaming,
                 activeToolText = snapshot.activeToolText,
@@ -570,11 +881,37 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
 
     patch("/v1/settings") {
         val req = call.receive<PatchSettingsRequest>()
+        val normalizedAvatar: String? = if (req.userAvatar != null && !req.clearUserAvatar) {
+            val raw = req.userAvatar.trim()
+            if (raw.isEmpty()) {
+                ""
+            } else {
+                io.github.whywood.superpi.data.relay.AvatarCodec.normalizeToDataUrl(raw)
+                    ?: run {
+                        call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Invalid avatar image"))
+                        return@patch
+                    }
+            }
+        } else {
+            null
+        }
         val before = controller.settingsStore.current()
         val updated = controller.settingsStore.update { cur ->
             val nextThinking = req.defaultThinkingLevel?.trim()?.let { raw ->
                 ThinkingLevel.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }?.name
             } ?: cur.defaultThinkingLevel
+            val nextNickname = req.userNickname?.trim()?.take(64) ?: cur.userNickname
+            val nextAvatar = when {
+                req.clearUserAvatar -> ""
+                normalizedAvatar != null -> normalizedAvatar
+                else -> cur.userAvatar
+            }
+            val profileChanged = nextNickname != cur.userNickname || nextAvatar != cur.userAvatar
+            val nextProfileUpdatedAt = if (profileChanged) {
+                maxOf(System.currentTimeMillis(), cur.userProfileUpdatedAt + 1L)
+            } else {
+                cur.userProfileUpdatedAt
+            }
             cur.copy(
                 deviceName = req.deviceName?.trim()?.takeIf { it.isNotEmpty() } ?: cur.deviceName,
                 defaultProvider = req.defaultProvider?.trim()?.takeIf { it.isNotEmpty() } ?: cur.defaultProvider,
@@ -590,14 +927,23 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
                 backgroundJobWake = req.backgroundJobWake ?: cur.backgroundJobWake,
                 autoSessionTitle = req.autoSessionTitle ?: cur.autoSessionTitle,
                 sessionTitleModel = req.sessionTitleModel?.trim()?.take(128) ?: cur.sessionTitleModel,
-                userNickname = req.userNickname?.trim()?.take(64) ?: cur.userNickname,
-                userAvatar = when {
-                    req.clearUserAvatar -> ""
-                    req.userAvatar != null -> req.userAvatar.trim().take(262_144)
-                    else -> cur.userAvatar
-                },
+                userNickname = nextNickname,
+                userAvatar = nextAvatar,
+                userProfileUpdatedAt = nextProfileUpdatedAt,
                 customSystemInstruction = req.customSystemInstruction?.trim()?.take(4_000) ?: cur.customSystemInstruction,
             )
+        }
+        val profileUpdated =
+            before.userNickname != updated.userNickname ||
+                before.userAvatar != updated.userAvatar
+        if (profileUpdated) {
+            controller.pushUserProfileToRelay(
+                nickname = updated.userNickname,
+                avatarDataUrl = updated.userAvatar.takeIf { it.isNotEmpty() },
+                clearAvatar = updated.userAvatar.isEmpty(),
+                updatedAt = updated.userProfileUpdatedAt,
+            )
+            controller.notifySettingsChanged("profile:${updated.userProfileUpdatedAt}")
         }
         val needsReload =
             before.deviceName != updated.deviceName ||
@@ -745,6 +1091,9 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
         try {
             val account = controller.relayStore.read()
             if (account != null) {
+                if (controller.isSuperOrchestratorInitialized) {
+                    runCatching { controller.superOrchestrator.prepareForSignOut() }
+                }
                 val token = runCatching { controller.relayStore.token() }.getOrNull()
                 if (!token.isNullOrBlank()) {
                     runCatching { controller.relayClient.revokeDevice(account, token, account.deviceId) }

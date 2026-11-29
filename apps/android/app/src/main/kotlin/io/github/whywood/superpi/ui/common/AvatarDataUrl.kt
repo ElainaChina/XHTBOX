@@ -5,18 +5,27 @@ import android.util.Base64
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
-private const val MAX_AVATAR_DIMENSION_PX = 256
-private const val DATA_URL_PREFIX = "data:image/jpeg;base64,"
+private const val MAX_AVATAR_DIMENSION_PX = 192
+private const val DATA_URL_JPEG_PREFIX = "data:image/jpeg;base64,"
+private const val DATA_URL_PNG_PREFIX = "data:image/png;base64,"
 
-internal fun encodeAvatarBitmapDataUrl(bitmap: Bitmap, maxDataUrlChars: Int = 60_000): String? {
+internal fun encodeAvatarBitmapDataUrl(bitmap: Bitmap, maxDataUrlChars: Int = 48_000): String? {
     val scaled = scaleAvatarBitmap(bitmap, MAX_AVATAR_DIMENSION_PX)
     return try {
+        if (scaled.hasAlpha()) {
+            val pngOut = ByteArrayOutputStream()
+            if (scaled.compress(Bitmap.CompressFormat.PNG, 100, pngOut)) {
+                val encoded = Base64.encodeToString(pngOut.toByteArray(), Base64.NO_WRAP)
+                val dataUrl = DATA_URL_PNG_PREFIX + encoded
+                if (dataUrl.length <= maxDataUrlChars) return dataUrl
+            }
+        }
         val qualities = intArrayOf(85, 70, 55, 40)
         for (quality in qualities) {
             val out = ByteArrayOutputStream()
             if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)) continue
             val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            val dataUrl = DATA_URL_PREFIX + encoded
+            val dataUrl = DATA_URL_JPEG_PREFIX + encoded
             if (dataUrl.length <= maxDataUrlChars) return dataUrl
         }
         null

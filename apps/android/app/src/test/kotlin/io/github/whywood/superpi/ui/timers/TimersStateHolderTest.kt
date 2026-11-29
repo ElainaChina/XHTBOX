@@ -240,7 +240,7 @@ class TimersStateHolderTest {
         )
         source.titles = mapOf(
             "session-a" to "General Chat",
-            "super:router" to "Super PI",
+            "super:router" to "Orch",
             "worker:wrk-abc" to "PI · Monitor PR",
         )
 
@@ -253,7 +253,7 @@ class TimersStateHolderTest {
         superHolder.load()
         runCurrent()
         assertEquals(listOf("super-1", "worker-1"), superHolder.state.value.items.map { it.id })
-        assertEquals("Super PI", superHolder.state.value.titles["super:router"])
+        assertEquals("Orch", superHolder.state.value.titles["super:router"])
         assertEquals("PI · Monitor PR", superHolder.state.value.titles["worker:wrk-abc"])
     }
 

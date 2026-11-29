@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { readFileSync } from 'node:fs'
@@ -20,6 +21,14 @@ import type {
   PairEntry,
   RenameDeviceResponse,
   RevokeResponse,
+  SetSuperHostRequest,
+  SuperHostChangeReason,
+  SuperHostInfo,
+  SuperHostResponse,
+  SuperSnapshotPushResponse,
+  UpdateUserProfileRequest,
+  UserProfileDto,
+  UserProfileResponse,
 } from '@superpi/protocol'
 import type { RelayConfig } from './config.ts'
 import { newDeviceId, newPairCode, randomToken, sha256, verifySecret } from './auth.ts'
@@ -39,6 +48,8 @@ export interface RelayServerOptions {
   caPem?: string | null
   memory?: MemoryStore | null
   onMemoryChanged?: (version: number, sourceDeviceId?: string) => void
+  onSuperHostChanged?: (superHost: SuperHostInfo | null, reason: SuperHostChangeReason) => void
+  onProfileChanged?: (profile: UserProfileDto) => void
   onDeviceRevoked?: (deviceId: string) => void
   onDeviceRenamed?: (deviceId: string, name: string) => void
   enrollRateLimit?: EnrollRateLimitOptions
@@ -57,6 +68,7 @@ export interface RelayServer {
 const PAIR_CODE_TTL_MS = 10 * 60 * 1000
 const BODY_LIMIT = 64 * 1024
 const MEMORY_BODY_LIMIT = 4 * 1024 * 1024
+const SUPER_SNAPSHOT_BODY_LIMIT = 8 * 1024 * 1024
 const ENROLL_BODY_TIMEOUT_MS = 15_000
 const DEFAULT_ENROLL_MAX_FAILURES = 10
 const DEFAULT_ENROLL_WINDOW_MS = 15 * 60 * 1000
@@ -246,7 +258,12 @@ async function handle(
     }
 
     if (method === 'POST' && url.pathname === '/v1/pair/enroll') {
+      const prevHost = options.store.superHost()
       const body = await enroll(options, now, rateLimiter, request)
+      const nextHost = options.store.superHost()
+      if (!prevHost && nextHost) {
+        options.onSuperHostChanged?.(nextHost, 'init')
+      }
       sendJson(response, 200, body)
       return
     }
@@ -262,6 +279,60 @@ async function handle(
         entries: options.entries,
         fingerprint: options.fingerprint,
       }
+      sendJson(response, 200, body)
+      return
+    }
+
+    if (method === 'GET' && url.pathname === '/v1/profile') {
+      authenticate(options, now(), request, response)
+      if (response.writableEnded) return
+      const body: UserProfileResponse = { profile: options.store.getUserProfile() }
+      sendJson(response, 200, body)
+      return
+    }
+
+    if (method === 'PUT' && url.pathname === '/v1/profile') {
+      const currentNow = now()
+      authenticate(options, currentNow, request, response)
+      if (response.writableEnded) return
+      const payload = await readJson(request, 128 * 1024)
+      if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+        throw new HttpError(400, 'bad_request', 'body must be an object')
+      }
+      const req = payload as Partial<UpdateUserProfileRequest>
+      let nickname: string | undefined
+      if (req.nickname !== undefined) {
+        if (typeof req.nickname !== 'string') {
+          throw new HttpError(400, 'bad_request', 'nickname must be a string')
+        }
+        nickname = req.nickname.trim().slice(0, 64)
+      }
+      let avatarDataUrl: string | null | undefined
+      if (req.avatarDataUrl !== undefined) {
+        if (req.avatarDataUrl === null || req.avatarDataUrl === '') {
+          avatarDataUrl = null
+        } else if (typeof req.avatarDataUrl === 'string') {
+          const clean = req.avatarDataUrl.trim()
+          if (!clean.startsWith('data:image/') || clean.length > 65_536) {
+            throw new HttpError(400, 'bad_request', 'avatarDataUrl must be a bounded data:image/ URL')
+          }
+          avatarDataUrl = clean
+        } else {
+          throw new HttpError(400, 'bad_request', 'avatarDataUrl must be a string or null')
+        }
+      }
+      if (nickname === undefined && avatarDataUrl === undefined) {
+        throw new HttpError(400, 'bad_request', 'nickname or avatarDataUrl is required')
+      }
+      const updatedAt =
+        typeof req.updatedAt === 'number' && Number.isFinite(req.updatedAt) && req.updatedAt > 0
+          ? Math.floor(req.updatedAt)
+          : undefined
+      const result = options.store.putUserProfile({ nickname, avatarDataUrl, updatedAt }, currentNow)
+      if (result.updated) {
+        options.onProfileChanged?.(result.profile)
+      }
+      const body: UserProfileResponse = { profile: result.profile }
       sendJson(response, 200, body)
       return
     }
@@ -291,10 +362,144 @@ async function handle(
       if (id === '' || id.includes('/') || id.includes('\\') || id === '.' || id === '..') {
         throw new HttpError(400, 'bad_request', 'invalid device id')
       }
-      if (!options.store.revokeDevice(id, now())) throw new HttpError(404, 'not_found', `unknown device: ${id}`)
-      options.onDeviceRevoked?.(id)
+      const prevHost = options.store.superHost()
+      let eligibleFallbackIds: Set<string> | undefined
+      if (options.online && options.capabilitiesOf) {
+        eligibleFallbackIds = new Set(
+          options.store
+            .listDevices()
+            .filter(
+              (d) =>
+                !d.revoked &&
+                d.id !== id &&
+                options.online!(d.id) &&
+                Boolean(options.capabilitiesOf!(d.id)?.includes('super-host')),
+            )
+            .map((d) => d.id),
+        )
+      } else if (options.online) {
+        eligibleFallbackIds = new Set(
+          options.store
+            .listDevices()
+            .filter((d) => !d.revoked && d.id !== id && options.online!(d.id))
+            .map((d) => d.id),
+        )
+      }
+      const revokeStatus = options.store.revokeDevice(id, now(), eligibleFallbackIds)
+      if (revokeStatus === 'not_found') {
+        throw new HttpError(404, 'not_found', `unknown device: ${id}`)
+      }
+      if (revokeStatus === 'revoked') {
+        options.onDeviceRevoked?.(id)
+        const nextHost = options.store.superHost()
+        if (prevHost?.deviceId === id && prevHost.epoch !== nextHost?.epoch) {
+          options.onSuperHostChanged?.(nextHost, 'failover_revoke')
+        }
+      }
       const body: RevokeResponse = { revoked: id }
       sendJson(response, 200, body)
+      return
+    }
+
+    if (method === 'GET' && url.pathname === '/v1/super/host') {
+      authenticate(options, now(), request, response)
+      if (response.writableEnded) return
+      const body: SuperHostResponse = { superHost: options.store.superHost() }
+      sendJson(response, 200, body)
+      return
+    }
+
+    if (method === 'PUT' && url.pathname === '/v1/super/host') {
+      const currentNow = now()
+      const caller = authenticate(options, currentNow, request, response)
+      if (!caller || response.writableEnded) return
+      const payload = await readJson(request, BODY_LIMIT)
+      if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+        throw new HttpError(400, 'bad_request', 'body must be an object')
+      }
+      const req = payload as Partial<SetSuperHostRequest>
+      const targetDeviceId = typeof req.targetDeviceId === 'string' ? req.targetDeviceId.trim() : ''
+      if (targetDeviceId === '' || targetDeviceId.length > 128) {
+        throw new HttpError(400, 'bad_request', 'targetDeviceId is required')
+      }
+      let expectedEpoch: number | undefined
+      if (req.expectedEpoch !== undefined && req.expectedEpoch !== null) {
+        if (typeof req.expectedEpoch !== 'number' || !Number.isInteger(req.expectedEpoch) || req.expectedEpoch < 1) {
+          throw new HttpError(400, 'bad_request', 'expectedEpoch must be a positive integer')
+        }
+        expectedEpoch = req.expectedEpoch
+      }
+      const targetDevice = options.store.listDevices().find((entry) => entry.id === targetDeviceId && !entry.revoked)
+      if (!targetDevice) {
+        throw new HttpError(404, 'not_found', `unknown device: ${targetDeviceId}`)
+      }
+      if (options.online && !options.online(targetDeviceId)) {
+        throw new HttpError(409, 'device_offline', `target device ${targetDeviceId} must be online`)
+      }
+      const targetCaps = options.capabilitiesOf?.(targetDeviceId)
+      if (targetCaps !== undefined && !targetCaps.includes('super-host')) {
+        throw new HttpError(400, 'bad_request', `target device ${targetDeviceId} does not support super-host`)
+      }
+      const result = options.store.setSuperHost(targetDeviceId, expectedEpoch, caller.id, currentNow)
+      if (!result.ok) {
+        throw new HttpError(result.code === 'not_found' ? 404 : 409, result.code, result.message)
+      }
+      if (result.changed) {
+        options.onSuperHostChanged?.(result.superHost, 'switch')
+      }
+      const body: SuperHostResponse = { superHost: result.superHost }
+      sendJson(response, 200, body)
+      return
+    }
+
+    if (method === 'POST' && url.pathname === '/v1/super/snapshot') {
+      const currentNow = now()
+      const caller = authenticate(options, currentNow, request, response)
+      if (!caller || response.writableEnded) return
+      const rawEpoch = request.headers['x-super-epoch']
+      const epochStr = Array.isArray(rawEpoch) ? rawEpoch[0] : rawEpoch
+      const epoch = epochStr ? Number.parseInt(epochStr, 10) : Number.NaN
+      if (!Number.isSafeInteger(epoch) || epoch < 1) {
+        throw new HttpError(400, 'bad_request', 'X-Super-Epoch header must be a positive integer')
+      }
+      const buf = await readRawBuffer(request, SUPER_SNAPSHOT_BODY_LIMIT)
+      if (buf.byteLength === 0) {
+        throw new HttpError(400, 'bad_request', 'snapshot body must not be empty')
+      }
+      const digest = createHash('sha256').update(buf).digest('hex')
+      const saved = options.store.saveSuperSnapshot(caller.id, epoch, buf, digest, currentNow)
+      if (!saved.ok) {
+        throw new HttpError(409, saved.code, saved.message)
+      }
+      const body: SuperSnapshotPushResponse = {
+        epoch: saved.epoch,
+        revision: saved.revision,
+        updatedAt: saved.updatedAt,
+        sha256: saved.sha256,
+      }
+      sendJson(response, 200, body)
+      return
+    }
+
+    if (method === 'GET' && url.pathname === '/v1/super/snapshot') {
+      authenticate(options, now(), request, response)
+      if (response.writableEnded) return
+      const snap = options.store.getSuperSnapshot()
+      if (!snap) {
+        response.writeHead(204)
+        response.end()
+        return
+      }
+      response.writeHead(200, {
+        'content-type': 'application/gzip',
+        'content-length': snap.payloadGzip.byteLength,
+        'x-super-epoch': String(snap.epoch),
+        'x-super-revision': String(snap.revision),
+        'x-super-updated-at': String(snap.updatedAt),
+        'x-super-host-device-id': snap.hostDeviceId,
+        'x-super-sha256': snap.sha256,
+      })
+      response.end(snap.payloadGzip)
       return
     }
 
@@ -462,6 +667,53 @@ function toDeviceInfo(device: DeviceRecord, options: RelayServerOptions): Device
   }
   if (capabilities) info.capabilities = capabilities
   return info
+}
+
+function readRawBuffer(request: IncomingMessage, limit: number, timeoutMs = 30_000): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    let settled = false
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            if (settled) return
+            settled = true
+            request.pause()
+            reject(new HttpError(408, 'bad_request', 'request body timeout', true))
+          }, timeoutMs)
+        : null
+    timer?.unref?.()
+
+    const cleanup = (): void => {
+      if (timer) clearTimeout(timer)
+    }
+
+    request.on('data', (chunk: Buffer) => {
+      if (settled) return
+      size += chunk.length
+      if (size > limit) {
+        settled = true
+        cleanup()
+        request.pause()
+        reject(new HttpError(413, 'payload_too_large', 'snapshot exceeds maximum size', true))
+        return
+      }
+      chunks.push(chunk)
+    })
+    request.on('end', () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(Buffer.concat(chunks))
+    })
+    request.on('error', (error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    })
+  })
 }
 
 function readJson(request: IncomingMessage, limit = BODY_LIMIT, timeoutMs = 30_000): Promise<unknown> {

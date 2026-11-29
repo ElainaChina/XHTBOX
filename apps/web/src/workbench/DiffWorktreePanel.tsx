@@ -22,7 +22,6 @@ import { useConnectionStore } from "../stores/connectionStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { useWorkbenchStore } from "../stores/workbenchStore";
 import {
-  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -365,10 +364,13 @@ export default function DiffWorktreePanel({ context }: { context: WorkbenchPanel
                   />
                 )}
                 {gitSummary?.branch && (
-                  <Badge tone="neutral">
+                  <span
+                    className="inline-flex items-center gap-1 text-[11.5px]"
+                    style={{ color: "var(--pi-ink-tertiary)", fontFamily: "var(--pi-font-mono)" }}
+                  >
                     <IconGitBranch size={11.5} />
                     <span>{gitSummary.branch}</span>
-                  </Badge>
+                  </span>
                 )}
               </div>
 
@@ -688,7 +690,12 @@ export default function DiffWorktreePanel({ context }: { context: WorkbenchPanel
                           {wt.branch}
                         </span>
                       </div>
-                      <Badge tone="neutral">{wt.baseBranch}</Badge>
+                      <span
+                        className="text-[11.5px]"
+                        style={{ color: "var(--pi-ink-tertiary)", fontFamily: "var(--pi-font-mono)" }}
+                      >
+                        {wt.baseBranch}
+                      </span>
                     </div>
 
                     <div

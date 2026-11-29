@@ -24,7 +24,7 @@ export function ShortcutsSettings() {
   const visible = items.filter((it) => !it.electronOnly || isElectron);
 
   return (
-    <div className="divide-y divide-[var(--pi-hairline)]">
+    <div className="space-y-1">
       {visible.map((item) => (
         <div key={item.labelKey} className="flex items-center justify-between gap-4 py-3.5">
           <span className="text-[13.5px]" style={{ color: "var(--pi-ink)" }}>

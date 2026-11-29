@@ -92,16 +92,16 @@ class RemoteSessionEngine(
     private val agentDirectory: File = agentDir.absoluteFile
 
     override suspend fun create(file: String?, config: ModelConfig): SessionHandle {
-        val mirror = if (file.isNullOrBlank()) {
-            RemoteMirrorSession.create(cwd, agentDirectory)
+        val cache = if (file.isNullOrBlank()) {
+            RemoteSessionCache.create(cwd, agentDirectory)
         } else {
-            RemoteMirrorSession.open(File(file))
+            RemoteSessionCache.open(File(file))
         }
-        RemoteMirrorRegistry.register(mirror.sessionId)
+        RemoteMirrorRegistry.register(cache.sessionId)
         return RemoteSessionHandle(
             target = target,
             transport = transport,
-            mirror = mirror,
+            mirror = cache,
             injectedScope = scope,
             questionCenter = questionCenter,
             onPassiveRuntimeEvent = onPassiveRuntimeEvent,

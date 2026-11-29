@@ -94,7 +94,8 @@ export function ModelPicker({
       trigger={
         <button
           type="button"
-          className="inline-flex h-7 min-w-0 max-w-[220px] items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--pi-hover)]"
+          data-ui-id="Composer > ModelPicker"
+          className="inline-flex min-h-[28px] min-w-0 max-w-[240px] items-center gap-1.5 rounded-[7px] px-2 py-0.5 text-[12px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--pi-hover)]"
           style={{ color: "var(--pi-ink-secondary)" }}
         >
           {selectedModelMeta ? (
@@ -110,10 +111,11 @@ export function ModelPicker({
           <span className="min-w-0 truncate">{triggerLabel}</span>
           {currentThinking !== "off" && availableThinking.length > 1 && (
             <span
-              className="pi-composer-thinking-badge shrink-0 rounded-full px-1.5 py-0.2 text-[10.5px] whitespace-nowrap"
-              style={{ background: "var(--pi-wash)", color: "var(--pi-ink-tertiary)" }}
+              className="pi-composer-thinking-badge inline-flex shrink-0 items-center gap-1 text-[11.5px] font-normal whitespace-nowrap"
+              style={{ color: "var(--pi-ink-tertiary)" }}
             >
-              {t(THINKING_KEY_MAP[currentThinking])}
+              <span aria-hidden="true">·</span>
+              <span>{t(THINKING_KEY_MAP[currentThinking])}</span>
             </span>
           )}
           <BrandIcon name="navigation/chevron_down" size={12} className="shrink-0 opacity-65" />

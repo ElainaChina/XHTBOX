@@ -461,9 +461,6 @@ fun SuperPIDrawer(
     onOpenRemoteSession: (RuntimeWorkspace, RemoteSessionSummaryDto) -> Unit = { _, _ -> },
     onRetryRemoteSessions: (RuntimeWorkspace) -> Unit = {},
     onOpenRemoteFiles: (RuntimeWorkspace) -> Unit = {},
-    onOpenRemoteInstructions: (RuntimeWorkspace) -> Unit = {},
-    onOpenRemoteCapabilities: (RuntimeWorkspace) -> Unit = {},
-    onEditRemoteBot: (RuntimeWorkspace) -> Unit = {},
     onToggleRemoteShowArchived: (RuntimeWorkspace) -> Unit = {},
     onRenameRemoteSession: (RuntimeWorkspace, RemoteSessionSummaryDto, String) -> Unit = { _, _, _ -> },
     onSetRemoteSessionPinned: (RuntimeWorkspace, RemoteSessionSummaryDto, Boolean) -> Unit = { _, _, _ -> },
@@ -472,6 +469,7 @@ fun SuperPIDrawer(
     appMode: AppMode = AppMode.NORMAL,
     superWorkers: List<WorkerRunRecord> = emptyList(),
     superBlueprints: List<BotBlueprint> = emptyList(),
+    superSelfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
     activeWorkerId: String? = null,
     userSubtitle: String = "",
     onToggleAppMode: () -> Unit = {},
@@ -596,6 +594,7 @@ fun SuperPIDrawer(
             SuperDrawerBody(
                 superWorkers = superWorkers,
                 superBlueprints = superBlueprints,
+                selfDeviceId = superSelfDeviceId,
                 activeWorkerId = activeWorkerId,
                 onOpenSuperTeam = onOpenSuperTeam,
                 onOpenMemory = onOpenMemory,
@@ -678,9 +677,6 @@ fun SuperPIDrawer(
                         onTogglePinned = { onToggleWorkspacePinned(entry.workspace.id) },
                         onNewSession = { onNewSessionInWorkspace(entry.workspace.id) },
                         onFiles = { onOpenRemoteFiles(entry.workspace) },
-                        onRemoteInstructions = { onOpenRemoteInstructions(entry.workspace) },
-                        onRemoteCapabilities = { onOpenRemoteCapabilities(entry.workspace) },
-                        onEditRemote = { onEditRemoteBot(entry.workspace) },
                         onSettings = { onWorkspaceSettings(entry.workspace.id) },
                         onRename = { onRenameWorkspace(entry.workspace.id) },
                         onDelete = { onDeleteWorkspace(entry.workspace.id) },
@@ -1029,9 +1025,6 @@ private fun DrawerWorkspaceRow(
     onTogglePinned: () -> Unit,
     onNewSession: () -> Unit,
     onFiles: () -> Unit,
-    onRemoteInstructions: () -> Unit,
-    onRemoteCapabilities: () -> Unit,
-    onEditRemote: () -> Unit,
     onSettings: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -1168,36 +1161,6 @@ private fun DrawerWorkspaceRow(
                         onClick = {
                             menuOpen = false
                             onFiles()
-                        },
-                    )
-
-                    WorkspaceMenuAction.INSTRUCTIONS -> DdMenuItem(
-                        text = stringResource(R.string.bot_instructions),
-                        icon = DdIcons.File,
-                        testTag = "workspace_menu_instructions_${workspace.id}",
-                        onClick = {
-                            menuOpen = false
-                            onRemoteInstructions()
-                        },
-                    )
-
-                    WorkspaceMenuAction.CAPABILITIES -> DdMenuItem(
-                        text = stringResource(R.string.bot_capabilities),
-                        icon = DdIcons.Puzzle,
-                        testTag = "workspace_menu_capabilities_${workspace.id}",
-                        onClick = {
-                            menuOpen = false
-                            onRemoteCapabilities()
-                        },
-                    )
-
-                    WorkspaceMenuAction.EDIT_REMOTE -> DdMenuItem(
-                        text = stringResource(R.string.drawer_workspace_edit),
-                        icon = DdIcons.Pen,
-                        testTag = "workspace_menu_edit_${workspace.id}",
-                        onClick = {
-                            menuOpen = false
-                            onEditRemote()
                         },
                     )
 
@@ -2011,6 +1974,11 @@ private fun DrawerModeSegmentedSwitcher(
         animationSpec = if (motionEnabled) DdMotion.SegmentedSpring else snap(),
         label = "drawer-mode-segment",
     )
+    val superGlowAlpha by animateFloatAsState(
+        targetValue = if (isSuper) 1f else 0f,
+        animationSpec = if (motionEnabled) tween(DdMotion.FAST, easing = DdMotion.EaseOut) else snap(),
+        label = "drawer-mode-super-alpha",
+    )
     val superPillStyle = remember(family, colors) {
         resolveSuperModePillStyle(family, colors)
     }
@@ -2037,35 +2005,43 @@ private fun DrawerModeSegmentedSwitcher(
                 .width(segmentWidth)
                 .fillMaxHeight()
                 .graphicsLayer { translationX = size.width * animatedIndex * directionSign }
-                .padding(3.dp)
-                .then(
-                    if (isSuper) {
-                        Modifier
-                            .shadow(
-                                elevation = 6.dp,
-                                shape = CircleShape,
-                                ambientColor = superPillStyle.glow,
-                                spotColor = superPillStyle.glow,
-                                clip = false,
-                            )
-                            .clip(CircleShape)
-                            .background(Brush.horizontalGradient(superPillStyle.gradient))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-                            .superModeShimmer(active = true, motionEnabled = motionEnabled)
-                    } else {
-                        Modifier
-                            .then(
-                                if (colors.dark) {
-                                    Modifier.border(0.75.dp, colors.surfaceRim, CircleShape)
-                                } else {
-                                    Modifier.shadow(2.dp, CircleShape, clip = false)
-                                },
-                            )
-                            .clip(CircleShape)
-                            .background(thumbColor)
-                    },
-                ),
-        )
+                .padding(3.dp),
+        ) {
+            if (superGlowAlpha < 0.995f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = 1f - superGlowAlpha }
+                        .then(
+                            if (colors.dark) {
+                                Modifier.border(0.75.dp, colors.surfaceRim, CircleShape)
+                            } else {
+                                Modifier.shadow(2.dp, CircleShape, clip = false)
+                            },
+                        )
+                        .clip(CircleShape)
+                        .background(thumbColor),
+                )
+            }
+            if (superGlowAlpha > 0.005f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = superGlowAlpha }
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = superPillStyle.glow,
+                            spotColor = superPillStyle.glow,
+                            clip = false,
+                        )
+                        .clip(CircleShape)
+                        .background(Brush.horizontalGradient(superPillStyle.gradient))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                        .superModeShimmer(active = isSuper, motionEnabled = motionEnabled),
+                )
+            }
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -2109,7 +2085,7 @@ private fun DrawerModeSegmentedSwitcher(
                                 size = 13.dp,
                             )
                             Text(
-                                text = "Super PI",
+                                text = "Orch",
                                 style = DdType.chip.copy(
                                     fontSize = 12.5.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -2122,7 +2098,7 @@ private fun DrawerModeSegmentedSwitcher(
                         }
                     } else {
                         Text(
-                            text = "PI",
+                            text = "Bot",
                             style = DdType.chip.copy(
                                 fontSize = 12.5.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -2142,6 +2118,7 @@ private fun DrawerModeSegmentedSwitcher(
 private fun SuperDrawerBody(
     superWorkers: List<WorkerRunRecord>,
     superBlueprints: List<BotBlueprint>,
+    selfDeviceId: String,
     activeWorkerId: String? = null,
     onOpenSuperTeam: () -> Unit,
     onOpenMemory: () -> Unit,
@@ -2246,6 +2223,7 @@ private fun SuperDrawerBody(
                     items(activeWorkers, key = { "active_${it.workerId}" }) { worker ->
                         SuperDrawerWorkerRow(
                             worker = worker,
+                            selfDeviceId = selfDeviceId,
                             usedSlots = slotCountsByBotRef[worker.botRef] ?: 1,
                             maxSlots = maxSlotsByBotRef[worker.botRef] ?: SuperRuntime.MAX_WORKERS_PER_BOT,
                             selected = worker.workerId == activeWorkerId,
@@ -2271,6 +2249,7 @@ private fun SuperDrawerBody(
                     items(savedWorkers, key = { "saved_${it.workerId}" }) { worker ->
                         SuperDrawerWorkerRow(
                             worker = worker,
+                            selfDeviceId = selfDeviceId,
                             usedSlots = slotCountsByBotRef[worker.botRef] ?: 1,
                             maxSlots = maxSlotsByBotRef[worker.botRef] ?: SuperRuntime.MAX_WORKERS_PER_BOT,
                             selected = worker.workerId == activeWorkerId,
@@ -2315,6 +2294,7 @@ private fun SuperDrawerBody(
 @Composable
 private fun SuperDrawerWorkerRow(
     worker: WorkerRunRecord,
+    selfDeviceId: String,
     usedSlots: Int,
     maxSlots: Int,
     selected: Boolean = false,
@@ -2333,7 +2313,7 @@ private fun SuperDrawerWorkerRow(
     )
     val subtitle = buildString {
         append(worker.botName)
-        if (worker.isRemote && worker.deviceName.isNotBlank()) {
+        if (!worker.isOnDevice(selfDeviceId) && worker.deviceName.isNotBlank()) {
             append(" · ")
             append(worker.deviceName)
         } else {

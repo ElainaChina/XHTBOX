@@ -67,13 +67,15 @@ class SuperTaskStore(
         }
     }
 
-    suspend fun recoverStaleLocalWorkers(): List<WorkerRunRecord> = withContext(ioDispatcher) {
+    suspend fun recoverStaleLocalWorkers(
+        selfDeviceId: String = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+    ): List<WorkerRunRecord> = withContext(ioDispatcher) {
         mutex.withLock {
             ensureLocked()
             val conn = checkNotNull(connection)
             val nowMs = clock()
             val stale = _workers.value.filter { worker ->
-                !worker.isRemote && worker.status.isBusyForCommands
+                worker.isOnDevice(selfDeviceId) && worker.status.isBusyForCommands
             }
             if (stale.isEmpty()) return@withLock emptyList()
             val updated = stale.map { worker ->
@@ -103,9 +105,128 @@ class SuperTaskStore(
         }
     }
 
-    fun isBotEnabled(botRef: String): Boolean {
+    fun isBotEnabled(
+        botRef: String,
+        selfDeviceId: String = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+    ): Boolean {
         val current = _whitelist.value
-        return current[botRef] ?: (botRef == SuperRuntime.HOME_BOT_REF)
+        val canonical = SuperRuntime.toCanonicalBotRef(botRef, selfDeviceId)
+        current[canonical]?.let { return it }
+        current[botRef]?.let { return it }
+        val parsed = SuperRuntime.parseAnyBotRef(canonical, selfDeviceId) ?: return false
+        if (parsed.first == selfDeviceId) {
+            current["local:${parsed.second}"]?.let { return it }
+            current[SuperRuntime.canonicalBotRef(SuperRuntime.DEFAULT_LOCAL_DEVICE_ID, parsed.second)]?.let { return it }
+            return parsed.second == "home"
+        }
+        current["remote:${parsed.first}:${parsed.second}"]?.let { return it }
+        return false
+    }
+
+    suspend fun migrateCanonicalIdentity(targetDeviceId: String) = withContext(ioDispatcher) {
+        val cleanTarget = targetDeviceId.trim().takeIf { it.isNotEmpty() } ?: return@withContext
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            val nowMs = clock()
+            val nextWhitelist = LinkedHashMap<String, Boolean>()
+            var whitelistChanged = false
+            _whitelist.value.forEach { (rawRef, enabled) ->
+                val canonical = SuperRuntime.toCanonicalBotRef(rawRef, cleanTarget)
+                if (canonical != rawRef) whitelistChanged = true
+                nextWhitelist[canonical] = enabled
+            }
+            var workersChanged = false
+            val nextWorkers = _workers.value.map { worker ->
+                val rawDevice = worker.deviceId.trim()
+                val parsed = SuperRuntime.parseAnyBotRef(worker.botRef, cleanTarget)
+                val resolvedDevice = when {
+                    rawDevice.isBlank() || rawDevice == SuperRuntime.DEFAULT_LOCAL_DEVICE_ID -> cleanTarget
+                    else -> rawDevice
+                }
+                val canonicalRef = SuperRuntime.canonicalBotRef(resolvedDevice, worker.botId)
+                val targetWorker = if (
+                    worker.deviceId != resolvedDevice ||
+                    worker.botRef != canonicalRef ||
+                    (parsed != null && parsed.first != resolvedDevice)
+                ) {
+                    workersChanged = true
+                    worker.copy(
+                        deviceId = resolvedDevice,
+                        botRef = canonicalRef,
+                        cards = worker.cards.map { it.copy(botRef = canonicalRef) },
+                        artifacts = worker.artifacts.map { it.copy(botRef = canonicalRef) },
+                    )
+                } else {
+                    worker
+                }
+                targetWorker
+            }
+            if (!whitelistChanged && !workersChanged) return@withLock
+            writeTransactionLocked(conn) {
+                if (whitelistChanged) {
+                    conn.execSQL("DELETE FROM super_bot_whitelist")
+                    nextWhitelist.forEach { (ref, enabled) ->
+                        conn.prepare(
+                            """
+                            INSERT INTO super_bot_whitelist(bot_ref, enabled, updated_at)
+                            VALUES (?, ?, ?)
+                            """.trimIndent(),
+                        ).use { stmt ->
+                            stmt.bindText(1, ref)
+                            stmt.bindLong(2, if (enabled) 1L else 0L)
+                            stmt.bindLong(3, nowMs)
+                            stmt.step()
+                        }
+                    }
+                }
+                if (workersChanged) {
+                    conn.execSQL("DELETE FROM super_worker_cards")
+                    conn.execSQL("DELETE FROM super_workers")
+                    nextWorkers.forEach { record ->
+                        upsertWorkerRow(conn, record)
+                        record.cards.forEach { upsertCardRow(conn, it) }
+                    }
+                }
+            }
+            refreshStateLocked(conn)
+        }
+    }
+
+    fun currentWhitelist(): Map<String, Boolean> = _whitelist.value
+
+    suspend fun replaceAllState(
+        whitelist: Map<String, Boolean>,
+        workers: List<WorkerRunRecord>,
+    ) = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            val nowMs = clock()
+            writeTransactionLocked(conn) {
+                conn.execSQL("DELETE FROM super_bot_whitelist")
+                whitelist.forEach { (ref, enabled) ->
+                    conn.prepare(
+                        """
+                        INSERT INTO super_bot_whitelist(bot_ref, enabled, updated_at)
+                        VALUES (?, ?, ?)
+                        """.trimIndent(),
+                    ).use { stmt ->
+                        stmt.bindText(1, ref)
+                        stmt.bindLong(2, if (enabled) 1L else 0L)
+                        stmt.bindLong(3, nowMs)
+                        stmt.step()
+                    }
+                }
+                conn.execSQL("DELETE FROM super_worker_cards")
+                conn.execSQL("DELETE FROM super_workers")
+                workers.forEach { record ->
+                    upsertWorkerRow(conn, record)
+                    record.cards.forEach { upsertCardRow(conn, it) }
+                }
+            }
+            refreshStateLocked(conn)
+        }
     }
 
     suspend fun setBotEnabled(botRef: String, enabled: Boolean) = withContext(ioDispatcher) {
@@ -502,13 +623,19 @@ class SuperTaskStore(
                 val artifacts = decodeArtifacts(stmt.getText(18))
                 val cards = decodeCards(stmt.getText(19))
                 val pendingQuestion = stmt.getTextOrNull(20)?.let(::decodePendingQuestion)
+                val rawDevice = stmt.getTextOrNull(5)?.trim()?.takeIf { it.isNotEmpty() }
+                val rawBotRef = stmt.getText(1)
+                val resolvedDevice = rawDevice
+                    ?: SuperRuntime.parseAnyBotRef(rawBotRef)?.first
+                    ?: SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
+                val resolvedBotRef = SuperRuntime.toCanonicalBotRef(rawBotRef, resolvedDevice)
                 val record = WorkerRunRecord(
                     workerId = workerId,
-                    botRef = stmt.getText(1),
+                    botRef = resolvedBotRef,
                     botId = stmt.getText(2),
                     botName = stmt.getText(3),
                     botAvatar = stmt.getTextOrNull(4),
-                    deviceId = stmt.getTextOrNull(5),
+                    deviceId = resolvedDevice,
                     deviceName = stmt.getText(6),
                     title = stmt.getText(7),
                     status = status,

@@ -196,7 +196,7 @@
     <string name="memory_settings_pending_jobs">Pending tasks (%1$d)</string>
     <string name="memory_export_title">Export memories</string>
     <string name="memory_export_failed">Could not export memories</string>
-    <string name="memory_export_header">SuperPI Personal Memory Archive</string>
+    <string name="memory_export_header">Sora Personal Memory Archive</string>
     <string name="memory_export_date">Exported</string>
     <string name="memory_export_profiles">Living Profiles</string>
     <string name="memory_export_archived_profiles">Archived Profiles</string>

@@ -10,7 +10,7 @@ import { useConnectionStore } from "../stores/connectionStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useWorkbenchStore } from "../stores/workbenchStore";
-import { Badge, Button, IconButton } from "../ui";
+import { Button, IconButton } from "../ui";
 import type { WorkbenchPanelContext } from "./registry";
 
 function readCssVar(name: string, fallback: string): string {
@@ -269,7 +269,11 @@ export default function TerminalPanel({ context }: { context: WorkbenchPanelCont
               {termInfo.shell.split("/").pop()} · {termInfo.cwd}
             </span>
           )}
-          {worktreeId && <Badge tone="accent">worktree</Badge>}
+          {worktreeId && (
+            <span className="text-[11px] font-medium" style={{ color: "var(--pi-accent)" }}>
+              · worktree
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">

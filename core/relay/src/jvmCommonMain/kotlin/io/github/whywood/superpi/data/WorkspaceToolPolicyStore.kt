@@ -30,12 +30,14 @@ data class WorkspaceToolPolicy(
     val mcpServers: Set<String> = emptySet(),
     val screenTools: Boolean = false,
     val miniappTools: Boolean = false,
+    val browserTools: Boolean? = null,
     val memoryScope: MemoryAccessScope? = null,
     val memoryDispatch: Boolean? = null,
 ) {
     val isEmpty: Boolean
         get() = !allCapabilities && skills.isEmpty() && plugins.isEmpty() &&
             mcpServers.isEmpty() && !screenTools && !miniappTools &&
+            browserTools == null &&
             memoryScope == null && memoryDispatch == null
 
     fun enabledSkills(installed: Set<String>): Set<String> = resolve(installed, skills)
@@ -43,6 +45,8 @@ data class WorkspaceToolPolicy(
     fun enabledPlugins(installed: Set<String>): Set<String> = resolve(installed, plugins)
 
     fun enabledMcpServers(installed: Set<String>): Set<String> = resolve(installed, mcpServers)
+
+    fun effectiveBrowserTools(defaultEnabled: Boolean = false): Boolean = browserTools ?: defaultEnabled
 
     fun effectiveMemoryScope(): MemoryAccessScope = memoryScope ?: MemoryAccessScope.PERSONAL
 
@@ -108,6 +112,7 @@ class WorkspaceToolPolicyStore(private val file: File) {
                             mcpServers = item.stringSet("mcpServers"),
                             screenTools = (item["screenTools"] as? JsonPrimitive)?.booleanOrNull ?: false,
                             miniappTools = (item["miniappTools"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                            browserTools = (item["browserTools"] as? JsonPrimitive)?.booleanOrNull,
                             memoryScope = (item["memoryScope"] as? JsonPrimitive)?.contentOrNull
                                 ?.takeIf { it.isNotBlank() }
                                 ?.let { MemoryAccessScope.fromWire(it) },
@@ -131,6 +136,7 @@ class WorkspaceToolPolicyStore(private val file: File) {
                         put("mcpServers", buildJsonArray { policy.mcpServers.forEach { add(JsonPrimitive(it)) } })
                         put("screenTools", policy.screenTools)
                         put("miniappTools", policy.miniappTools)
+                        policy.browserTools?.let { put("browserTools", it) }
                         policy.memoryScope?.let { put("memoryScope", it.wire) }
                         policy.memoryDispatch?.let { put("memoryDispatch", it) }
                     },

@@ -3,8 +3,10 @@ package io.github.whywood.superpi.runtime.superagent
 import io.github.whywood.superpi.runtime.BotBlueprint
 import io.github.whywood.superpi.runtime.ImagePart
 import io.github.whywood.superpi.runtime.ModelConfig
+import io.github.whywood.superpi.runtime.PendingToolApproval
 import io.github.whywood.superpi.runtime.QuestionAnswer
 import io.github.whywood.superpi.runtime.ThinkingLevel
+import io.github.whywood.superpi.runtime.ToolApprovalDecision
 import io.github.whywood.superpi.runtime.WorkerArtifactRef
 import io.github.whywood.superpi.runtime.WorkerInspectResult
 import io.github.whywood.superpi.runtime.WorkerMilestone
@@ -12,12 +14,15 @@ import io.github.whywood.superpi.runtime.WorkerProgressEvent
 import io.github.whywood.superpi.runtime.WorkerRunRecord
 import io.github.whywood.superpi.runtime.WorkerSessionSnapshot
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface RemoteWorkerGateway {
     val progressEvents: SharedFlow<WorkerProgressEvent>
     val milestones: SharedFlow<WorkerMilestone>
+    val pendingToolApprovals: StateFlow<List<PendingToolApproval>>
+        get() = MutableStateFlow(emptyList())
 
     suspend fun reattachOnlineWorkers() {}
     fun observeWorkerSession(workerId: String): StateFlow<WorkerSessionSnapshot>
@@ -76,6 +81,18 @@ interface RemoteWorkerGateway {
         requestId: String,
         bySuper: Boolean = false,
     )
+    suspend fun resolveToolApproval(
+        worker: WorkerRunRecord,
+        approvalId: String,
+        decision: ToolApprovalDecision,
+        note: String? = null,
+    ): Boolean = false
+    suspend fun stageWorkerInputFile(
+        deviceId: String,
+        botId: String,
+        relativePath: String,
+        file: File,
+    ): String? = null
     suspend fun inspectWorker(worker: WorkerRunRecord, tail: Int = 30): WorkerInspectResult
     suspend fun deleteWorker(worker: WorkerRunRecord)
     suspend fun resolveArtifactFile(artifact: WorkerArtifactRef): File?

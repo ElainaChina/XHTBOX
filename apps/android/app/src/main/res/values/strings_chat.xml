@@ -211,4 +211,8 @@
     <string name="chat_fork_suffix">分支</string>
     <string name="chat_fork_done">已创建分支对话</string>
     <string name="chat_fork_failed">创建分支失败</string>
+    <string name="chat_structured_browser_comments">网页批注 · %1$d 条</string>
+    <string name="chat_structured_goal_round">持续目标推进</string>
+    <string name="chat_structured_reminder">定时提醒</string>
+    <string name="chat_structured_job">后台任务汇报</string>
 </resources>

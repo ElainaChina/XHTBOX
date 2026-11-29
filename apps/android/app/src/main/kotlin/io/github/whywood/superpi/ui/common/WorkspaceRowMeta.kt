@@ -5,9 +5,6 @@ import io.github.whywood.superpi.runtime.RuntimeWorkspace
 internal enum class WorkspaceMenuAction {
     NEW_SESSION,
     FILES,
-    INSTRUCTIONS,
-    CAPABILITIES,
-    EDIT_REMOTE,
     RENAME,
     PIN,
     SETTINGS,
@@ -43,23 +40,17 @@ internal fun workspaceMenuActions(
     val meta = workspaceRowMeta(workspace)
     val remote = workspace.remote
     val isProtectedDefault = remote?.botId == "home"
+    val canOpenRemoteSettings = remote != null &&
+        remote.online &&
+        (supportsBotManage || supportsBotCapabilities || supportsBotControls)
     return buildList {
         if (meta.canCreateSession) add(WorkspaceMenuAction.NEW_SESSION)
         if (remote != null && remote.online && supportsWorkspaceFiles) {
             add(WorkspaceMenuAction.FILES)
         }
-        if (remote != null && remote.online && supportsBotControls) {
-            add(WorkspaceMenuAction.INSTRUCTIONS)
-        }
-        if (remote != null && remote.online && supportsBotCapabilities) {
-            add(WorkspaceMenuAction.CAPABILITIES)
-        }
-        if (remote != null && remote.online && supportsBotManage) {
-            add(WorkspaceMenuAction.EDIT_REMOTE)
-        }
         if (meta.manageable) add(WorkspaceMenuAction.RENAME)
         add(WorkspaceMenuAction.PIN)
-        if (meta.manageable) add(WorkspaceMenuAction.SETTINGS)
+        if (meta.manageable || canOpenRemoteSettings) add(WorkspaceMenuAction.SETTINGS)
         val canDeleteRemote = remote != null && remote.online && supportsBotManage && !isProtectedDefault
         if ((!workspace.isHome && meta.manageable) || canDeleteRemote) {
             add(WorkspaceMenuAction.DELETE)

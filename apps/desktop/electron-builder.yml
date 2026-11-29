@@ -1,6 +1,6 @@
 appId: io.github.whywood.superpi.desktop
-productName: Super PI
-copyright: Copyright © 2026 SuperPI Contributors
+productName: Sora
+copyright: Copyright © 2026 Sora Contributors
 directories:
   output: release
 files:
@@ -14,9 +14,15 @@ extraResources:
   - from: assets/icons
     to: icons
 asar: true
+protocols:
+  - name: Sora Link
+    schemes:
+      - superpi
 linux:
   icon: assets/icons/icon.png
   category: Development
+  mimeTypes:
+    - x-scheme-handler/superpi
   target:
     - AppImage
     - deb

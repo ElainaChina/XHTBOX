@@ -482,28 +482,59 @@ internal fun Route.installWorktreeAndCheckpointRoutes(controller: SuperPiControl
             call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Cannot restore checkpoint while session is running; stop generation first."))
             return@post
         }
+        val summary = controller.runtimeHost.allSessions().firstOrNull { it.id == sessionId }
+            ?: controller.runtimeHost.archivedSessions().firstOrNull { it.id == sessionId }
+        if (summary != null && controller.isRemoteCwd(summary.cwd)) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Remote sessions cannot be restored locally"))
+            return@post
+        }
+        val isFilesAndChat = req.mode.equals("files_and_chat", ignoreCase = true)
+        var chatSummary: io.github.whywood.superpi.runtime.ConversationSummary? = null
+        var chatFile: File? = null
+        if (isFilesAndChat) {
+            if (cp.turnIndex < 0) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("This backup checkpoint does not map to a conversation turn"))
+                return@post
+            }
+            if (summary == null || summary.filePath.isBlank()) {
+                call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Session not found: $sessionId"))
+                return@post
+            }
+            val file = File(summary.filePath)
+            val homeReal = runCatching { controller.paths.homeDir.toPath().toRealPath() }.getOrNull()
+            val fileReal = runCatching { file.toPath().toRealPath() }.getOrNull()
+            if (homeReal == null || fileReal == null || !fileReal.startsWith(homeReal) || !file.isFile) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Remote sessions cannot be rewound locally"))
+                return@post
+            }
+            val turnExists = withContext(Dispatchers.IO) { SessionJsonlHistoryOps.hasUserTurnAtIndex(file, cp.turnIndex) }
+            if (!turnExists) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Checkpoint target turn index not found: ${cp.turnIndex}"))
+                return@post
+            }
+            chatSummary = summary
+            chatFile = file
+        }
         val res = controller.checkpointStore.restoreFiles(sessionId, cpId)
         if (!res.ok) {
             call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(res.message))
             return@post
         }
-        if (req.mode.equals("files_and_chat", ignoreCase = true)) {
-            val summary = controller.runtimeHost.allSessions().firstOrNull { it.id == sessionId }
-                ?: controller.runtimeHost.archivedSessions().firstOrNull { it.id == sessionId }
-            if (summary != null && summary.filePath.isNotBlank()) {
-                val file = File(summary.filePath)
-                val homeReal = runCatching { controller.paths.homeDir.toPath().toRealPath() }.getOrNull()
-                val fileReal = runCatching { file.toPath().toRealPath() }.getOrNull()
-                if (homeReal != null && fileReal != null && fileReal.startsWith(homeReal) && file.isFile) {
-                    runCatching { controller.runtimeHost.stop(sessionId) }
-                    runCatching { controller.runtimeHost.closeSession(sessionId) }
-                    withContext(Dispatchers.IO) {
-                        SessionJsonlHistoryOps.truncateBeforeUserTurn(file, cp.turnIndex)
-                    }
-                    runCatching { controller.runtimeHost.openSession(file.absolutePath, summary.cwd) }
-                }
+        if (isFilesAndChat) {
+            val targetSummary = requireNotNull(chatSummary)
+            val file = requireNotNull(chatFile)
+            runCatching { controller.runtimeHost.stop(sessionId) }
+            runCatching { controller.runtimeHost.closeSessionWithoutMemory(sessionId) }
+            val truncated = withContext(Dispatchers.IO) {
+                SessionJsonlHistoryOps.truncateBeforeUserTurn(file, cp.turnIndex)
+            }
+            runCatching { controller.runtimeHost.openSession(file.absolutePath, targetSummary.cwd) }
+            if (!truncated) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Failed to truncate conversation to turn ${cp.turnIndex}"))
+                return@post
             }
         }
+        controller.emitSessionUpdated(sessionId)
         call.respond(
             RestoreCheckpointResponse(
                 ok = true,
@@ -531,13 +562,17 @@ internal fun Route.installWorktreeAndCheckpointRoutes(controller: SuperPiControl
             return@post
         }
 
-        // Validate chat rewind target BEFORE mutating any workspace files so invalid turnIndex
-        // or remote sessions never overwrite user files in files_and_chat mode.
+        val summary = controller.runtimeHost.allSessions().firstOrNull { it.id == sessionId }
+            ?: controller.runtimeHost.archivedSessions().firstOrNull { it.id == sessionId }
+        if (summary != null && controller.isRemoteCwd(summary.cwd)) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Remote sessions cannot be rewound locally"))
+            return@post
+        }
+
+        // Validate chat rewind target AND checkpoint BEFORE mutating any workspace files
         var chatSummary: io.github.whywood.superpi.runtime.ConversationSummary? = null
         var chatFile: File? = null
         if (mode == "chat_only" || mode == "files_and_chat") {
-            val summary = controller.runtimeHost.allSessions().firstOrNull { it.id == sessionId }
-                ?: controller.runtimeHost.archivedSessions().firstOrNull { it.id == sessionId }
             if (summary == null || summary.filePath.isBlank()) {
                 call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Session not found: $sessionId"))
                 return@post
@@ -558,44 +593,46 @@ internal fun Route.installWorktreeAndCheckpointRoutes(controller: SuperPiControl
             chatFile = file
         }
 
-        var restoredFiles = 0
-        var backupCheckpointId: String? = null
+        var selectedCheckpoint: CheckpointRecord? = null
         if (mode == "files_only" || mode == "files_and_chat") {
             val checkpoints = controller.checkpointStore.list(sessionId)
-            val cp = if (!req.checkpointId.isNullOrBlank()) {
+            selectedCheckpoint = if (!req.checkpointId.isNullOrBlank()) {
                 checkpoints.firstOrNull { it.id == req.checkpointId }
             } else {
                 checkpoints.lastOrNull { !it.isBackup && it.turnIndex == req.turnIndex }
             }
-            if (cp == null) {
-                if (mode == "files_only") {
-                    call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Checkpoint not found for turn ${req.turnIndex}"))
-                    return@post
-                }
-            } else {
-                val res = controller.checkpointStore.restoreFiles(sessionId, cp.id)
-                if (!res.ok) {
-                    call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(res.message))
-                    return@post
-                }
-                restoredFiles = res.restoredFiles
-                backupCheckpointId = res.backupCheckpointId
+            if (selectedCheckpoint == null && (mode == "files_only" || !req.checkpointId.isNullOrBlank())) {
+                call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Checkpoint not found for turn ${req.turnIndex}"))
+                return@post
             }
         }
+
+        var restoredFiles = 0
+        var backupCheckpointId: String? = null
+        if (selectedCheckpoint != null) {
+            val res = controller.checkpointStore.restoreFiles(sessionId, selectedCheckpoint.id)
+            if (!res.ok) {
+                call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(res.message))
+                return@post
+            }
+            restoredFiles = res.restoredFiles
+            backupCheckpointId = res.backupCheckpointId
+        }
         if (mode == "chat_only" || mode == "files_and_chat") {
-            val summary = requireNotNull(chatSummary)
+            val targetSummary = requireNotNull(chatSummary)
             val file = requireNotNull(chatFile)
             runCatching { controller.runtimeHost.stop(sessionId) }
             runCatching { controller.runtimeHost.closeSessionWithoutMemory(sessionId) }
             val truncated = withContext(Dispatchers.IO) {
                 SessionJsonlHistoryOps.truncateBeforeUserTurn(file, req.turnIndex)
             }
-            runCatching { controller.runtimeHost.openSession(file.absolutePath, summary.cwd) }
+            runCatching { controller.runtimeHost.openSession(file.absolutePath, targetSummary.cwd) }
             if (!truncated) {
                 call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Rewind target turn index not found: ${req.turnIndex}"))
                 return@post
             }
         }
+        controller.emitSessionUpdated(sessionId)
         call.respond(
             RestoreCheckpointResponse(
                 ok = true,
@@ -615,6 +652,10 @@ internal fun Route.installWorktreeAndCheckpointRoutes(controller: SuperPiControl
             call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Session not found: $sessionId"))
             return@post
         }
+        if (controller.isRemoteCwd(summary.cwd)) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Remote sessions cannot be forked locally"))
+            return@post
+        }
         val sourceFile = File(summary.filePath)
         val homeReal = runCatching { controller.paths.homeDir.toPath().toRealPath() }.getOrNull()
         val srcReal = runCatching { sourceFile.toPath().toRealPath() }.getOrNull()
@@ -631,6 +672,7 @@ internal fun Route.installWorktreeAndCheckpointRoutes(controller: SuperPiControl
         val forkTitle = req.title?.trim()?.takeIf { it.isNotEmpty() }
             ?: "${summary.title.ifBlank { "Chat" }} (Fork)"
         runCatching { controller.runtimeHost.renameSession(opened.sessionId, forkTitle) }
+        controller.emitSessionListChanged(opened.sessionId)
         call.respond(
             HttpStatusCode.Created,
             CreateSessionResponse(

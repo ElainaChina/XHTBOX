@@ -3,6 +3,8 @@ package io.github.whywood.superpi.host.core
 import io.github.whywood.superpi.data.CustomProviderStore
 import io.github.whywood.superpi.data.SkillRepository
 import io.github.whywood.superpi.data.WebSearchSettingsStore
+import io.github.whywood.superpi.data.WorkspaceToolPolicy
+import io.github.whywood.superpi.data.relay.AvatarCodec
 import io.github.whywood.superpi.data.relay.RelayAgentTransport
 import io.github.whywood.superpi.data.relay.RelayClient
 import io.github.whywood.superpi.data.relay.RelayController
@@ -134,6 +136,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -245,6 +248,8 @@ class SuperPiController(
 
     @Volatile
     private var cachedDeviceId: String? = null
+    @Volatile
+    private var cachedRelayDeviceId: String? = null
 
     private val memoryPrefsKvStore = JsonFileKeyValueStore(paths.memoryPreferencesFile)
     val memoryPreferencesStore = MemoryPreferencesStore(
@@ -375,6 +380,55 @@ class SuperPiController(
     private val _superQuestionChangedBridge = MutableSharedFlow<String>(extraBufferCapacity = 32)
     val superQuestionChangedFlow: SharedFlow<String> = _superQuestionChangedBridge.asSharedFlow()
 
+    private val _superHostChangedBridge = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val superHostChangedFlow: SharedFlow<String> = _superHostChangedBridge.asSharedFlow()
+
+    private val _superStateChangedBridge = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    val superStateChangedFlow: SharedFlow<String> = _superStateChangedBridge.asSharedFlow()
+
+    private val _settingsChangedBridge = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val settingsChangedFlow: SharedFlow<String> = _settingsChangedBridge.asSharedFlow()
+
+    private val _sessionUpdatedBridge = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    val sessionUpdatedFlow: SharedFlow<String> = _sessionUpdatedBridge.asSharedFlow()
+
+    private val _sessionListChangedBridge = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val sessionListChangedFlow: SharedFlow<String> = _sessionListChangedBridge.asSharedFlow()
+
+    fun notifySettingsChanged(tag: String = "settings") {
+        _settingsChangedBridge.tryEmit(tag)
+    }
+
+    suspend fun emitSessionUpdated(sessionId: String) {
+        if (sessionId.isNotBlank()) {
+            _sessionUpdatedBridge.emit(sessionId)
+        }
+    }
+
+    suspend fun emitSessionListChanged(sessionId: String = "") {
+        _sessionListChangedBridge.emit(sessionId)
+    }
+
+    fun pushUserProfileToRelay(
+        nickname: String? = null,
+        avatarDataUrl: String? = null,
+        clearAvatar: Boolean = false,
+        updatedAt: Long = System.currentTimeMillis(),
+    ) {
+        if (!relayLiveLazy.isInitialized()) return
+        scope.launch {
+            if (relayStore.read() == null) return@launch
+            runCatching {
+                relayLive.updateUserProfile(
+                    nickname = nickname,
+                    avatarDataUrl = avatarDataUrl,
+                    clearAvatar = clearAvatar,
+                    updatedAt = updatedAt,
+                )
+            }
+        }
+    }
+
     internal fun isRemoteCwd(cwd: String): Boolean {
         val normalized = runCatching { paths.normalizePath(cwd) }.getOrDefault(cwd)
         val root = runCatching { paths.normalizePath(remoteWorkspaceRoot.absolutePath) }
@@ -411,6 +465,7 @@ class SuperPiController(
             remoteCacheRoot = File(paths.superDir, "remote-cache"),
             scope = scope,
             settingsProvider = { settingsStore.current().superMode.toRuntime() },
+            selfDeviceIdProvider = ::currentSelfDeviceId,
         )
     }
     val remoteWorkerClient: RemoteWorkerClient by remoteWorkerClientLazy
@@ -622,12 +677,13 @@ class SuperPiController(
             inspectExtrasProvider = ::buildWorkerInspectExtras,
             scope = scope,
             deviceNameProvider = { settingsStore.current().deviceName },
+            deviceIdProvider = ::currentSelfDeviceId,
             toolApprovalCenter = toolApprovalCenter,
         )
     }
     val localWorkerPool: LocalWorkerPool by localWorkerPoolLazy
 
-    private val superOrchestratorLazy = lazy {
+    private val localSuperOrchestratorLazy: Lazy<SuperOrchestrator> = lazy {
         SuperOrchestrator(
             taskStore = superTaskStore,
             localWorkerPool = localWorkerPool,
@@ -637,7 +693,33 @@ class SuperPiController(
             timerService = { timerService },
             imageNormalizer = ::normalizeImageFile,
             scope = scope,
+            selfDeviceIdProvider = ::currentSelfDeviceId,
             settingsProvider = { settingsStore.current().superMode.toRuntime() },
+            settingsUpdater = { next ->
+                val normalized = next.normalized()
+                val updated = settingsStore.update { cur ->
+                    cur.copy(
+                        superMode = cur.superMode.copy(
+                            maxConcurrentWorkers = normalized.maxConcurrentWorkers,
+                            workerMaxSlotsPerBot = normalized.maxSlotsPerBot,
+                            workerIdleCleanupMinutes = (normalized.idleEvictMs / 60_000L).toInt(),
+                            workerStallTimeoutMinutes = (normalized.stallTimeoutMs / 60_000L).toInt(),
+                            questionTimeoutMinutes = (normalized.questionTimeoutMs / 60_000L).toInt(),
+                            coalesceWindowMs = normalized.coalesceWindowMs,
+                            receiptMaxChars = normalized.receiptMaxChars,
+                            workerJobWake = normalized.workerJobWake,
+                            workerCompactionOverrideEnabled = normalized.workerCompactionOverrideEnabled,
+                            workerCompactionTriggerPercent = normalized.workerCompactionTriggerPercent,
+                        ),
+                    )
+                }
+                if (remoteWorkerClientLazy.isInitialized()) {
+                    runCatching { remoteWorkerClient.onSettingsChanged() }
+                }
+                updated.superMode.toRuntime()
+            },
+            providerDirectory = providerCatalog,
+            configuredProviderIdsProvider = ::configuredProviderIds,
             threadEngineFactory = { gateway, cardExists, artifactResolver ->
                 SuperThreadEngine(
                     superDir = paths.superDir,
@@ -699,36 +781,88 @@ class SuperPiController(
                     maxSlotsProvider = { settingsStore.current().superMode.workerMaxSlotsPerBot.coerceIn(1, 16) },
                     localDeviceLabel = settingsStore.current().deviceName,
                     platformProfile = DESKTOP_SUPER_PLATFORM_PROFILE,
+                    multiDeviceModeProvider = {
+                        superOrchestratorLazy.isInitialized() && superOrchestrator.isMultiDeviceMode()
+                    },
+                    hostDeviceNameProvider = {
+                        if (superOrchestratorLazy.isInitialized()) superOrchestrator.activeHostDeviceName()
+                        else settingsStore.current().deviceName
+                    },
+                    selfDeviceIdProvider = ::currentSelfDeviceId,
                 )
             },
+        )
+    }
+
+    private val superOrchestratorLazy: Lazy<io.github.whywood.superpi.remote.UnifiedSuperRuntime> = lazy {
+        io.github.whywood.superpi.remote.UnifiedSuperRuntime(
+            localOrchestrator = localSuperOrchestratorLazy.value,
+            relayLive = relayLive,
+            relayAccounts = relayStore,
+            superHostApi = relayClient,
+            transport = remoteTransport,
+            superDir = paths.superDir,
+            localPlatform = AppBrand.RELAY_PLATFORM_CLI,
+            localDeviceNameProvider = { settingsStore.current().deviceName },
+            scope = scope,
         ).also { orch ->
+            relayController.beforeSignOut = { orch.prepareForSignOut() }
             scope.launch {
                 orch.superThreadEvents.collect { evt -> _superThreadEventsBridge.emit(evt) }
             }
             scope.launch {
-                val lastRecordedWorkerTurn = ConcurrentHashMap<String, Long>()
+                orch.hostStatus.collect { st ->
+                    _superHostChangedBridge.tryEmit("${st.mode.name}:${st.hostDeviceId.orEmpty()}:${st.epoch}:${st.hostOnline}")
+                }
+            }
+            scope.launch {
+                orch.threadState.collect { st ->
+                    _superStateChangedBridge.tryEmit("${st.busy}:${st.messages.size}:${st.streamingText.length}")
+                }
+            }
+            scope.launch {
+                orch.workers.collect { list ->
+                    _superStateChangedBridge.tryEmit("workers:${list.size}:${list.maxOfOrNull { it.updatedAt } ?: 0L}")
+                }
+            }
+            scope.launch {
+                orch.blueprints.collect { list ->
+                    _superStateChangedBridge.tryEmit("team:${list.size}:${list.count { it.enabledInSuper }}")
+                }
+            }
+            scope.launch {
                 orch.workerProgress.collect { evt ->
                     _workerProgressBridge.emit(evt)
-                    if (evt is WorkerProgressEvent.StatusChanged) {
-                        val rec = superTaskStore.currentWorker(evt.workerId)
+                }
+            }
+            scope.launch {
+                val lastRecordedWorkerTurn = ConcurrentHashMap<String, Long>()
+                orch.workers.value.forEach { rec ->
+                    if ((rec.status == WorkerStatus.IDLE && rec.lastOutcome == WorkerOutcome.SUCCEEDED) ||
+                        rec.status == WorkerStatus.FAILED
+                    ) {
+                        lastRecordedWorkerTurn[rec.workerId] = rec.updatedAt
+                    }
+                }
+                orch.workers.collect { list ->
+                    for (rec in list) {
                         val isTerminalSuccess =
-                            evt.status == WorkerStatus.IDLE && rec?.lastOutcome == WorkerOutcome.SUCCEEDED
-                        val isTerminalFailure = evt.status == WorkerStatus.FAILED
-                        if (rec != null && (isTerminalSuccess || isTerminalFailure)) {
-                            val stamp = rec.updatedAt
-                            val prev = lastRecordedWorkerTurn.put(rec.workerId, stamp)
-                            if (prev != stamp) {
-                                inboxStore.record(
-                                    source = "worker",
-                                    title = rec.title.ifBlank { rec.botName },
-                                    summary = rec.lastSummary?.takeIf { it.isNotBlank() }
-                                        ?: rec.lastError?.takeIf { it.isNotBlank() }
-                                        ?: evt.activeStepText?.takeIf { it.isNotBlank() }
-                                        ?: evt.status.name.lowercase(),
-                                    botId = rec.botId,
-                                    workerId = rec.workerId,
-                                )
-                            }
+                            rec.status == WorkerStatus.IDLE && rec.lastOutcome == WorkerOutcome.SUCCEEDED
+                        val isTerminalFailure = rec.status == WorkerStatus.FAILED
+                        if (!isTerminalSuccess && !isTerminalFailure) continue
+                        val stamp = rec.updatedAt
+                        val prev = lastRecordedWorkerTurn.put(rec.workerId, stamp)
+                        if (prev != stamp) {
+                            inboxStore.record(
+                                source = "worker",
+                                title = rec.title.ifBlank { rec.botName },
+                                summary = rec.lastSummary?.takeIf { it.isNotBlank() }
+                                    ?: rec.lastError?.takeIf { it.isNotBlank() }
+                                    ?: rec.activeStepText?.takeIf { it.isNotBlank() }
+                                    ?: rec.status.name.lowercase(),
+                                botId = rec.botId,
+                                workerId = rec.workerId,
+                            )
                         }
                     }
                 }
@@ -745,7 +879,7 @@ class SuperPiController(
             }
         }
     }
-    val superOrchestrator: SuperOrchestrator by superOrchestratorLazy
+    val superOrchestrator: io.github.whywood.superpi.remote.UnifiedSuperRuntime by superOrchestratorLazy
     val isSuperOrchestratorInitialized: Boolean get() = superOrchestratorLazy.isInitialized()
     val isRemoteWorkerClientInitialized: Boolean get() = remoteWorkerClientLazy.isInitialized()
 
@@ -789,7 +923,11 @@ class SuperPiController(
                     skills = skills,
                     plugins = emptyList(),
                     mcpServers = mcpServers,
+                    screenToolsSupported = false,
                     screenToolsReady = false,
+                    miniappToolsSupported = false,
+                    browserToolsSupported = true,
+                    browserToolsReady = desktopBrowserBridge.isAvailable(),
                 )
             },
             slashCommands = { cwd ->
@@ -827,8 +965,61 @@ class SuperPiController(
                 }
             }
             scope.launch {
+                var seededProfileAccountId: String? = null
                 live.state.collect { state ->
                     _relayDevicesChangedBridge.tryEmit("state:${state.name.lowercase()}")
+                    if (state == io.github.whywood.superpi.data.relay.RelayLiveState.Online) {
+                        val accId = live.currentAccount()?.accountId
+                        if (accId != null && accId != seededProfileAccountId && live.userProfile.value == null) {
+                            val cur = settingsStore.current()
+                            if (cur.userNickname.isNotBlank() || cur.userAvatar.isNotBlank()) {
+                                seededProfileAccountId = accId
+                                val normalized = cur.userAvatar.takeIf { it.isNotBlank() }
+                                    ?.let { io.github.whywood.superpi.data.relay.AvatarCodec.normalizeToDataUrl(it) }
+                                val ts = cur.userProfileUpdatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                                if (cur.userProfileUpdatedAt == 0L) {
+                                    runCatching { settingsStore.update { it.copy(userProfileUpdatedAt = ts) } }
+                                }
+                                scope.launch {
+                                    runCatching {
+                                        live.updateUserProfile(
+                                            nickname = cur.userNickname,
+                                            avatarDataUrl = normalized,
+                                            clearAvatar = false,
+                                            updatedAt = ts,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else if (state == io.github.whywood.superpi.data.relay.RelayLiveState.Disabled) {
+                        seededProfileAccountId = null
+                    }
+                }
+            }
+            scope.launch {
+                live.userProfile.collect { profile ->
+                    if (profile == null) return@collect
+                    val current = settingsStore.current()
+                    val incomingAvatar = profile.avatarDataUrl.orEmpty()
+                    if (profile.updatedAt > current.userProfileUpdatedAt &&
+                        (profile.nickname != current.userNickname || incomingAvatar != current.userAvatar)
+                    ) {
+                        runCatching {
+                            settingsStore.update { cur ->
+                                if (profile.updatedAt > cur.userProfileUpdatedAt) {
+                                    cur.copy(
+                                        userNickname = profile.nickname,
+                                        userAvatar = incomingAvatar,
+                                        userProfileUpdatedAt = profile.updatedAt,
+                                    )
+                                } else {
+                                    cur
+                                }
+                            }
+                        }
+                        _settingsChangedBridge.tryEmit("profile:${profile.updatedAt}")
+                    }
                 }
             }
             scope.launch {
@@ -854,12 +1045,46 @@ class SuperPiController(
         paths.ensureDirectories()
         settingsStore.ensureInitialized()
         botRegistry.ensureDefaultHomeBot()
+        var previousLocalBots = botRegistry.listAllBots().associateBy { it.id }
+        scope.launch {
+            botsKvStore.entries.drop(1).collect {
+                val currentBots = botRegistry.listAllBots()
+                val currentIds = currentBots.mapTo(mutableSetOf()) { it.id }
+                val removed = previousLocalBots.values.filter { !it.isHome && it.id !in currentIds }
+                previousLocalBots = currentBots.associateBy { it.id }
+                for (ws in removed) {
+                    runCatching { botRegistry.policyStore.update(ws.cwd, WorkspaceToolPolicy()) }
+                    if (superOrchestratorLazy.isInitialized()) {
+                        runCatching {
+                            superOrchestrator.setBotEnabledInSuper(
+                                SuperRuntime.canonicalBotRef(currentSelfDeviceId(), ws.id),
+                                false,
+                            )
+                        }
+                    }
+                }
+                _relayDevicesChangedBridge.tryEmit("local_bots")
+                if (superOrchestratorLazy.isInitialized()) {
+                    runCatching { superOrchestrator.refreshBlueprints() }
+                }
+                if (relayLiveLazy.isInitialized()) {
+                    relayLive.refreshBots()
+                }
+            }
+        }
         credentials.preloadAll()
         ensureConfiguredDefaultModel()
-        cachedDeviceId = relayStore.read()?.deviceId ?: installationId.get()
+        val initialRelayAccount = relayStore.read()
+        cachedRelayDeviceId = initialRelayAccount?.deviceId
+        cachedDeviceId = initialRelayAccount?.deviceId ?: installationId.get()
         scope.launch {
             relayStore.account.collect { acc ->
+                cachedRelayDeviceId = acc?.deviceId
                 cachedDeviceId = acc?.deviceId ?: installationId.get()
+                val remoteName = acc?.deviceName?.trim()?.takeIf { it.isNotEmpty() }
+                if (remoteName != null && remoteName != settingsStore.current().deviceName) {
+                    runCatching { settingsStore.update { it.copy(deviceName = remoteName) } }
+                }
             }
         }
         memoryStore.ensure()
@@ -922,7 +1147,9 @@ class SuperPiController(
         providerCatalog.updateCustomProviders(customProviderStore.entries.value.map { it.toProviderConfig() })
         credentials.preloadAll()
         ensureConfiguredDefaultModel()
-        cachedDeviceId = relayStore.read()?.deviceId ?: installationId.get()
+        val relId = relayStore.read()?.deviceId
+        cachedRelayDeviceId = relId
+        cachedDeviceId = relId ?: installationId.get()
         if (runtimeHostLazy.isInitialized()) {
             runtimeHost.reconfigure()
         }
@@ -1002,6 +1229,12 @@ class SuperPiController(
         }
     }
 
+    fun currentSelfDeviceId(): String =
+        (if (relayLiveLazy.isInitialized()) relayLive.currentAccount()?.deviceId else null)
+            ?.takeIf { it.isNotBlank() }
+            ?: cachedRelayDeviceId?.takeIf { it.isNotBlank() }
+            ?: SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
+
     private fun currentPersonalization(): Personalization {
         val s = settingsStore.current()
         return Personalization(
@@ -1063,6 +1296,25 @@ class SuperPiController(
         )
     }
 
+    private val desktopBrowserBridge = DesktopBrowserBridgeClient(paths.homeDir)
+
+    fun isDesktopBrowserReady(): Boolean = desktopBrowserBridge.isAvailable()
+
+    private fun isBrowserToolAllowedForCwd(cwd: String?): Boolean {
+        val (policy, _) = botRegistry.resolvePolicySync(cwd)
+        return policy.effectiveBrowserTools(defaultEnabled = true)
+    }
+
+    private suspend fun isBrowserAutoApproveForCwd(cwd: String?): Boolean {
+        val clean = cwd?.takeIf { it.isNotBlank() } ?: return false
+        val botId = botRegistry.resolveForCwd(File(clean)).workspace?.id
+            ?: worktreeManager.listAll()
+                .firstOrNull { paths.normalizePath(it.worktreePath) == paths.normalizePath(clean) }
+                ?.botId
+        val mode = permissionModeForBot(botId)
+        return mode == PermissionMode.WORKSPACE_AUTO || mode == PermissionMode.FULL_AUTO
+    }
+
     private fun builtInTools(binding: SessionBinding): List<CodingTool> = buildList {
         add(
             presentTool(
@@ -1082,6 +1334,15 @@ class SuperPiController(
         val disabled = settingsStore.current().disabledExtensions.toSet()
         if ("builtin:web" !in disabled) {
             addAll(webTools(webProvider))
+            addAll(
+                desktopBrowserTools(
+                    bridge = desktopBrowserBridge,
+                    binding = binding,
+                    toolApprovalCenter = toolApprovalCenter,
+                    isAllowed = { isBrowserToolAllowedForCwd(binding.current()?.cwd) },
+                    autoApprove = { isBrowserAutoApproveForCwd(binding.current()?.cwd) },
+                ),
+            )
         }
         if ("builtin:planning" !in disabled) {
             addAll(goalTools(binding, goalService))
@@ -1151,6 +1412,16 @@ class SuperPiController(
                         }
                         if ("builtin:web" !in disabledExtensions) {
                             addAll(webTools(webProvider))
+                            addAll(
+                                desktopBrowserTools(
+                                    bridge = desktopBrowserBridge,
+                                    binding = binding,
+                                    toolApprovalCenter = toolApprovalCenter,
+                                    workerIdProvider = { workerId },
+                                    isAllowed = { isBrowserToolAllowedForCwd(botCwd) },
+                                    autoApprove = { isBrowserAutoApproveForCwd(botCwd) },
+                                ),
+                            )
                         }
                         if ("builtin:memory" !in disabledExtensions && memoryScope != MemoryAccessScope.OFF) {
                             addAll(
@@ -1431,14 +1702,16 @@ class SuperPiController(
 
     private suspend fun buildRemoteBlueprints(): List<io.github.whywood.superpi.runtime.BotBlueprint> {
         superTaskStore.ensure()
+        val selfId = currentSelfDeviceId()
         return _remoteBots.value.map { rb ->
             val caps = rb.botCapabilities
             val supportsWorker = "super-worker" in rb.capabilities
+            val canonicalRef = SuperRuntime.canonicalBotRef(rb.deviceId, rb.botId)
             io.github.whywood.superpi.runtime.BotBlueprint(
-                ref = SuperRuntime.remoteBotRef(rb.deviceId, rb.botId),
+                ref = canonicalRef,
                 botId = rb.botId,
                 name = rb.botName,
-                avatar = rb.avatar,
+                avatar = AvatarCodec.normalizeToDataUrl(rb.avatar),
                 intro = rb.intro,
                 deviceId = rb.deviceId,
                 deviceName = rb.deviceName,
@@ -1449,25 +1722,21 @@ class SuperPiController(
                     mcpServers = caps?.mcpServers.orEmpty(),
                     screenTools = caps?.screenTools ?: false,
                     miniappTools = caps?.miniappTools ?: false,
+                    browserTools = caps?.browserTools ?: false,
                     memoryDispatch = caps?.memoryDispatch ?: false,
                     memoryScope = caps?.memoryScope?.let { MemoryAccessScope.fromWire(it) }
                         ?: MemoryAccessScope.PERSONAL,
                 ),
                 supportsSuperWorker = supportsWorker,
+                enabledInSuper = superTaskStore.isBotEnabled(canonicalRef, selfId),
             )
         }
     }
 
     private suspend fun buildLocalBlueprints(): List<io.github.whywood.superpi.runtime.BotBlueprint> {
         superTaskStore.ensure()
+        val selfId = currentSelfDeviceId()
         val bots = botRegistry.listAllBots()
-        val whitelist = superTaskStore.whitelist.value
-        bots.forEach { ws ->
-            val ref = SuperRuntime.localBotRef(ws.id)
-            if (ref !in whitelist) {
-                superTaskStore.setBotEnabled(ref, true)
-            }
-        }
         val deviceName = settingsStore.current().deviceName
         val disabledExt = settingsStore.current().disabledExtensions.toSet()
         return bots.map { ws ->
@@ -1476,13 +1745,14 @@ class SuperPiController(
             val allSkills = ext.skills.map { it.name }.sorted()
             val allMcp = ext.mcp.servers.filterValues { it.enabled }.keys.sorted()
             val exclusions = exclusionsForCwd(ws.cwd, resolved.policy, disabledExt)
+            val canonicalRef = SuperRuntime.canonicalBotRef(selfId, ws.id)
             io.github.whywood.superpi.runtime.BotBlueprint(
-                ref = SuperRuntime.localBotRef(ws.id),
+                ref = canonicalRef,
                 botId = ws.id,
                 name = ws.name,
-                avatar = ws.avatar,
+                avatar = AvatarCodec.normalizeToDataUrl(ws.avatar),
                 intro = ws.intro.orEmpty(),
-                deviceId = null,
+                deviceId = selfId,
                 deviceName = deviceName,
                 online = true,
                 capabilities = io.github.whywood.superpi.runtime.BotCapabilitiesSummary(
@@ -1491,10 +1761,13 @@ class SuperPiController(
                     mcpServers = allMcp.filterNot { it in exclusions.mcpServers },
                     screenTools = false,
                     miniappTools = false,
+                    browserTools = desktopBrowserBridge.isAvailable() &&
+                        resolved.policy.effectiveBrowserTools(defaultEnabled = true),
                     memoryDispatch = resolved.policy.effectiveMemoryDispatch(ws.isHome),
                     memoryScope = resolved.policy.effectiveMemoryScope(),
                 ),
                 supportsSuperWorker = true,
+                enabledInSuper = superTaskStore.isBotEnabled(canonicalRef, selfId),
                 defaultModel = ws.defaultModel ?: settingsStore.read(),
             )
         }

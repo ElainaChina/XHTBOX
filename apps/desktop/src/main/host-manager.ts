@@ -115,7 +115,7 @@ export async function requestShutdown(port: number, token: string): Promise<bool
   return status !== null && status >= 200 && status <= 204;
 }
 
-export function fetchActiveRunCount(port: number, token: string, timeoutMs = 1500): Promise<number> {
+export function fetchActiveRunCount(port: number, token: string, timeoutMs = 1500): Promise<number | null> {
   return new Promise((resolve) => {
     const req = http.request(
       {
@@ -131,7 +131,7 @@ export function fetchActiveRunCount(port: number, token: string, timeoutMs = 150
       (res) => {
         if ((res.statusCode ?? 0) !== 200) {
           res.resume();
-          resolve(0);
+          resolve(null);
           return;
         }
         const chunks: Buffer[] = [];
@@ -141,23 +141,23 @@ export function fetchActiveRunCount(port: number, token: string, timeoutMs = 150
             const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
               busySessionsCount?: unknown;
             };
-            const count =
-              typeof parsed.busySessionsCount === "number" && Number.isFinite(parsed.busySessionsCount)
-                ? parsed.busySessionsCount
-                : 0;
-            resolve(count > 0 ? count : 0);
+            if (typeof parsed.busySessionsCount !== "number" || !Number.isFinite(parsed.busySessionsCount)) {
+              resolve(null);
+              return;
+            }
+            resolve(parsed.busySessionsCount > 0 ? parsed.busySessionsCount : 0);
           } catch {
-            resolve(0);
+            resolve(null);
           }
         });
-        res.on("error", () => resolve(0));
+        res.on("error", () => resolve(null));
       },
     );
     req.on("timeout", () => {
       req.destroy();
-      resolve(0);
+      resolve(null);
     });
-    req.on("error", () => resolve(0));
+    req.on("error", () => resolve(null));
     req.end();
   });
 }
@@ -266,7 +266,8 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function killChildTree(child: ChildProcess): void {
+async function killChildTree(child: ChildProcess): Promise<void> {
+  if (hasChildExited(child)) return;
   if (child.pid && process.platform === "win32") {
     try {
       spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
@@ -282,15 +283,23 @@ function killChildTree(child: ChildProcess): void {
   } catch {
     return;
   }
-  setTimeout(() => {
-    try {
-      if (!hasChildExited(child)) {
-        child.kill("SIGKILL");
-      }
-    } catch {
-      return;
+
+  const waitUntilExit = async (timeoutMs: number): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (hasChildExited(child)) return true;
+      await sleep(50);
     }
-  }, 600);
+    return hasChildExited(child);
+  };
+
+  if (await waitUntilExit(600)) return;
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    return;
+  }
+  await waitUntilExit(1000);
 }
 
 export class HostManager {
@@ -414,6 +423,12 @@ export class HostManager {
     throw new Error("Timed out waiting for Super PI host to start.");
   }
 
+  private extraEnvProvider: (() => Record<string, string>) | null = null;
+
+  setExtraEnvProvider(provider: (() => Record<string, string>) | null): void {
+    this.extraEnvProvider = provider;
+  }
+
   private spawnHostProcess(spec: HostLaunchSpec): ChildProcess {
     const logsDir = path.join(this.homeDir, "cache", "logs");
     fs.mkdirSync(logsDir, { recursive: true });
@@ -422,11 +437,13 @@ export class HostManager {
     const outFd = fs.openSync(logFile, "a");
 
     const useShell = process.platform === "win32" && spec.command.toLowerCase().endsWith(".bat");
+    const extraEnv = this.extraEnvProvider ? this.extraEnvProvider() : {};
     let child: ChildProcess;
     try {
       child = spawn(spec.command, spec.args, {
         env: {
           ...process.env,
+          ...extraEnv,
           SUPER_PI_HOME: normalizePathForJvm(this.homeDir),
         },
         stdio: ["ignore", outFd, outFd],
@@ -445,7 +462,7 @@ export class HostManager {
     return child;
   }
 
-  async queryActiveRunCount(): Promise<number> {
+  async queryActiveRunCount(): Promise<number | null> {
     const conn = this.connection ?? readServeLock(serveLockPath(this.homeDir));
     if (!conn) return 0;
     return fetchActiveRunCount(conn.port, conn.token);
@@ -471,6 +488,6 @@ export class HostManager {
       if (hasChildExited(proc)) return;
       await sleep(100);
     }
-    killChildTree(proc);
+    await killChildTree(proc);
   }
 }

@@ -582,6 +582,7 @@ fun ChatScreen(
                     nickname = nickname,
                     botName = activeBot?.name ?: AgentRuntimeHost.HOME_NAME,
                     botAvatar = activeBot?.avatar,
+                    botIsHome = activeBot == null || activeBot.isHome || activeBot.remote?.botId == "home",
                     error = state.error,
                     onRetryLoad = actions.onRetryLoad,
                     onPickStarter = onInputChange,
@@ -983,6 +984,7 @@ private fun EmptyState(
     nickname: String,
     botName: String,
     botAvatar: String?,
+    botIsHome: Boolean = false,
     onPickStarter: (String) -> Unit,
     modifier: Modifier = Modifier,
     error: String? = null,
@@ -1037,21 +1039,14 @@ private fun EmptyState(
                 exit = ExitTransition.None,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!botAvatar.isNullOrBlank()) {
-                        BotAvatar(
-                            name = botName,
-                            avatar = botAvatar,
-                            size = 76.dp,
-                            modifier = Modifier.testTag("home_avatar"),
-                        )
-                        Spacer(Modifier.height(DdSpacing.Lg))
-                    } else {
-                        PiBrandMark(
-                            size = 92.dp,
-                            modifier = Modifier.testTag("home_avatar"),
-                        )
-                        Spacer(Modifier.height(DdSpacing.Lg))
-                    }
+                    BotAvatar(
+                        name = botName,
+                        avatar = botAvatar,
+                        isHome = botIsHome,
+                        size = 76.dp,
+                        modifier = Modifier.testTag("home_avatar"),
+                    )
+                    Spacer(Modifier.height(DdSpacing.Lg))
                     Text(
                         text = emptyCopy.greeting,
                         modifier = Modifier.testTag("home_greeting"),
@@ -1059,40 +1054,6 @@ private fun EmptyState(
                         color = colors.ink,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.height(DdSpacing.Sm))
-                    Text(
-                        text = stringResource(R.string.assistant_home_prompt),
-                        style = DdType.body,
-                        color = colors.inkSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(DdSpacing.Lg))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        emptyCopy.starters.forEach { prompt ->
-                            DdPressable(
-                                onClick = { onPickStarter(prompt) },
-                                modifier = Modifier
-                                    .heightIn(min = 44.dp)
-                                    .border(0.5.dp, colors.surfaceRim, CircleShape),
-                                shape = CircleShape,
-                                background = colors.surface,
-                                contentDescription = prompt,
-                            ) {
-                                Text(
-                                    text = prompt,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    style = DdType.chip,
-                                    color = colors.inkSecondary,
-                                    maxLines = 2,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }

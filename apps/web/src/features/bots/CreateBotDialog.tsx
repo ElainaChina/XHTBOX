@@ -3,8 +3,10 @@ import { useI18n } from "../../i18n";
 import { isElectronApp, pickWorkspaceDirectory } from "../../platform/bridge";
 import { useBotStore } from "../../stores/botStore";
 import { useConnectionStore } from "../../stores/connectionStore";
+import { useSettingsStore } from "../../stores/settingsStore";
 import { Button, Dialog, Input } from "../../ui";
 import { BrandIcon } from "../shared/BrandAssets";
+import { BotAvatarPicker } from "./BotAvatarPicker";
 
 export function CreateBotDialog({
   open,
@@ -21,11 +23,13 @@ export function CreateBotDialog({
 }) {
   const { t } = useI18n();
   const client = useConnectionStore((s) => s.client);
+  const dark = useSettingsStore((s) => s.dark);
   const createBot = useBotStore((s) => s.createBot);
 
   const [name, setName] = useState("");
   const [intro, setIntro] = useState("");
   const [dir, setDir] = useState("");
+  const [avatar, setAvatar] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,11 +43,13 @@ export function CreateBotDialog({
         name: name.trim() || undefined,
         intro: intro.trim() || undefined,
         dir: dir.trim() || undefined,
+        avatar: avatar || undefined,
         targetDeviceId: targetDeviceId || undefined,
       });
       setName("");
       setIntro("");
       setDir("");
+      setAvatar("");
       onOpenChange(false);
       onCreated(created.id);
     } catch (err) {
@@ -60,6 +66,16 @@ export function CreateBotDialog({
       title={targetDeviceName ? `${t("bot.createTitle")} · ${targetDeviceName}` : t("bot.createTitle")}
     >
       <form className="space-y-3.5" onSubmit={(e) => void handleCreate(e)}>
+        <BotAvatarPicker
+          value={avatar || null}
+          fallbackName={name.trim() || "Bot"}
+          isRemote={Boolean(targetDeviceId)}
+          dark={dark}
+          hasExplicitAvatar={Boolean(avatar)}
+          onChange={setAvatar}
+          onReset={() => setAvatar("")}
+        />
+
         <div className="space-y-1">
           <label className="block text-[12.5px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
             {t("bot.nameLabel")}

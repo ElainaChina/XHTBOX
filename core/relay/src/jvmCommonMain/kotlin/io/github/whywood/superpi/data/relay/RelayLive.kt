@@ -81,16 +81,12 @@ class RelayLive(
     private val onRemoteMemoryChanged: (Long) -> Unit = {},
     private val platform: String = "android",
     private val osTag: String = "",
+    private val profileApi: RelayProfileApi = RelayClient(platform = platform, appVersion = appVersion),
 ) {
     private val socket = RelaySocket(scope, io)
     private val mutex = Mutex()
     private val devicesMutex = Mutex()
     private val calls = RemoteCallTracker()
-    private val avatarCacheLock = Any()
-    private val avatarCache = object : LinkedHashMap<String, String>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
-            size > MAX_AVATAR_CACHE
-    }
     private val server = RemoteAgentServer(
         host = host,
         bots = ::bots,
@@ -118,6 +114,37 @@ class RelayLive(
 
     private val _relayCapabilities = MutableStateFlow<List<String>>(emptyList())
     val relayCapabilities: StateFlow<List<String>> = _relayCapabilities.asStateFlow()
+
+    private val _superHost = MutableStateFlow<RelaySuperHostInfo?>(null)
+    val superHost: StateFlow<RelaySuperHostInfo?> = _superHost.asStateFlow()
+
+    private val _superHostEvents = MutableSharedFlow<RelaySuperHostChangedEvent>(extraBufferCapacity = 32)
+    val superHostEvents: SharedFlow<RelaySuperHostChangedEvent> = _superHostEvents.asSharedFlow()
+
+    private val _userProfile = MutableStateFlow<RelayUserProfile?>(null)
+    val userProfile: StateFlow<RelayUserProfile?> = _userProfile.asStateFlow()
+
+    @Volatile
+    private var superServer: RemoteSuperServer? = null
+
+    fun attachSuperServer(server: RemoteSuperServer?) {
+        superServer = server
+        if (started && account != null) {
+            scope.launch(io) { reconcile() }
+        }
+    }
+
+    fun currentAccount(): RelayAccount? = account
+
+    fun sendRawFrame(frame: JsonObject): Boolean = send(frame)
+
+    fun updateSuperHostFromHttp(info: RelaySuperHostInfo?, reason: String = "switch") {
+        val prev = _superHost.value
+        _superHost.value = info
+        if (prev != info) {
+            _superHostEvents.tryEmit(RelaySuperHostChangedEvent(info, reason))
+        }
+    }
 
     val remoteBots: StateFlow<List<RemoteBot>> = combine(_devices, _state) { devices, state ->
         val linked = state == RelayLiveState.Online
@@ -188,20 +215,25 @@ class RelayLive(
     private fun launchCollectors(collectorScope: CoroutineScope) {
         collectorScope.launch {
             var hydrated = false
+            var hydratedAccountId: String? = null
             accounts.account.collect { value ->
                 val previous = account
                 account = value
-                if (value != null && !hydrated) {
+                if (value != null && (!hydrated || hydratedAccountId != value.accountId)) {
                     hydrated = true
+                    hydratedAccountId = value.accountId
                     val cached = runCatching { accounts.readDevices() }.getOrDefault(emptyList())
                     if (cached.isNotEmpty()) {
                         devicesMutex.withLock {
-                            if (_devices.value.isEmpty() && started && account != null) {
+                            if (_devices.value.isEmpty() && started && account?.accountId == value.accountId) {
                                 _devices.value = cached
                             }
                         }
                     }
                 } else if (value == null && previous != null) {
+                    hydrated = false
+                    hydratedAccountId = null
+                    _userProfile.value = null
                     devicesMutex.withLock {
                         _devices.value = emptyList()
                     }
@@ -230,12 +262,41 @@ class RelayLive(
         _streamClosures.tryEmit(RemoteStreamClosed.TransportDisconnected)
         _relayCapabilities.value = emptyList()
         _devices.value = emptyList()
+        _userProfile.value = null
         _state.value = RelayLiveState.Disabled
     }
 
     fun reconnectNow(forceCycle: Boolean = false) {
         if (!started || account == null) return
         socket.reconnectNow(forceCycle = forceCycle)
+    }
+
+    suspend fun updateUserProfile(
+        nickname: String? = null,
+        avatarDataUrl: String? = null,
+        clearAvatar: Boolean = false,
+        updatedAt: Long = System.currentTimeMillis(),
+    ): Result<RelayUserProfile> {
+        val currentAccount = account ?: return Result.failure(IllegalStateException("Relay is not paired"))
+        val token = accounts.token() ?: return Result.failure(IllegalStateException("Missing relay token"))
+        val normalizedAvatar = when {
+            clearAvatar -> null
+            avatarDataUrl != null -> AvatarCodec.normalizeToDataUrl(avatarDataUrl)
+                ?: return Result.failure(IllegalArgumentException("Invalid avatar image"))
+            else -> null
+        }
+        return runCatching {
+            val saved = profileApi.updateUserProfile(
+                account = currentAccount,
+                token = token,
+                nickname = nickname,
+                avatarDataUrl = normalizedAvatar,
+                clearAvatar = clearAvatar,
+                updatedAt = updatedAt,
+            )
+            _userProfile.value = saved
+            saved
+        }
     }
 
     fun refreshBots() {
@@ -549,46 +610,16 @@ class RelayLive(
             skills = enabledSkills,
             plugins = enabledPlugins,
             mcpServers = enabledMcp,
-            screenTools = policy.screenTools && inventory.screenToolsReady,
-            miniappTools = policy.miniappTools,
+            screenTools = inventory.screenToolsSupported && policy.screenTools && inventory.screenToolsReady,
+            miniappTools = inventory.miniappToolsSupported && policy.miniappTools,
+            browserTools = inventory.browserToolsSupported && inventory.browserToolsReady &&
+                policy.effectiveBrowserTools(defaultEnabled = true),
             memoryScope = policy.effectiveMemoryScope().wire,
             memoryDispatch = policy.effectiveMemoryDispatch(isHome = workspace.isHome),
         )
     }
 
-    private fun encodeBotAvatar(path: String?): String? {
-        val raw = path?.takeIf { it.isNotBlank() } ?: return null
-        if (raw.startsWith("data:image/") && raw.contains(";base64,")) {
-            return raw.takeIf { it.length <= MAX_AVATAR_DATA_URL_CHARS }
-        }
-        val file = File(raw)
-        if (!file.isFile) return null
-        val cacheKey = "${file.absolutePath}:${file.lastModified()}:${file.length()}"
-        synchronized(avatarCacheLock) {
-            avatarCache[cacheKey]?.let { return it }
-        }
-        val encoded = runCatching {
-            RelayImageCodec.encodeSquareAvatarDataUrl(file, MAX_AVATAR_PX, MAX_AVATAR_DATA_URL_CHARS)
-        }.getOrNull()
-        val resolved = encoded ?: if (file.length() in 1L..44_000L) {
-            val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
-            val mime = RelayFrames.detectImageMime(bytes)
-            if (mime != null && mime != "image/gif") {
-                val fallback = "data:$mime;base64," + Base64.getEncoder().encodeToString(bytes)
-                fallback.takeIf { it.length <= MAX_AVATAR_DATA_URL_CHARS }
-            } else {
-                null
-            }
-        } else {
-            null
-        }
-        if (resolved != null) {
-            synchronized(avatarCacheLock) {
-                avatarCache[cacheKey] = resolved
-            }
-        }
-        return resolved
-    }
+    private fun encodeBotAvatar(path: String?): String? = AvatarCodec.normalizeToDataUrl(path)
 
     private fun send(frame: JsonObject): Boolean = socket.send(frame.toString())
 
@@ -603,7 +634,9 @@ class RelayLive(
             if (!started || runEpoch.get() != expectedEpoch || current == null || token == null) {
                 socket.stop()
                 server.reset()
+                superServer?.reset()
                 _relayCapabilities.value = emptyList()
+                _superHost.value = null
                 pendingOnline = false
                 helloApplied = false
                 _state.value = RelayLiveState.Disabled
@@ -663,6 +696,7 @@ class RelayLive(
         _streamClosures.tryEmit(RemoteStreamClosed.TransportDisconnected)
         if (value == RelaySocketState.Unauthorized || value == RelaySocketState.Stopped) {
             server.reset()
+            superServer?.reset()
         }
         _state.value = when (value) {
             RelaySocketState.Stopped -> if (!started || account == null) {
@@ -682,6 +716,8 @@ class RelayLive(
         when (frame) {
             is RelayServerFrame.HelloOk -> {
                 _relayCapabilities.value = frame.capabilities
+                _superHost.value = frame.superHost
+                _userProfile.value = frame.profile
                 val currentAccount = account
                 val self = currentAccount?.deviceId
                 val selfDevice = frame.devices.firstOrNull { it.deviceId == self }
@@ -727,6 +763,7 @@ class RelayLive(
                 }
                 if (!frame.online) {
                     server.onPeerOffline(frame.deviceId)
+                    superServer?.onPeerOffline(frame.deviceId)
                     _streamClosures.tryEmit(RemoteStreamClosed.PeerOffline(frame.deviceId))
                 }
                 devicesMutex.withLock {
@@ -740,16 +777,24 @@ class RelayLive(
             }
 
             is RelayServerFrame.MemoryChanged -> onRemoteMemoryChanged(frame.version)
+            is RelayServerFrame.SuperHostChanged -> {
+                _superHost.value = frame.superHost
+                if (!_superHostEvents.tryEmit(RelaySuperHostChangedEvent(frame.superHost, frame.reason))) {
+                    scope.launch { _superHostEvents.emit(RelaySuperHostChangedEvent(frame.superHost, frame.reason)) }
+                }
+            }
+            is RelayServerFrame.ProfileChanged -> {
+                _userProfile.value = frame.profile
+            }
             is RelayServerFrame.SyncEvent -> {
                 val syncEvent = frame.toEvent()
                 if (!_syncEvents.tryEmit(syncEvent)) {
                     scope.launch { _syncEvents.emit(syncEvent) }
                 }
             }
-            is RelayServerFrame.Route -> if (_allowRemote.value) {
-                scope.launch(io) { server.handle(frame) }
-            } else {
-                val code = if (frame.method.startsWith("session.") ||
+            is RelayServerFrame.Route -> if (!_allowRemote.value) {
+                val code = if (frame.method.startsWith("super.") ||
+                    frame.method.startsWith("session.") ||
                     frame.method.startsWith("file.") ||
                     frame.method.startsWith("worker.") ||
                     frame.method == "bot.create" ||
@@ -771,10 +816,20 @@ class RelayLive(
                     "bot_not_found"
                 }
                 send(RelayFrames.routeError(frame.id, code, "remote use is disabled on this device"))
+            } else if (frame.method.startsWith("super.")) {
+                val handler = superServer
+                if (handler != null) {
+                    scope.launch(io) { handler.handle(frame) }
+                } else {
+                    send(RelayFrames.routeError(frame.id, "not_found", "super host is not available on this device"))
+                }
+            } else {
+                scope.launch(io) { server.handle(frame) }
             }
             is RelayServerFrame.RouteOk -> calls.settle(frame.id, RemoteCallOutcome.Ok(frame.result))
             is RelayServerFrame.RouteError -> {
                 server.onRouteRejected(frame.id)
+                superServer?.onRouteRejected(frame.id)
                 _streamClosures.tryEmit(RemoteStreamClosed.RouteRejected(frame.id, frame.code, frame.message))
                 calls.settle(
                     frame.id,
@@ -797,9 +852,6 @@ class RelayLive(
         private const val CALL_TIMEOUT_MILLIS = 15_000L
         private const val REMOTE_EVENT_BUFFER = 2_048
         private const val SYNC_EVENT_BUFFER = 256
-        private const val MAX_AVATAR_PX = 128
-        private const val MAX_AVATAR_DATA_URL_CHARS = 60_000
-        private const val MAX_AVATAR_CACHE = 32
         private const val CAPABILITY_BOT_SESSIONS = "bot-sessions"
         private const val CAPABILITY_SYNC_EVENTS = "sync-events"
         private const val CAPABILITY_SUPER_WORKER = "super-worker"

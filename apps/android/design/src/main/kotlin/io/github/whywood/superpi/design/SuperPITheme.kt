@@ -67,7 +67,7 @@ data class SuperPIColors(
     val userBubbleBorder: Color = hairline,
 ) {
     val onUserBubble: Color get() = ink
-    val signal: Color get() = if (dark) Color(0xFFFF5A4F) else Color(0xFFE5483F)
+    val signal: Color get() = if (dark) Color(0xFF8CA8F8) else Color(0xFF2B62B8)
     val surfaceRim: Color get() = if (dark) Color(0x14FFFFFF) else hairline.copy(alpha = 0.55f)
     val composerShadow: Color get() = if (dark) Color(0xFF000000) else Color(0xFF0B1220)
 }

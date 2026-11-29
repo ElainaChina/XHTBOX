@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.whywood.superpi.R
 import io.github.whywood.superpi.ui.common.rememberAvatarBitmap
 import io.github.whywood.superpi.data.PersonalizationStore
@@ -75,14 +76,18 @@ fun PersonalizationScreen(
     onBack: () -> Unit,
     onSave: (PersonalizationUi) -> Unit,
     modifier: Modifier = Modifier,
+    onAvatarUpdated: (dataUrl: String?, cleared: Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = superPiColors()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val avatarStore = remember(context) { ProfileAvatarStore(context) }
+    val storeRevision by ProfileAvatarStore.revision.collectAsStateWithLifecycle(
+        initialValue = ProfileAvatarStore.revision.value,
+    )
     var avatarStamp by remember { mutableLongStateOf(avatarStore.current()?.lastModified() ?: 0L) }
-    val avatarFile = remember(avatarStamp) { avatarStore.current() }
-    val avatarBitmap by rememberAvatarBitmap("personalization:$avatarStamp") { avatarStore.load() }
+    val avatarFile = remember(avatarStamp, storeRevision) { avatarStore.current() }
+    val avatarBitmap by rememberAvatarBitmap("personalization:$avatarStamp:$storeRevision") { avatarStore.load() }
     val avatarFailedText = stringResource(R.string.personalization_avatar_failed)
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -90,6 +95,10 @@ fun PersonalizationScreen(
             val saved = withContext(Dispatchers.IO) { avatarStore.save(uri) }
             if (saved) {
                 avatarStamp = avatarStore.current()?.lastModified() ?: 0L
+                val encoded = withContext(Dispatchers.IO) { avatarStore.toDataUrl() }
+                if (encoded != null) {
+                    onAvatarUpdated(encoded, false)
+                }
             } else {
                 Toast.makeText(context, avatarFailedText, Toast.LENGTH_SHORT).show()
             }
@@ -100,6 +109,7 @@ fun PersonalizationScreen(
             val cleared = withContext(Dispatchers.IO) { avatarStore.clear() }
             if (cleared) {
                 avatarStamp = avatarStore.current()?.lastModified() ?: 0L
+                onAvatarUpdated(null, true)
             } else {
                 Toast.makeText(context, avatarFailedText, Toast.LENGTH_SHORT).show()
             }

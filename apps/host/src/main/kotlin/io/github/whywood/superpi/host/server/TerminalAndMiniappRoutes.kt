@@ -36,7 +36,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,7 +179,7 @@ internal fun Route.installTerminalAndMiniappRoutes(
         call.response.header(HttpHeaders.Connection, "keep-alive")
         call.response.header("X-Accel-Buffering", "no")
         call.respondBytesWriter(contentType = ContentType.Text.EventStream) {
-            val outbound = Channel<String>(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+            val outbound = Channel<String>(capacity = 256, onBufferOverflow = BufferOverflow.SUSPEND)
             controller.ptySessionManager.attachSubscriber(termId)
             try {
                 coroutineScope {
@@ -219,19 +219,16 @@ internal fun Route.installTerminalAndMiniappRoutes(
                             }
                         }
                         val collectorJob = launch {
-                            var exited = false
-                            flow.takeWhile { !exited }.collect { ev: TerminalEvent ->
+                            flow.transformWhile { ev ->
+                                emit(ev)
+                                ev.type != "exit"
+                            }.collect { ev: TerminalEvent ->
                                 val payload = termJson.encodeToString(
                                     TerminalStreamFrame.serializer(),
                                     TerminalStreamFrame(type = ev.type, data = ev.data, exitCode = ev.exitCode),
                                 )
                                 val frame = "event: ${ev.type}\ndata: $payload\n\n"
-                                if (ev.type == "exit") {
-                                    outbound.send(frame)
-                                    exited = true
-                                } else {
-                                    outbound.trySend(frame)
-                                }
+                                outbound.send(frame)
                             }
                             heartbeatJob.cancel()
                             outbound.close()

@@ -61,6 +61,7 @@ import io.github.whywood.superpi.design.DdIconButton
 import io.github.whywood.superpi.design.DdIcons
 import io.github.whywood.superpi.design.DdType
 import io.github.whywood.superpi.design.LocalDdMotionEnabled
+import io.github.whywood.superpi.design.LocalDdThemeVisualFamily
 import io.github.whywood.superpi.design.superPiColors
 import io.github.whywood.superpi.runtime.AssistantStep
 import io.github.whywood.superpi.runtime.PendingQuestion
@@ -89,6 +90,8 @@ internal fun AssistantOverlayPanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = superPiColors()
+    val family = LocalDdThemeVisualFamily.current
+    val glowPalette = remember(family, colors) { resolveOverlayGlowPalette(family, colors) }
     val context = LocalContext.current
     val density = LocalDensity.current
     val chatDensity = remember(density, config.chatFontScale) {
@@ -219,16 +222,16 @@ internal fun AssistantOverlayPanel(
                 elevation = 12.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = if (colors.dark) Color(0xFF071426) else Color(0x332563EB),
-                spotColor = if (colors.dark) Color(0x4D0B2A4A) else Color(0x6638BDF8),
+                ambientColor = glowPalette.shadowAmbient,
+                spotColor = glowPalette.shadowSpot,
             )
             .clip(shape)
             .background(colors.surface)
             .then(
                 if (colors.paper.luminance() < 0.5f) {
-                    Modifier.border(1.dp, colors.ink.copy(alpha = 0.08f), shape)
+                    Modifier.border(0.75.dp, Color.White.copy(alpha = 0.06f), shape)
                 } else {
-                    Modifier.border(1.dp, colors.accent.copy(alpha = 0.18f), shape)
+                    Modifier.border(0.75.dp, colors.hairline.copy(alpha = 0.45f), shape)
                 },
             )
             .pointerInput(Unit) { detectTapGestures { } },

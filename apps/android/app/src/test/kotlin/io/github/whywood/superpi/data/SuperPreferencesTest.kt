@@ -19,7 +19,7 @@ class SuperPreferencesTest {
 
         assertEquals(0, normalizeSuperStallTimeoutMinutes(0))
         assertEquals(15, normalizeSuperStallTimeoutMinutes(15))
-        assertEquals(30, normalizeSuperStallTimeoutMinutes(99))
+        assertEquals(60, normalizeSuperStallTimeoutMinutes(99))
 
         assertEquals(0, normalizeSuperQuestionTimeoutMinutes(0))
         assertEquals(5, normalizeSuperQuestionTimeoutMinutes(5))

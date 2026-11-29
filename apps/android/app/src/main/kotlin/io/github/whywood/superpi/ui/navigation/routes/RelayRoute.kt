@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.whywood.superpi.core.AppDependencies
+import io.github.whywood.superpi.runtime.SuperHostMode
 import io.github.whywood.superpi.ui.relay.RelayScreen
 
 @Composable
@@ -17,14 +18,23 @@ internal fun RelayRoute(
     val liveState by dependencies.relayLive.state.collectAsStateWithLifecycle()
     val allowRemote by dependencies.relayLive.allowRemote.collectAsStateWithLifecycle()
     val devices by dependencies.relayLive.devices.collectAsStateWithLifecycle()
+    val superHost by dependencies.relayLive.superHost.collectAsStateWithLifecycle()
+    val hostStatus by dependencies.superRuntime.hostStatus.collectAsStateWithLifecycle()
     val syncState by dependencies.relayMemorySync.state.collectAsStateWithLifecycle()
     val model = Build.MODEL.orEmpty().trim()
+    val selfDeviceId = state.account?.deviceId
+    val isSelfActiveSuperHost = selfDeviceId != null && (
+        superHost?.deviceId == selfDeviceId ||
+            (hostStatus.mode == SuperHostMode.LOCAL_HOST && hostStatus.hostDeviceId == selfDeviceId)
+        )
 
     RelayScreen(
         state = state,
         liveState = liveState,
         allowRemote = allowRemote,
         devices = devices,
+        superHostDeviceId = superHost?.deviceId,
+        isSelfActiveSuperHost = isSelfActiveSuperHost,
         defaultDeviceName = remember(model) { model.ifEmpty { "Android" } },
         syncState = syncState,
         onBack = onBack,

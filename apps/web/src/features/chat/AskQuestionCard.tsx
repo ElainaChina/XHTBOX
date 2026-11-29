@@ -23,10 +23,7 @@ function splitRecommendedLabel(raw: string): { clean: string; recommended: boole
 export function AnsweredAskCard({ entries }: { entries: AnsweredQuestionEntry[] }) {
   const { t } = useI18n();
   return (
-    <div
-      className="my-2.5 space-y-2 pt-2.5"
-      style={{ borderTop: "1px solid var(--pi-hairline)" }}
-    >
+    <div className="my-2.5 space-y-2 rounded-[10px] px-3.5 py-2.5" style={{ background: "var(--pi-paper)" }}>
       {entries.map((entry) => (
         <div key={entry.id} className="space-y-1">
           <div className="flex items-baseline justify-between gap-3">
@@ -159,10 +156,10 @@ export function AskQuestionCard({
 
   return (
     <div
-      className="my-3 rounded-[16px] p-4"
+      className="my-3.5 rounded-[14px] p-4"
       style={{
-        background: "var(--pi-chrome)",
-        border: "1px solid var(--pi-canvas-border)",
+        background: "var(--pi-surface)",
+        boxShadow: "0 2px 14px -6px rgba(15, 23, 42, 0.1), 0 0 0 1px var(--pi-canvas-border)",
       }}
     >
       <div className="flex items-center justify-between gap-2 pb-2">

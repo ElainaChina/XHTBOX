@@ -13,7 +13,11 @@ import io.github.whywood.superpi.sdk.coding.session.SessionManager
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -1036,6 +1040,61 @@ class LocalControlServerApiTest {
             assertEquals(200, resp.code)
             val obj = json.parseToJsonElement(resp.body.string()).jsonObject
             assertEquals("super:router", obj["sessionId"]!!.jsonPrimitive.content)
+        }
+    }
+
+    @Test
+    fun superHostStatusModelsAndStateEndpointsExposeStandaloneMode(): Unit = runBlocking {
+        val port = server.start()
+
+        http.newCall(authReq(port, "/api/v1/super/host").get().build()).execute().use { resp ->
+            assertEquals(200, resp.code)
+            val obj = json.parseToJsonElement(resp.body.string()).jsonObject
+            val status = obj["status"]!!.jsonObject
+            assertEquals("local_standalone", status["mode"]!!.jsonPrimitive.content)
+            assertTrue(obj["candidates"]!!.jsonArray.isEmpty())
+        }
+
+        http.newCall(authReq(port, "/api/v1/super/state").get().build()).execute().use { resp ->
+            assertEquals(200, resp.code)
+            val obj = json.parseToJsonElement(resp.body.string()).jsonObject
+            assertEquals("local_standalone", obj["hostStatus"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+        }
+
+        http.newCall(authReq(port, "/api/v1/super/models").get().build()).execute().use { resp ->
+            assertEquals(200, resp.code)
+            val arr = json.parseToJsonElement(resp.body.string()).jsonArray
+            assertTrue(arr.size >= 0)
+        }
+
+        val switchReq = authReq(port, "/api/v1/super/host")
+            .put("""{"targetDeviceId":"dev-missing"}""".toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(switchReq).execute().use { resp ->
+            assertTrue(resp.code in 400..499)
+        }
+    }
+
+    @Test
+    fun remoteWorkspaceDeleteEmitsDevicesChangedAndUpdatesBotList(): Unit = runBlocking {
+        val port = server.start()
+        val created = controller.runtimeHost.createWorkspace("RemoteSyncBot")
+
+        val changedDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000L) {
+                controller.relayDevicesChangedFlow.first { it == "local_bots" }
+            }
+        }
+
+        controller.runtimeHost.deleteWorkspace(created.id)
+        assertEquals("local_bots", changedDeferred.await())
+
+        http.newCall(authReq(port, "/api/v1/bots").get().build()).execute().use { resp ->
+            assertEquals(200, resp.code)
+            val ids = json.parseToJsonElement(resp.body.string()).jsonArray.map {
+                it.jsonObject["id"]!!.jsonPrimitive.content
+            }
+            assertFalse(created.id in ids)
         }
     }
 }

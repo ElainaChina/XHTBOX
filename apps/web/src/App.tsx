@@ -1,4 +1,4 @@
-import { Component, lazy, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Component, lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   IconFolder,
   IconGitBranch,
@@ -9,11 +9,16 @@ import { OnboardingFlow } from "./features/onboarding/OnboardingFlow";
 import { AppShell } from "./features/shell/AppShell";
 import { ConnectionScreen } from "./features/shell/ConnectionScreen";
 import { I18nContext, translate } from "./i18n";
+import { applyUiStyleAttribute, isMockMode, useDesignPreviewStore } from "./mock/designPreviewStore";
 import { isElectronApp } from "./platform/bridge";
 import { useConnectionStore } from "./stores/connectionStore";
 import { useSettingsStore } from "./stores/settingsStore";
 import { Button, TooltipProvider } from "./ui";
 import { registerWorkbenchPanel } from "./workbench/registry";
+
+const DevDesignBar = import.meta.env.DEV
+  ? lazy(() => import("./mock/DevDesignBar"))
+  : null;
 
 registerWorkbenchPanel({
   id: "files",
@@ -135,8 +140,14 @@ export default function App() {
   const applyLocalTheme = useSettingsStore((s) => s.applyLocalTheme);
   const providers = useSettingsStore((s) => s.providers);
   const settingsLoaded = useSettingsStore((s) => s.hostSettings !== null);
+  const uiStyle = useDesignPreviewStore((s) => s.uiStyle);
+  const mockPreviewActive = isMockMode();
 
   const [onboardingDone, setOnboardingDone] = useState<boolean>(readOnboardingCompleted);
+
+  useEffect(() => {
+    applyUiStyleAttribute(uiStyle);
+  }, [uiStyle]);
 
   const isElectron = Boolean(desktopEnv?.isElectron) || isElectronApp();
   const hasConfiguredProvider = useMemo(
@@ -200,6 +211,11 @@ export default function App() {
               onRetry={() => void reconnect()}
               onSubmitToken={(tok) => void submitBrowserToken(tok)}
             />
+          )}
+          {DevDesignBar && mockPreviewActive && status === "live" && (
+            <Suspense fallback={null}>
+              <DevDesignBar />
+            </Suspense>
           )}
         </I18nContext.Provider>
       </TooltipProvider>

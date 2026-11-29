@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +24,10 @@ import io.github.whywood.superpi.data.UiPreferences
 import io.github.whywood.superpi.data.update.releaseOrNull
 import io.github.whywood.superpi.runtime.MemoryModelMode
 import io.github.whywood.superpi.runtime.MemorySettings
+import io.github.whywood.superpi.runtime.SuperHostCandidate
+import io.github.whywood.superpi.runtime.SuperHostMode
+import io.github.whywood.superpi.runtime.SuperRuntimeSettings
+import io.github.whywood.superpi.runtime.SuperSwitchHostResult
 import io.github.whywood.superpi.runtime.host.HostAccess
 import io.github.whywood.superpi.runtime.memory.MemoryModelTier
 import io.github.whywood.superpi.service.AgentService
@@ -41,6 +46,7 @@ import io.github.whywood.superpi.ui.settings.SuperSettingsScreen
 import io.github.whywood.superpi.ui.settings.ThemeScreen
 import io.github.whywood.superpi.ui.navigation.AppDestination
 import io.github.whywood.superpi.ui.workspaces.AgentsDocSheet
+import io.github.whywood.superpi.ui.workspaces.RemoteAgentsDocSheet
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,56 +136,257 @@ internal fun SuperSettingsRoute(
     val preferences by dependencies.appPreferences.preferences.collectAsStateWithLifecycle(
         initialValue = UiPreferences(),
     )
+    val hostStatus by dependencies.superRuntime.hostStatus.collectAsStateWithLifecycle()
+    val hostCandidates by dependencies.superHostCandidates.collectAsStateWithLifecycle()
+    var remoteSettings by remember { mutableStateOf<SuperRuntimeSettings?>(null) }
+    var remoteSettingsError by remember { mutableStateOf<String?>(null) }
+    var remoteReloadEpoch by remember { mutableIntStateOf(0) }
+    var switchingHost by remember { mutableStateOf(false) }
+    var hostError by remember { mutableStateOf<String?>(null) }
+    var busyConfirmTarget by remember { mutableStateOf<Pair<SuperHostCandidate, String>?>(null) }
     var showInstructions by rememberSaveable { mutableStateOf(false) }
     val routerWorkspaceCwd = remember(dependencies.agentDir) {
         File(dependencies.agentDir, "super/router/workspace").absolutePath
     }
+
+    LaunchedEffect(hostStatus.mode, hostStatus.hostDeviceId, hostStatus.epoch, remoteReloadEpoch) {
+        if (hostStatus.mode == SuperHostMode.REMOTE_CLIENT) {
+            remoteSettingsError = null
+            runCatching { dependencies.superRuntime.readSuperSettings() }.fold(
+                onSuccess = { loaded ->
+                    remoteSettings = loaded
+                    if (loaded == null) {
+                        remoteSettingsError = "Failed to load Orch settings from host"
+                    }
+                },
+                onFailure = { err ->
+                    remoteSettings = null
+                    remoteSettingsError = err.message?.takeIf { it.isNotBlank() } ?: "Failed to load Orch settings"
+                },
+            )
+        } else {
+            remoteSettings = null
+            remoteSettingsError = null
+        }
+    }
+
+    val effectivePreferences = remember(preferences, remoteSettings, hostStatus.mode) {
+        val remote = remoteSettings
+        if (hostStatus.mode == SuperHostMode.REMOTE_CLIENT && remote != null) {
+            preferences.copy(
+                superMaxConcurrentWorkers = remote.maxConcurrentWorkers,
+                superMaxSlotsPerBot = remote.maxSlotsPerBot,
+                superStallTimeoutMinutes = (remote.stallTimeoutMs / 60_000L).toInt(),
+                superQuestionTimeoutMinutes = (remote.questionTimeoutMs / 60_000L).toInt(),
+                superWorkerJobWake = remote.workerJobWake,
+                superCoalesceWindowMs = remote.coalesceWindowMs,
+                superReceiptMaxChars = remote.receiptMaxChars,
+                superIdleEvictMinutes = (remote.idleEvictMs / 60_000L).toInt(),
+                superWorkerCompactionOverrideEnabled = remote.workerCompactionOverrideEnabled,
+                superWorkerCompactionPercent = remote.workerCompactionTriggerPercent,
+            )
+        } else {
+            preferences
+        }
+    }
+
+    fun applySuperPatch(
+        localUpdate: suspend () -> Unit,
+        patch: io.github.whywood.superpi.runtime.SuperSettingsPatch,
+        transform: (SuperRuntimeSettings) -> SuperRuntimeSettings,
+    ) {
+        if (hostStatus.isReadOnlyOffline) return
+        if (hostStatus.mode == SuperHostMode.REMOTE_CLIENT) {
+            val previous = remoteSettings ?: return
+            val next = transform(previous).normalized()
+            remoteSettings = next
+            hostError = null
+            scope.launch {
+                runCatching { dependencies.superRuntime.patchSuperSettings(patch) }.fold(
+                    onSuccess = { saved ->
+                        if (saved != null) {
+                            remoteSettings = saved
+                        }
+                    },
+                    onFailure = { err ->
+                        remoteSettings = previous
+                        hostError = err.message?.takeIf { it.isNotBlank() }
+                    },
+                )
+            }
+        } else {
+            scope.launch { localUpdate() }
+        }
+    }
+
+    fun resetSuperDefaults() {
+        if (hostStatus.isReadOnlyOffline) return
+        if (hostStatus.mode == SuperHostMode.REMOTE_CLIENT) {
+            val previous = remoteSettings ?: return
+            val defaults = SuperRuntimeSettings().normalized()
+            remoteSettings = defaults
+            hostError = null
+            scope.launch {
+                runCatching { dependencies.superRuntime.updateSuperSettings(defaults) }.fold(
+                    onSuccess = { saved -> if (saved != null) remoteSettings = saved },
+                    onFailure = { err ->
+                        remoteSettings = previous
+                        hostError = err.message?.takeIf { it.isNotBlank() }
+                    },
+                )
+            }
+        } else {
+            scope.launch { dependencies.appPreferences.resetSuperDefaults() }
+        }
+    }
+
+    val settingsReadOnly = hostStatus.isReadOnlyOffline ||
+        (hostStatus.mode == SuperHostMode.REMOTE_CLIENT && (remoteSettings == null || remoteSettingsError != null))
+
     SuperSettingsScreen(
-        preferences = preferences,
+        preferences = effectivePreferences,
         onMaxConcurrentWorkersChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperMaxConcurrentWorkers(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperMaxConcurrentWorkers(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(maxConcurrentWorkers = value),
+                transform = { it.copy(maxConcurrentWorkers = value) },
+            )
         },
         onMaxSlotsPerBotChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperMaxSlotsPerBot(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperMaxSlotsPerBot(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(maxSlotsPerBot = value),
+                transform = { it.copy(maxSlotsPerBot = value) },
+            )
         },
         onStallTimeoutMinutesChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperStallTimeoutMinutes(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperStallTimeoutMinutes(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(stallTimeoutMs = value * 60_000L),
+                transform = { it.copy(stallTimeoutMs = value * 60_000L) },
+            )
         },
         onQuestionTimeoutMinutesChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperQuestionTimeoutMinutes(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperQuestionTimeoutMinutes(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(questionTimeoutMs = value * 60_000L),
+                transform = { it.copy(questionTimeoutMs = value * 60_000L) },
+            )
         },
         onWorkerJobWakeChange = { enabled ->
-            scope.launch { dependencies.appPreferences.setSuperWorkerJobWake(enabled) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperWorkerJobWake(enabled) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(workerJobWake = enabled),
+                transform = { it.copy(workerJobWake = enabled) },
+            )
         },
         onCoalesceWindowMsChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperCoalesceWindowMs(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperCoalesceWindowMs(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(coalesceWindowMs = value),
+                transform = { it.copy(coalesceWindowMs = value) },
+            )
         },
         onReceiptMaxCharsChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperReceiptMaxChars(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperReceiptMaxChars(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(receiptMaxChars = value),
+                transform = { it.copy(receiptMaxChars = value) },
+            )
         },
         onIdleEvictMinutesChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperIdleEvictMinutes(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperIdleEvictMinutes(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(idleEvictMs = value * 60_000L),
+                transform = { it.copy(idleEvictMs = value * 60_000L) },
+            )
         },
         onWorkerCompactionOverrideChange = { enabled ->
-            scope.launch { dependencies.appPreferences.setSuperWorkerCompactionOverrideEnabled(enabled) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperWorkerCompactionOverrideEnabled(enabled) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(workerCompactionOverrideEnabled = enabled),
+                transform = { it.copy(workerCompactionOverrideEnabled = enabled) },
+            )
         },
         onWorkerCompactionPercentChange = { value ->
-            scope.launch { dependencies.appPreferences.setSuperWorkerCompactionPercent(value) }
+            applySuperPatch(
+                localUpdate = { dependencies.appPreferences.setSuperWorkerCompactionPercent(value) },
+                patch = io.github.whywood.superpi.runtime.SuperSettingsPatch(workerCompactionTriggerPercent = value),
+                transform = { it.copy(workerCompactionTriggerPercent = value) },
+            )
         },
-        onResetDefaults = {
-            scope.launch { dependencies.appPreferences.resetSuperDefaults() }
-        },
+        onResetDefaults = ::resetSuperDefaults,
         onOpenInstructions = { showInstructions = true },
         onBack = onBack,
+        hostStatus = hostStatus,
+        hostCandidates = hostCandidates,
+        switchingHost = switchingHost,
+        hostError = hostError ?: remoteSettingsError,
+        onDismissHostError = {
+            hostError = null
+            remoteSettingsError = null
+            if (remoteSettings == null && hostStatus.mode == SuperHostMode.REMOTE_CLIENT) {
+                remoteReloadEpoch += 1
+            }
+        },
+        readOnlyControls = settingsReadOnly,
+        onSwitchHost = { targetDeviceId, abortIfBusy ->
+            if (!switchingHost) {
+                switchingHost = true
+                hostError = null
+                scope.launch {
+                    try {
+                        when (val result = dependencies.switchSuperHost(targetDeviceId, abortIfBusy)) {
+                            is SuperSwitchHostResult.Switched -> {
+                                busyConfirmTarget = null
+                            }
+                            is SuperSwitchHostResult.NeedsBusyConfirmation -> {
+                                val target = hostCandidates.firstOrNull { it.deviceId == targetDeviceId }
+                                if (target != null) {
+                                    busyConfirmTarget = target to result.hostDeviceName
+                                }
+                            }
+                            is SuperSwitchHostResult.Failed -> {
+                                hostError = result.message
+                            }
+                        }
+                    } finally {
+                        switchingHost = false
+                    }
+                }
+            }
+        },
+        busyConfirmTarget = busyConfirmTarget,
+        onDismissBusyConfirm = { busyConfirmTarget = null },
     )
     if (showInstructions) {
-        AgentsDocSheet(
-            cwd = routerWorkspaceCwd,
-            agentDocStore = dependencies.agentDocStore,
-            onSaved = {},
-            onDismiss = { showInstructions = false },
-            noteRes = R.string.super_agents_doc_note,
-        )
+        if (hostStatus.mode == SuperHostMode.REMOTE_CLIENT) {
+            RemoteAgentsDocSheet(
+                botName = "Orch",
+                deviceName = hostStatus.hostDeviceName.ifBlank { "Orch" },
+                loadContent = {
+                    runCatching {
+                        dependencies.superRuntime.readSuperInstructions()
+                            ?: throw IllegalStateException("Failed to load Orch instructions")
+                    }
+                },
+                saveContent = { content ->
+                    runCatching {
+                        dependencies.superRuntime.writeSuperInstructions(content)
+                        content
+                    }
+                },
+                onDismiss = { showInstructions = false },
+            )
+        } else {
+            AgentsDocSheet(
+                cwd = routerWorkspaceCwd,
+                agentDocStore = dependencies.agentDocStore,
+                onSaved = {},
+                onDismiss = { showInstructions = false },
+                noteRes = R.string.super_agents_doc_note,
+            )
+        }
     }
 }
 
@@ -362,7 +569,34 @@ internal fun PersonalizationRoute(dependencies: AppDependencies, scope: Coroutin
     PersonalizationScreen(
         value = value,
         onBack = onBack,
-        onSave = { next -> scope.launch { dependencies.personalizationStore.save(next) } },
+        onSave = { next ->
+            scope.launch {
+                val nicknameChanged = next.nickname.trim() != value.nickname.trim()
+                val ts = if (nicknameChanged) {
+                    maxOf(System.currentTimeMillis(), value.profileUpdatedAt + 1L)
+                } else {
+                    value.profileUpdatedAt
+                }
+                dependencies.personalizationStore.save(next.copy(profileUpdatedAt = ts))
+                if (nicknameChanged) {
+                    dependencies.relayLive.updateUserProfile(
+                        nickname = next.nickname.trim(),
+                        updatedAt = ts,
+                    )
+                }
+            }
+        },
+        onAvatarUpdated = { dataUrl, cleared ->
+            scope.launch {
+                val ts = maxOf(System.currentTimeMillis(), value.profileUpdatedAt + 1L)
+                dependencies.personalizationStore.touchProfileUpdatedAt(ts)
+                dependencies.relayLive.updateUserProfile(
+                    avatarDataUrl = dataUrl,
+                    clearAvatar = cleared,
+                    updatedAt = ts,
+                )
+            }
+        },
     )
 }
 

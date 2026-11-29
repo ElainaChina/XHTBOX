@@ -258,6 +258,7 @@ class LocalControlServer(
                                     deviceId = account?.deviceId,
                                     deviceName = account?.deviceName,
                                     allowRemote = controller.relayStore.readAllowRemote(),
+                                    superHostDeviceId = if (controller.isRelayLiveInitialized) controller.relayLive.superHost.value?.deviceId else null,
                                 ),
                             )
                         }

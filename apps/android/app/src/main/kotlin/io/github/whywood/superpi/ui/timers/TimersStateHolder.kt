@@ -5,11 +5,19 @@ import io.github.whywood.superpi.runtime.ConversationQueries
 import io.github.whywood.superpi.runtime.ConversationSummary
 import io.github.whywood.superpi.runtime.NewTimer
 import io.github.whywood.superpi.runtime.RuntimeWorkspace
+import io.github.whywood.superpi.runtime.SuperHostMode
 import io.github.whywood.superpi.runtime.SuperRuntime
+import io.github.whywood.superpi.runtime.SuperTimerItem
+import io.github.whywood.superpi.runtime.SuperTimerSaveRequest
 import io.github.whywood.superpi.runtime.Timer
 import io.github.whywood.superpi.runtime.TimerDeliveryException
+import io.github.whywood.superpi.runtime.TimerError
 import io.github.whywood.superpi.runtime.TimerPatch
 import io.github.whywood.superpi.runtime.TimerService
+import io.github.whywood.superpi.runtime.TimerTrigger
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -70,20 +78,81 @@ internal class TimerServiceDataSource(
     private val superRuntime: SuperRuntime? = null,
     private val superMode: Boolean = false,
 ) : TimersDataSource {
-    override val timers: StateFlow<List<Timer>> get() = service.timers
+    private val remoteTimers = MutableStateFlow<List<Timer>>(emptyList())
 
-    override suspend fun list(): List<Timer> = service.list()
+    private fun isRemoteSuperHost(): Boolean {
+        if (!superMode) return false
+        val mode = superRuntime?.hostStatus?.value?.mode ?: return false
+        return mode != SuperHostMode.LOCAL_STANDALONE && mode != SuperHostMode.LOCAL_HOST
+    }
 
-    override suspend fun create(newTimer: NewTimer): Timer = service.create(newTimer)
+    override val timers: StateFlow<List<Timer>>
+        get() = if (isRemoteSuperHost()) remoteTimers else service.timers
 
-    override suspend fun update(id: String, patch: TimerPatch): Timer? = service.update(id, patch)
+    override suspend fun list(): List<Timer> {
+        if (!isRemoteSuperHost()) return service.list()
+        val list = superRuntime!!.listSuperTimers().map { it.toTimer() }
+        remoteTimers.value = list
+        return list
+    }
 
-    override suspend fun delete(id: String): Boolean = service.delete(id)
+    override suspend fun create(newTimer: NewTimer): Timer {
+        if (!isRemoteSuperHost()) return service.create(newTimer)
+        val req = newTimer.trigger.toSaveRequest(
+            name = newTimer.name,
+            prompt = newTimer.prompt,
+            enabled = newTimer.enabled,
+            sessionId = newTimer.sessionId.ifBlank { SuperRuntime.SUPER_THREAD_SESSION_ID },
+        )
+        val saved = superRuntime!!.saveSuperTimer(null, req)
+            ?: throw IllegalStateException("Failed to create Super timer")
+        val timer = saved.toTimer()
+        remoteTimers.value = (remoteTimers.value.filterNot { it.id == timer.id } + timer)
+        return timer
+    }
 
-    override suspend fun runNow(id: String): Result<Unit> = service.runNow(id)
+    override suspend fun update(id: String, patch: TimerPatch): Timer? {
+        if (!isRemoteSuperHost()) return service.update(id, patch)
+        val sr = superRuntime!!
+        val saved = if (patch.name == null && patch.prompt == null && patch.trigger == null && patch.enabled != null) {
+            sr.toggleSuperTimer(id, patch.enabled!!)
+        } else {
+            val existing = remoteTimers.value.firstOrNull { it.id == id }
+                ?: runCatching { list().firstOrNull { it.id == id } }.getOrNull()
+                ?: return null
+            val mergedTrigger = patch.trigger ?: existing.trigger
+            val req = mergedTrigger.toSaveRequest(
+                name = patch.name ?: existing.name,
+                prompt = patch.prompt ?: existing.prompt,
+                enabled = patch.enabled ?: existing.enabled,
+                sessionId = patch.sessionId ?: existing.sessionId,
+            )
+            sr.saveSuperTimer(id, req)
+        } ?: return null
+        val timer = saved.toTimer()
+        remoteTimers.value = remoteTimers.value.map { if (it.id == id) timer else it }
+        return timer
+    }
+
+    override suspend fun delete(id: String): Boolean {
+        if (!isRemoteSuperHost()) return service.delete(id)
+        val deleted = superRuntime!!.deleteSuperTimer(id)
+        if (deleted) {
+            remoteTimers.value = remoteTimers.value.filterNot { it.id == id }
+        }
+        return deleted
+    }
+
+    override suspend fun runNow(id: String): Result<Unit> {
+        if (!isRemoteSuperHost()) return service.runNow(id)
+        return runCatching {
+            val ok = superRuntime!!.runSuperTimerNow(id)
+            if (!ok) throw IllegalStateException("Super timer run failed")
+        }
+    }
 
     override suspend fun sessionTitle(sessionId: String): String? {
-        if (sessionId == SuperRuntime.SUPER_THREAD_SESSION_ID) return "Super PI"
+        if (sessionId == SuperRuntime.SUPER_THREAD_SESSION_ID) return "Orch"
         val workerId = SuperRuntime.parseWorkerSessionId(sessionId)
         if (workerId != null) {
             val worker = superRuntime?.workers?.value?.firstOrNull { it.workerId == workerId }
@@ -96,7 +165,7 @@ internal class TimerServiceDataSource(
         if (!superMode) return runtime.allSessions()
         val router = ConversationSummary(
             id = SuperRuntime.SUPER_THREAD_SESSION_ID,
-            title = "Super PI",
+            title = "Orch",
             updatedAt = Long.MAX_VALUE,
             filePath = SuperRuntime.SUPER_THREAD_SESSION_ID,
             cwd = SuperRuntime.SUPER_THREAD_SESSION_ID,
@@ -118,10 +187,12 @@ internal class TimerServiceDataSource(
 
     override suspend fun workspaces(): List<RuntimeWorkspace> {
         if (!superMode) return runtime.workspaces()
+        val selfId = superRuntime?.selfDeviceId ?: SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
         return superRuntime?.workers?.value.orEmpty().map { worker ->
+            val remote = !worker.isOnDevice(selfId)
             RuntimeWorkspace(
                 id = worker.workerId,
-                name = if (worker.isRemote) "${worker.botName} · ${worker.deviceName}" else worker.botName,
+                name = if (remote && worker.deviceName.isNotBlank()) "${worker.botName} · ${worker.deviceName}" else worker.botName,
                 cwd = SuperRuntime.workerSessionId(worker.workerId),
             )
         }
@@ -356,4 +427,77 @@ internal class TimersStateHolder(
         for (id in missing) loaded[id] = runCatching { source.sessionTitle(id) }.getOrNull()
         _state.update { it.copy(titles = it.titles + loaded) }
     }
+}
+
+private fun SuperTimerItem.toTimer(): Timer {
+    val parsedTrigger = when (triggerType.trim().lowercase()) {
+        "once" -> TimerTrigger.Once(
+            date = LocalDate.parse(date.orEmpty()),
+            time = LocalTime.parse(time.orEmpty()),
+        )
+        "daily" -> TimerTrigger.Daily(time = LocalTime.parse(time.orEmpty()))
+        "weekly" -> TimerTrigger.Weekly(
+            days = days.mapNotNull { runCatching { DayOfWeek.of(it) }.getOrNull() }.toSet(),
+            time = LocalTime.parse(time.orEmpty()),
+        )
+        "cron" -> TimerTrigger.Cron(cronExpression.orEmpty())
+        else -> TimerTrigger.Daily(LocalTime.NOON)
+    }
+    return Timer(
+        id = id,
+        name = name,
+        prompt = prompt,
+        trigger = parsedTrigger,
+        enabled = enabled,
+        sessionId = sessionId,
+        sessionFile = sessionFile,
+        cwd = cwd,
+        nextRunAt = nextRunAt,
+        lastDeliveredAt = lastDeliveredAt,
+        lastError = lastError?.let { raw -> runCatching { TimerError.valueOf(raw) }.getOrNull() },
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}
+
+private fun TimerTrigger.toSaveRequest(
+    name: String,
+    prompt: String,
+    enabled: Boolean,
+    sessionId: String,
+): SuperTimerSaveRequest = when (this) {
+    is TimerTrigger.Once -> SuperTimerSaveRequest(
+        name = name,
+        prompt = prompt,
+        triggerType = "once",
+        date = date.toString(),
+        time = time.toString(),
+        enabled = enabled,
+        sessionId = sessionId,
+    )
+    is TimerTrigger.Daily -> SuperTimerSaveRequest(
+        name = name,
+        prompt = prompt,
+        triggerType = "daily",
+        time = time.toString(),
+        enabled = enabled,
+        sessionId = sessionId,
+    )
+    is TimerTrigger.Weekly -> SuperTimerSaveRequest(
+        name = name,
+        prompt = prompt,
+        triggerType = "weekly",
+        days = days.map { it.value }.sorted(),
+        time = time.toString(),
+        enabled = enabled,
+        sessionId = sessionId,
+    )
+    is TimerTrigger.Cron -> SuperTimerSaveRequest(
+        name = name,
+        prompt = prompt,
+        triggerType = "cron",
+        cronExpression = expression,
+        enabled = enabled,
+        sessionId = sessionId,
+    )
 }

@@ -4,6 +4,7 @@
     <string name="workspace_settings_agents_set">已设置</string>
     <string name="workspace_settings_agents_unset">未设置</string>
     <string name="workspace_settings_loading">…</string>
+    <string name="workspace_settings_load_failed">加载失败，点按重试</string>
 
     <string name="workspace_directory_label">文件目录</string>
     <string name="workspace_directory_private">应用私有目录</string>

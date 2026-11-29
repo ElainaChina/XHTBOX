@@ -540,7 +540,7 @@ class NotificationCenter(
     companion object {
         const val EXTRA_SESSION_ID = "io.github.whywood.superpi.extra.SESSION_ID"
         const val WORKER_TARGET_PREFIX = "worker:"
-        const val SUPER_DISPLAY_TITLE = "Super PI"
+        const val SUPER_DISPLAY_TITLE = "Orch"
         fun workerSessionTarget(workerId: String): String = "$WORKER_TARGET_PREFIX$workerId"
         private const val CHANNEL_RUNTIME = "agent_runtime"
         private const val CHANNEL_RESULTS = "session_results"

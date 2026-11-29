@@ -245,6 +245,7 @@ internal fun WorkerMonitorScreen(
     ) {
         WorkerMonitorTopBar(
             worker = worker,
+            selfDeviceId = ui.selfDeviceId,
             usage = ui.session.usage,
             deleting = ui.deleting,
             onBack = {
@@ -445,13 +446,31 @@ internal fun WorkerMonitorScreen(
                                     onDismiss = viewModel::dismissError,
                                 )
                             }
-                            val inputAllowed = !worker.isRemote || ui.isRemoteOnline
+                            ui.pendingToolApproval?.let { approval ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = DdSpacing.Md, vertical = DdSpacing.Xs),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    WorkerToolApprovalBanner(
+                                        worker = worker,
+                                        approval = approval,
+                                        selfDeviceId = ui.selfDeviceId,
+                                        onResolve = { decision ->
+                                            viewModel.resolveToolApproval(approval.id, decision)
+                                        },
+                                    )
+                                }
+                            }
+                            val isRemoteWorker = !worker.isOnDevice(ui.selfDeviceId)
+                            val inputAllowed = !isRemoteWorker || ui.isRemoteOnline
                             ChatComposer(
                                 state = ChatComposerState(
                                     value = ui.draft.input,
                                     ready = inputAllowed,
                                     sending = isSending,
-                                    configured = if (worker.isRemote) true else sessionConfigured || configuredProviders.isNotEmpty(),
+                                    configured = if (isRemoteWorker) true else sessionConfigured || configuredProviders.isNotEmpty(),
                                     modelLabel = ui.session.modelLabel,
                                     modelId = ui.session.modelId,
                                     models = ui.models,
@@ -466,9 +485,9 @@ internal fun WorkerMonitorScreen(
                                     importingAttachment = ui.draft.importingAttachment,
                                     modelsOpen = ui.draft.modelsOpen,
                                     inputEnabled = inputAllowed,
-                                    modelControlsVisible = !worker.isRemote,
-                                    manageProvidersVisible = !worker.isRemote,
-                                    blockedReason = if (worker.isRemote && !ui.isRemoteOnline) {
+                                    modelControlsVisible = !isRemoteWorker,
+                                    manageProvidersVisible = !isRemoteWorker,
+                                    blockedReason = if (isRemoteWorker && !ui.isRemoteOnline) {
                                         stringResource(R.string.super_worker_remote_offline)
                                     } else {
                                         null
@@ -536,7 +555,7 @@ internal fun WorkerMonitorScreen(
             val canCompact = worker != null &&
                 !worker.status.isBusyForCommands &&
                 !ui.session.streaming &&
-                (!worker.isRemote || ui.isRemoteOnline) &&
+                (worker.isOnDevice(ui.selfDeviceId) || ui.isRemoteOnline) &&
                 ui.messages.isNotEmpty()
             UsageSheet(
                 usage = currentUsage,
@@ -586,6 +605,7 @@ internal fun WorkerMonitorScreen(
 @Composable
 private fun WorkerMonitorTopBar(
     worker: WorkerRunRecord?,
+    selfDeviceId: String,
     usage: SessionUsage?,
     deleting: Boolean,
     onBack: () -> Unit,
@@ -611,10 +631,12 @@ private fun WorkerMonitorTopBar(
         )
         Spacer(Modifier.width(DdSpacing.Xs))
         if (worker != null) {
-            val deviceLabel = if (worker.isRemote && worker.deviceName.isNotBlank()) {
+            val deviceLabel = if (!worker.isOnDevice(selfDeviceId) && worker.deviceName.isNotBlank()) {
                 worker.deviceName
             } else {
-                stringResource(R.string.super_drawer_this_device)
+                worker.deviceName.takeIf { it.isNotBlank() }
+                    ?.let { "$it（${stringResource(R.string.super_drawer_this_device)}）" }
+                    ?: stringResource(R.string.super_drawer_this_device)
             }
             val displayTitle = worker.title.ifBlank { worker.botName }
             val subtitle = "${worker.botName} · $deviceLabel"

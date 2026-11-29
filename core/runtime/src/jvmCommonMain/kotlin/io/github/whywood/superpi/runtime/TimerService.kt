@@ -151,6 +151,27 @@ class TimerService(
         return deleted
     }
 
+    suspend fun disableBySession(sessionId: String): Boolean {
+        val disabled = withContext(ioDispatcher) { store.disableBySession(sessionId) }
+        if (disabled) {
+            refresh()
+            wake.trySend(Unit)
+        }
+        return disabled
+    }
+
+    suspend fun replaceBySession(sessionId: String, timers: List<NewTimer>) {
+        withContext(ioDispatcher) {
+            store.deleteBySession(sessionId)
+            timers.forEach { item ->
+                store.create(item)
+            }
+        }
+        transientRetryCounts.clear()
+        refresh()
+        wake.trySend(Unit)
+    }
+
     suspend fun runNow(id: String): Result<Unit> = deliveryMutex.withLock {
         val timer = readTimers().firstOrNull { it.id == id }
             ?: return@withLock Result.failure(IllegalArgumentException("timer not found"))

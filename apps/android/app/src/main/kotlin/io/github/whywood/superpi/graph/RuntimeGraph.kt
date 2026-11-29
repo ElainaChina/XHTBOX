@@ -571,6 +571,7 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
             inspectExtrasProvider = ::buildWorkerInspectExtras,
             scope = deps.scope,
             deviceNameProvider = deps.localDeviceNameProvider,
+            deviceIdProvider = deps.selfDeviceIdProvider,
         )
     }
 
@@ -590,7 +591,36 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                 ImagePart(data = normalized.data, mimeType = normalized.mimeType, path = file.absolutePath)
             },
             scope = deps.scope,
+            selfDeviceIdProvider = deps.selfDeviceIdProvider,
             settingsProvider = ::currentSuperSettings,
+            settingsUpdater = { next ->
+                val committed = SuperRuntimeSettings(
+                    maxConcurrentWorkers = next.maxConcurrentWorkers.coerceIn(1, 10),
+                    maxSlotsPerBot = next.maxSlotsPerBot.coerceIn(1, 16),
+                    stallTimeoutMs = (next.stallTimeoutMs / 60_000L).toInt().coerceIn(0, 60) * 60_000L,
+                    questionTimeoutMs = (next.questionTimeoutMs / 60_000L).toInt().coerceIn(0, 180) * 60_000L,
+                    workerJobWake = next.workerJobWake,
+                    coalesceWindowMs = next.coalesceWindowMs.coerceIn(0L, 10_000L),
+                    receiptMaxChars = next.receiptMaxChars.coerceIn(500, 10_000),
+                    idleEvictMs = (next.idleEvictMs / 60_000L).toInt().coerceIn(5, 1440) * 60_000L,
+                    workerCompactionOverrideEnabled = next.workerCompactionOverrideEnabled,
+                    workerCompactionTriggerPercent = next.workerCompactionTriggerPercent.coerceIn(50, 95),
+                )
+                deps.appPreferences.setSuperMaxConcurrentWorkers(committed.maxConcurrentWorkers)
+                deps.appPreferences.setSuperMaxSlotsPerBot(committed.maxSlotsPerBot)
+                deps.appPreferences.setSuperStallTimeoutMinutes((committed.stallTimeoutMs / 60_000L).toInt())
+                deps.appPreferences.setSuperQuestionTimeoutMinutes((committed.questionTimeoutMs / 60_000L).toInt())
+                deps.appPreferences.setSuperWorkerJobWake(committed.workerJobWake)
+                deps.appPreferences.setSuperCoalesceWindowMs(committed.coalesceWindowMs)
+                deps.appPreferences.setSuperReceiptMaxChars(committed.receiptMaxChars)
+                deps.appPreferences.setSuperIdleEvictMinutes((committed.idleEvictMs / 60_000L).toInt())
+                deps.appPreferences.setSuperWorkerCompactionOverrideEnabled(committed.workerCompactionOverrideEnabled)
+                deps.appPreferences.setSuperWorkerCompactionPercent(committed.workerCompactionTriggerPercent)
+                superSettings = committed
+                committed
+            },
+            providerDirectory = deps.providerCatalog,
+            configuredProviderIdsProvider = deps.configuredProviderIds,
             threadEngineFactory = { gateway, cardExists, artifactResolver ->
                 SuperThreadEngine(
                     superDir = superDir,
@@ -620,7 +650,9 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                                 scope = TimerToolScope.SUPER_AND_WORKERS,
                                 targetResolver = { targetWorkerId ->
                                     val rec = superTaskStore.currentWorker(targetWorkerId) ?: return@timerTools null
-                                    val file = if (rec.isRemote) {
+                                    val selfId = deps.selfDeviceIdProvider().trim()
+                                        .ifEmpty { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+                                    val file = if (!rec.isOnDevice(selfId)) {
                                         File(File(deps.agentDir, "super/workers/${rec.botId}/${rec.workerId}"), "session.jsonl")
                                     } else {
                                         localWorkerPool.workerSessionFile(rec.botId, rec.workerId)
@@ -644,6 +676,9 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                         memoryPreferencesStore.read().hotIdleDebounceSeconds.coerceIn(15, 600) * 1_000L
                     },
                     maxSlotsProvider = { currentSuperSettings().maxSlotsPerBot },
+                    multiDeviceModeProvider = deps.multiDeviceSuperModeProvider,
+                    hostDeviceNameProvider = deps.activeSuperHostNameProvider,
+                    selfDeviceIdProvider = deps.selfDeviceIdProvider,
                 )
             },
         )
@@ -837,6 +872,8 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
 
     private suspend fun buildLocalBlueprints(): List<BotBlueprint> {
         ensurePreferencesLoaded()
+        superTaskStore.ensure()
+        val selfId = deps.selfDeviceIdProvider().trim().ifEmpty { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
         val deviceName = deps.localDeviceNameProvider()
         val allSkills = installedSkills().map { it.name }.sorted()
         val enabledPlugins = deps.pluginManager().state.value.plugins.filter { it.enabled }
@@ -845,13 +882,14 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         return host.workspaces().filter { it.remote == null }.map { ws ->
             val policy = resolvedPolicy(ws.cwd)
             val exclusions = exclusionsFor(ws.cwd)
+            val canonicalRef = SuperRuntime.canonicalBotRef(selfId, ws.id)
             BotBlueprint(
-                ref = SuperRuntime.localBotRef(ws.id),
+                ref = canonicalRef,
                 botId = ws.id,
                 name = ws.name,
-                avatar = ws.avatar,
+                avatar = io.github.whywood.superpi.data.relay.AvatarCodec.normalizeToDataUrl(ws.avatar),
                 intro = ws.intro.orEmpty(),
-                deviceId = null,
+                deviceId = selfId,
                 deviceName = deviceName,
                 online = true,
                 capabilities = BotCapabilitiesSummary(
@@ -867,6 +905,7 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                     memoryScope = policy.effectiveMemoryScope(),
                 ),
                 supportsSuperWorker = true,
+                enabledInSuper = superTaskStore.isBotEnabled(canonicalRef, selfId),
                 defaultModel = ws.defaultModel,
             )
         }

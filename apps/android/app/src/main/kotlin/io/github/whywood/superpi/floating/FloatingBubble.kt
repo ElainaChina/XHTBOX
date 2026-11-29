@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -68,20 +67,10 @@ internal fun FloatingBubble(
         contentAlignment = Alignment.Center,
     ) {
         FloatingLongPressRing(ring)
-        Box(
-            Modifier
-                .size(FloatingBubbleSize)
-                .floatingLift(CircleShape, colors)
-                .clip(CircleShape)
-                .background(colors.surface)
-                .border(1.dp, colors.hairline, CircleShape),
-        )
         val motionEnabled = LocalDdMotionEnabled.current
         Crossfade(
             targetState = mood,
-            modifier = Modifier
-                .size(FloatingBubbleSize - 2.dp)
-                .offset(y = 1.dp),
+            modifier = Modifier.size(FloatingBubbleSize),
             animationSpec = if (motionEnabled) tween(160) else snap(),
             label = "floating-bubble-mood",
         ) { currentMood ->

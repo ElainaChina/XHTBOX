@@ -6,8 +6,11 @@ import io.github.whywood.superpi.runtime.AssistantStep
 import io.github.whywood.superpi.runtime.MessageStatus
 import io.github.whywood.superpi.runtime.PendingQuestion
 import io.github.whywood.superpi.conversation.ConversationState
+import io.github.whywood.superpi.design.DdTheme
+import io.github.whywood.superpi.design.DdThemeVisualFamily
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -381,5 +384,31 @@ class AssistantOverlayGlowTest {
         assertEquals(1f, replyTopHotspotWeight(1f), 0.001f)
         assertTrue(replyTopHotspotWeight(0.7f) > replyTopHotspotWeight(0.3f))
         assertTrue(replyBottomHotspotWeight(0.3f) > replyBottomHotspotWeight(0.7f))
+    }
+
+    @Test
+    fun orbitSpeedScalesWithRunPhase() {
+        assertTrue(OverlayRunPhase.Streaming.glowOrbitSpeed() > OverlayRunPhase.Thinking.glowOrbitSpeed())
+        assertTrue(OverlayRunPhase.Thinking.glowOrbitSpeed() > OverlayRunPhase.Waiting.glowOrbitSpeed())
+        assertTrue(OverlayRunPhase.Waiting.glowOrbitSpeed() > OverlayRunPhase.Idle.glowOrbitSpeed())
+        assertEquals(OverlayRunPhase.Idle.glowOrbitSpeed(), OverlayRunPhase.Done.glowOrbitSpeed(), 0.0001f)
+    }
+
+    @Test
+    fun overlayGlowPaletteFollowsThemeFamilyWithoutCrimsonDefault() {
+        val lightSora = resolveOverlayGlowPalette(DdThemeVisualFamily.MONO, DdTheme.lightPi())
+        val darkSora = resolveOverlayGlowPalette(DdThemeVisualFamily.MONO, DdTheme.darkPi())
+        assertTrue("Light Sora overlay primary must be cool sky/indigo", lightSora.primary.blue > lightSora.primary.red)
+        assertTrue("Dark Sora overlay primary must be cool sky/indigo", darkSora.primary.blue > darkSora.primary.red)
+        assertTrue("Light Sora overlay rimBottom must not be crimson", lightSora.rimBottom.blue > lightSora.rimBottom.red)
+        assertTrue("Dark Sora overlay rimBottom must not be crimson", darkSora.rimBottom.blue > darkSora.rimBottom.red)
+
+        val ocean = resolveOverlayGlowPalette(DdThemeVisualFamily.OCEAN, DdTheme.darkNightOwl())
+        val violet = resolveOverlayGlowPalette(DdThemeVisualFamily.VIOLET, DdTheme.darkTokyoNight())
+        val warm = resolveOverlayGlowPalette(DdThemeVisualFamily.WARM, DdTheme.darkGruvbox())
+        val custom = resolveOverlayGlowPalette(DdThemeVisualFamily.CUSTOM, DdTheme.lightCatppuccin())
+        assertNotEquals(darkSora.primary, warm.primary)
+        assertNotEquals(ocean.secondary, violet.secondary)
+        assertEquals(DdTheme.lightCatppuccin().accent, custom.primary)
     }
 }

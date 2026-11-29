@@ -135,8 +135,11 @@ class PtySessionManager(
             if (existing != null) return existing.toInfo()
         }
         if (sessions.size >= maxSessions) {
-            val oldest = sessions.values.minByOrNull { it.lastActiveAt.get() }
-            if (oldest != null) kill(oldest.id)
+            val evictTarget = sessions.values
+                .filter { it.activeSubscribers.get() == 0 }
+                .minWithOrNull(compareBy<ManagedTerminal> { it.process.isAlive }.thenBy { it.lastActiveAt.get() })
+                ?: throw IllegalStateException("All terminal slots are actively in use")
+            kill(evictTarget.id)
         }
 
         val (shellLabel, userShellPath, cmd) = buildShellCommand()

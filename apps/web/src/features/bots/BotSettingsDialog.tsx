@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { HostBotDto, HostBotPolicyDto, PermissionMode } from "../../api/types";
 import { useI18n } from "../../i18n";
 import { useBotStore } from "../../stores/botStore";
@@ -19,35 +19,12 @@ import {
   TabsTrigger,
   Textarea,
 } from "../../ui";
-import { BotAvatar } from "../shared/BrandAssets";
-
-async function resizeImageToDataUrl(file: File, maxDim = 256): Promise<string | null> {
-  if (!file.type.startsWith("image/")) return null;
-  const srcUrl = await new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => resolve("");
-    reader.readAsDataURL(file);
-  });
-  if (!srcUrl) return null;
-  const img = await new Promise<HTMLImageElement | null>((resolve) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => resolve(null);
-    el.src = srcUrl;
-  });
-  if (!img || !img.width || !img.height) return null;
-  const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-  const w = Math.max(1, Math.round(img.width * scale));
-  const h = Math.max(1, Math.round(img.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.drawImage(img, 0, 0, w, h);
-  return canvas.toDataURL("image/png");
-}
+import { BotAvatarPicker } from "./BotAvatarPicker";
+import {
+  convertSelectionForMode,
+  resolveEnabledCapabilities,
+  toggleCapabilitySelection,
+} from "./botPolicyHelpers";
 
 export function BotSettingsDialog({
   bot,
@@ -73,7 +50,6 @@ export function BotSettingsDialog({
   const [avatarDraft, setAvatarDraft] = useState<string>("");
   const [clearAvatarFlag, setClearAvatarFlag] = useState(false);
   const [defaultModel, setDefaultModel] = useState("");
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [permissionMode, setPermMode] = useState<PermissionMode>("workspace_auto");
   const [agentsDoc, setAgentsDoc] = useState("");
   const [policy, setPolicy] = useState<HostBotPolicyDto | null>(null);
@@ -160,10 +136,18 @@ export function BotSettingsDialog({
       }
       await saveAgentsDoc(client, bot.id, agentsDoc);
       if (policy) {
+        const hasPlugins =
+          bot.isRemote ||
+          (policy.availablePlugins?.length ?? 0) > 0 ||
+          (policy.plugins?.length ?? 0) > 0;
         await updateBotPolicy(client, bot.id, {
           allCapabilities: bot.isHome ? true : policy.allCapabilities,
           skills: policy.skills,
+          ...(hasPlugins ? { plugins: policy.plugins ?? [] } : {}),
           mcpServers: policy.mcpServers,
+          ...(policy.screenToolsSupported ? { screenTools: Boolean(policy.screenTools) } : {}),
+          ...(policy.miniappToolsSupported ? { miniappTools: Boolean(policy.miniappTools) } : {}),
+          ...(policy.browserToolsSupported ? { browserTools: Boolean(policy.browserTools) } : {}),
           memoryScope: policy.memoryScope,
           memoryDispatch: policy.memoryDispatch,
           superEnabled: policy.superEnabled,
@@ -195,59 +179,24 @@ export function BotSettingsDialog({
           </TabsList>
 
           <TabsContent value="identity" className="space-y-3.5">
-            {!bot.isRemote && (
-              <div className="flex items-center gap-3.5 pb-1">
-                <BotAvatar
-                  avatar={clearAvatarFlag ? null : avatarDraft || bot.avatar}
-                  name={name || bot.name}
-                  isRemote={bot.isRemote}
-                  dark={dark}
-                  size={52}
-                />
-                <div className="space-y-1.5">
-                  <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
-                    {t("bot.avatarLabel")}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (!file) return;
-                        const resized = await resizeImageToDataUrl(file);
-                        if (resized) {
-                          setAvatarDraft(resized);
-                          setClearAvatarFlag(false);
-                        }
-                      }}
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => avatarInputRef.current?.click()}
-                    >
-                      {t("bot.avatarUpload")}
-                    </Button>
-                    {(avatarDraft || bot.avatar) && !clearAvatarFlag && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setAvatarDraft("");
-                          setClearAvatarFlag(true);
-                        }}
-                      >
-                        {t("bot.avatarReset")}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
+            <div className="pb-1">
+              <BotAvatarPicker
+                value={clearAvatarFlag ? null : avatarDraft || bot.avatar || null}
+                fallbackName={name || bot.name}
+                isHome={bot.isHome}
+                isRemote={bot.isRemote}
+                dark={dark}
+                hasExplicitAvatar={Boolean((avatarDraft || bot.avatar) && !clearAvatarFlag)}
+                onChange={(next) => {
+                  setAvatarDraft(next);
+                  setClearAvatarFlag(false);
+                }}
+                onReset={() => {
+                  setAvatarDraft("");
+                  setClearAvatarFlag(true);
+                }}
+              />
+            </div>
 
             <div className="space-y-1">
               <label className="block text-[12.5px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
@@ -346,90 +295,227 @@ export function BotSettingsDialog({
 
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[13.5px]" style={{ color: "var(--pi-ink)" }}>
-                    {t("bot.superEnabled")}
-                  </span>
-                  <Switch
-                    checked={policy.superEnabled}
-                    onCheckedChange={(checked) => setPolicy({ ...policy, superEnabled: checked })}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[13.5px]" style={{ color: "var(--pi-ink)" }}>
                     {t("bot.allCapabilities")}
                   </span>
                   <Switch
                     checked={bot.isHome ? true : policy.allCapabilities}
                     disabled={bot.isHome}
-                    onCheckedChange={(checked) => setPolicy({ ...policy, allCapabilities: checked })}
+                    onCheckedChange={(checked) => {
+                      const prevAll = bot.isHome ? true : policy.allCapabilities;
+                      const pluginIds = (policy.availablePlugins ?? []).map((p) => p.id);
+                      setPolicy({
+                        ...policy,
+                        allCapabilities: checked,
+                        skills: convertSelectionForMode(
+                          prevAll,
+                          checked,
+                          policy.availableSkills,
+                          policy.skills,
+                        ),
+                        plugins: convertSelectionForMode(
+                          prevAll,
+                          checked,
+                          pluginIds,
+                          policy.plugins,
+                        ),
+                        mcpServers: convertSelectionForMode(
+                          prevAll,
+                          checked,
+                          policy.availableMcpServers,
+                          policy.mcpServers,
+                        ),
+                      });
+                    }}
                   />
                 </div>
 
-                {!bot.isHome && !policy.allCapabilities && (
-                  <div className="space-y-3 pt-1">
-                    {policy.availableSkills.length > 0 && (
-                      <div className="space-y-1.5">
-                        <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
-                          {t("bot.allowedSkills")}
+                {((policy.availablePlugins?.length ?? 0) > 0 ||
+                  policy.availableSkills.length > 0 ||
+                  policy.availableMcpServers.length > 0) && (() => {
+                  const effectiveAll = bot.isHome ? true : policy.allCapabilities;
+                  const availablePlugins = policy.availablePlugins ?? [];
+                  const pluginIds = availablePlugins.map((p) => p.id);
+                  const enabledPlugins = resolveEnabledCapabilities(
+                    effectiveAll,
+                    pluginIds,
+                    policy.plugins,
+                  );
+                  const enabledSkills = resolveEnabledCapabilities(
+                    effectiveAll,
+                    policy.availableSkills,
+                    policy.skills,
+                  );
+                  const enabledMcp = resolveEnabledCapabilities(
+                    effectiveAll,
+                    policy.availableMcpServers,
+                    policy.mcpServers,
+                  );
+                  return (
+                    <div className="space-y-3 pt-1">
+                      {availablePlugins.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
+                            {t("bot.allowedPlugins")}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {availablePlugins.map((plg) => {
+                              const selected = enabledPlugins.has(plg.id);
+                              return (
+                                <button
+                                  key={plg.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = toggleCapabilitySelection(
+                                      effectiveAll,
+                                      pluginIds,
+                                      policy.plugins,
+                                      plg.id,
+                                    );
+                                    setPolicy({ ...policy, plugins: next });
+                                  }}
+                                  className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
+                                  style={{
+                                    background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
+                                    color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
+                                    border: "0.5px solid var(--pi-hairline)",
+                                  }}
+                                >
+                                  {plg.name}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {policy.availableSkills.map((sk) => {
-                            const selected = policy.skills.includes(sk);
-                            return (
-                              <button
-                                key={sk}
-                                type="button"
-                                onClick={() => {
-                                  const next = selected
-                                    ? policy.skills.filter((s) => s !== sk)
-                                    : [...policy.skills, sk];
-                                  setPolicy({ ...policy, skills: next });
-                                }}
-                                className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
-                                style={{
-                                  background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
-                                  color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
-                                  border: "0.5px solid var(--pi-hairline)",
-                                }}
-                              >
-                                {sk}
-                              </button>
-                            );
-                          })}
+                      )}
+
+                      {policy.availableSkills.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
+                            {t("bot.allowedSkills")}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {policy.availableSkills.map((sk) => {
+                              const selected = enabledSkills.has(sk);
+                              return (
+                                <button
+                                  key={sk}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = toggleCapabilitySelection(
+                                      effectiveAll,
+                                      policy.availableSkills,
+                                      policy.skills,
+                                      sk,
+                                    );
+                                    setPolicy({ ...policy, skills: next });
+                                  }}
+                                  className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
+                                  style={{
+                                    background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
+                                    color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
+                                    border: "0.5px solid var(--pi-hairline)",
+                                  }}
+                                >
+                                  {sk}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
+                      )}
+
+                      {policy.availableMcpServers.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
+                            {t("bot.allowedMcp")}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {policy.availableMcpServers.map((srv) => {
+                              const selected = enabledMcp.has(srv);
+                              return (
+                                <button
+                                  key={srv}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = toggleCapabilitySelection(
+                                      effectiveAll,
+                                      policy.availableMcpServers,
+                                      policy.mcpServers,
+                                      srv,
+                                    );
+                                    setPolicy({ ...policy, mcpServers: next });
+                                  }}
+                                  className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
+                                  style={{
+                                    background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
+                                    color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
+                                    border: "0.5px solid var(--pi-hairline)",
+                                  }}
+                                >
+                                  {srv}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {(policy.browserToolsSupported || policy.screenToolsSupported || policy.miniappToolsSupported) && (
+                  <div className="space-y-2.5 pt-2">
+                    <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-tertiary)" }}>
+                      {t("bot.toolsSection")}
+                    </div>
+
+                    {policy.browserToolsSupported && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[13.5px]" style={{ color: "var(--pi-ink)" }}>
+                            {t("bot.toolsBrowser")}
+                          </span>
+                          <Switch
+                            checked={Boolean(policy.browserTools)}
+                            onCheckedChange={(checked) => setPolicy({ ...policy, browserTools: checked })}
+                          />
+                        </div>
+                        {policy.browserTools && policy.browserToolsReady === false && (
+                          <p className="text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
+                            {t("bot.toolsBrowserNotReady")}
+                          </p>
+                        )}
                       </div>
                     )}
 
-                    {policy.availableMcpServers.length > 0 && (
-                      <div className="space-y-1.5">
-                        <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-secondary)" }}>
-                          {t("bot.allowedMcp")}
+                    {policy.screenToolsSupported && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[13.5px]" style={{ color: "var(--pi-ink)" }}>
+                            {t("bot.toolsScreen")}
+                          </span>
+                          <Switch
+                            checked={Boolean(policy.screenTools)}
+                            onCheckedChange={(checked) => setPolicy({ ...policy, screenTools: checked })}
+                          />
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {policy.availableMcpServers.map((srv) => {
-                            const selected = policy.mcpServers.includes(srv);
-                            return (
-                              <button
-                                key={srv}
-                                type="button"
-                                onClick={() => {
-                                  const next = selected
-                                    ? policy.mcpServers.filter((s) => s !== srv)
-                                    : [...policy.mcpServers, srv];
-                                  setPolicy({ ...policy, mcpServers: next });
-                                }}
-                                className="rounded-full px-2.5 py-1 text-[12px] transition-colors"
-                                style={{
-                                  background: selected ? "var(--pi-accent-soft)" : "var(--pi-paper)",
-                                  color: selected ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
-                                  border: "0.5px solid var(--pi-hairline)",
-                                }}
-                              >
-                                {srv}
-                              </button>
-                            );
-                          })}
-                        </div>
+                        {policy.screenTools && policy.screenToolsReady === false && (
+                          <p className="text-[12px]" style={{ color: "var(--pi-danger)" }}>
+                            {t("bot.toolsScreenPermission")}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {policy.miniappToolsSupported && (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[13.5px]" style={{ color: "var(--pi-ink)" }}>
+                          {t("bot.toolsMiniapp")}
+                        </span>
+                        <Switch
+                          checked={Boolean(policy.miniappTools)}
+                          onCheckedChange={(checked) => setPolicy({ ...policy, miniappTools: checked })}
+                        />
                       </div>
                     )}
                   </div>

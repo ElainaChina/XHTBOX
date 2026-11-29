@@ -35,7 +35,7 @@ export interface BotStoreState {
   loadRemoteBotModels: (client: HostClient, botId: string, sessionId?: string) => Promise<void>;
   createBot: (
     client: HostClient,
-    input: { dir?: string; name?: string; intro?: string; targetDeviceId?: string },
+    input: { dir?: string; name?: string; intro?: string; avatar?: string; targetDeviceId?: string },
   ) => Promise<HostBotDto>;
   updateBotProfile: (
     client: HostClient,
@@ -64,7 +64,11 @@ export interface BotStoreState {
     patch: {
       allCapabilities?: boolean;
       skills?: string[];
+      plugins?: string[];
       mcpServers?: string[];
+      screenTools?: boolean;
+      miniappTools?: boolean;
+      browserTools?: boolean;
       memoryScope?: string;
       memoryDispatch?: boolean;
       superEnabled?: boolean;

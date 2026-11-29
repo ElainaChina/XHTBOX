@@ -560,7 +560,10 @@ private class BotAddCommand : CliktCommand(name = "add") {
             try {
                 val added = controller.botRegistry.addBot(dir, name = name, defaultModel = model, intro = intro)
                 controller.superTaskStore.ensure()
-                controller.superTaskStore.setBotEnabled(SuperRuntime.localBotRef(added.id), true)
+                controller.superTaskStore.setBotEnabled(
+                    SuperRuntime.canonicalBotRef(controller.currentSelfDeviceId(), added.id),
+                    true,
+                )
                 LocalControlClient(controller.paths.serveLockFile).use { it.reloadDaemon() }
                 holder.env.out.println("Added bot '${added.name}' (${added.id}) -> ${added.cwd}")
                 0
@@ -688,7 +691,10 @@ private class BotConfigCommand : CliktCommand(name = "config") {
                     return@withController 2
                 }
                 controller.superTaskStore.ensure()
-                controller.superTaskStore.setBotEnabled(SuperRuntime.localBotRef(ws.id), enabled)
+                controller.superTaskStore.setBotEnabled(
+                    SuperRuntime.canonicalBotRef(controller.currentSelfDeviceId(), ws.id),
+                    enabled,
+                )
             }
             controller.botRegistry.policyStore.update(canonical, nextPolicy)
             LocalControlClient(controller.paths.serveLockFile).use { it.reloadDaemon() }

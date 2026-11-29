@@ -71,12 +71,12 @@ internal fun resolveSuperModePillStyle(
 
     DdThemeVisualFamily.WARM -> SuperModePillStyle(
         gradient = listOf(
-            Color(0xFF431407),
-            Color(0xFF881337),
-            Color(0xFFB43434),
-            Color(0xFFB91C3C),
+            Color(0xFF3E2014),
+            Color(0xFF7C381F),
+            Color(0xFF9A4424),
+            Color(0xFF8D3C58),
         ),
-        glow = Color(0x75B91C3C),
+        glow = Color(0x75A8523A),
     )
 
     DdThemeVisualFamily.CUSTOM -> {
@@ -93,12 +93,12 @@ internal fun resolveSuperModePillStyle(
 
     DdThemeVisualFamily.MONO -> SuperModePillStyle(
         gradient = listOf(
-            Color(0xFF111116),
-            Color(0xFF7F1D3A),
-            Color(0xFFA91038),
-            Color(0xFFBE123C),
+            Color(0xFF0F1B3D),
+            Color(0xFF284699),
+            Color(0xFF4748B8),
+            Color(0xFF5B48C4),
         ),
-        glow = Color(0x78BE123C),
+        glow = Color(0x785B7CFA),
     )
 }
 

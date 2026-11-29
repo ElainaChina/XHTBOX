@@ -386,7 +386,9 @@ class RelayEventMapperTest {
     @Test
     fun encodesAndParsesSuperWorkerCapabilityAndRichBotMetadata() {
         assertTrue(RELAY_CAPABILITIES.contains("super-worker"))
+        assertTrue(RELAY_CAPABILITIES.contains("super-host"))
         assertFalse(RELAY_CAPABILITIES_READONLY.contains("super-worker"))
+        assertFalse(RELAY_CAPABILITIES_READONLY.contains("super-host"))
 
         val caps = RelayBotCapabilities(
             skills = listOf("screen-ops", "git-workflow"),
@@ -441,6 +443,45 @@ class RelayEventMapperTest {
         assertEquals(caps, bots[0].capabilities)
         assertEquals("", bots[1].intro)
         assertEquals(null, bots[1].capabilities)
+    }
+
+    @Test
+    fun parsesUserProfileInHelloOkAndProfileChanged() {
+        val hello = RelayFrames.parse(
+            """
+            {
+              "type": "hello_ok",
+              "accountId": "acct-1",
+              "devices": [],
+              "memoryVersion": 2,
+              "capabilities": ["mesh-v2"],
+              "profile": {
+                "nickname": "Whywood",
+                "avatarDataUrl": "data:image/png;base64,iVBORw0KGgo=",
+                "updatedAt": 1700000001234
+              }
+            }
+            """.trimIndent(),
+        ) as RelayServerFrame.HelloOk
+        assertEquals("Whywood", hello.profile?.nickname)
+        assertEquals("data:image/png;base64,iVBORw0KGgo=", hello.profile?.avatarDataUrl)
+        assertEquals(1700000001234L, hello.profile?.updatedAt)
+
+        val changed = RelayFrames.parse(
+            """
+            {
+              "type": "profile_changed",
+              "profile": {
+                "nickname": "Alice",
+                "avatarDataUrl": null,
+                "updatedAt": 1700000009999
+              }
+            }
+            """.trimIndent(),
+        ) as RelayServerFrame.ProfileChanged
+        assertEquals("Alice", changed.profile.nickname)
+        assertEquals(null, changed.profile.avatarDataUrl)
+        assertEquals(1700000009999L, changed.profile.updatedAt)
     }
 
     private fun JsonObject.string(key: String): String = getValue(key).jsonPrimitive.content

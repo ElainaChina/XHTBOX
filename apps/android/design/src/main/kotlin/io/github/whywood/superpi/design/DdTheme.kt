@@ -3,28 +3,28 @@ package io.github.whywood.superpi.design
 import androidx.compose.ui.graphics.Color
 
 object DdTheme {
-    // 1. PI Mono — Crisp studio neutral monochrome
+    // 1. Sora — Crisp luminous gallery white
     fun lightPi(): SuperPIColors = SuperPIColors(
         dark = false,
-        paper = Color(0xFFF5F6F8),
+        paper = Color(0xFFFAFAFB),
         surface = Color(0xFFFFFFFF),
         raised = Color(0xFFFFFFFF),
-        ink = Color(0xFF141417),
-        inkSecondary = Color(0xFF3F414A),
-        inkTertiary = Color(0xFF636672),
+        ink = Color(0xFF14161D),
+        inkSecondary = Color(0xFF444854),
+        inkTertiary = Color(0xFF626775),
         accent = Color(0xFF18181B),
         accentPressed = Color(0xFF2D2D33),
         onAccent = Color(0xFFFAFAFA),
-        accentSoft = Color(0xFFECEEF2),
+        accentSoft = Color(0xFFEFF2F8),
         danger = Color(0xFFC4251D),
         success = Color(0xFF0E7342),
         warning = Color(0xFFA14B08),
-        hairline = Color(0xFFE4E6EB),
-        wash = Color(0xFFECEEF2),
+        hairline = Color(0xFFEBECEF),
+        wash = Color(0xFFEEF0F4),
         composer = Color(0xFFFFFFFF),
         scrim = Color(0x5709090B),
-        codeBackground = Color(0xFFF4F5F7),
-        inlineCodeBackground = Color(0xFFECEEF2),
+        codeBackground = Color(0xFFF6F7F9),
+        inlineCodeBackground = Color(0xFFF0F1F4),
         codeKeyword = Color(0xFF6D28D9),
         codeString = Color(0xFF15803D),
         codeComment = Color(0xFF636672),

@@ -2,6 +2,7 @@ package io.github.whywood.superpi.runtime.superagent
 
 import io.github.whywood.superpi.runtime.ModelConfig
 import io.github.whywood.superpi.runtime.QuestionAnswer
+import io.github.whywood.superpi.runtime.SuperRuntime
 import io.github.whywood.superpi.runtime.ThinkingLevel
 import io.github.whywood.superpi.runtime.UserQuestion
 import io.github.whywood.superpi.runtime.WorkerArtifactRef
@@ -33,6 +34,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 interface WorkerOrchestrationGateway {
+    fun selfDeviceId(): String = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
     suspend fun listWorkers(botQuery: String? = null): List<WorkerRunRecord> = emptyList()
     suspend fun startWorker(
         botQuery: String,
@@ -226,7 +228,7 @@ fun workerOrchestrationTool(gateway: WorkerOrchestrationGateway): CodingTool = C
                 WORKER_ACTION_LIST -> {
                     val bot = args.optionalString("bot")
                     val workers = gateway.listWorkers(bot)
-                    textResult(encodeListResult(workers).toString())
+                    textResult(encodeListResult(workers, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_START -> {
@@ -242,7 +244,7 @@ fun workerOrchestrationTool(gateway: WorkerOrchestrationGateway): CodingTool = C
                         modelOverride = modelOverride,
                         name = name,
                     )
-                    textResult(encodeDispatchResult("started", record).toString())
+                    textResult(encodeDispatchResult("started", record, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_CONTINUE -> {
@@ -250,27 +252,27 @@ fun workerOrchestrationTool(gateway: WorkerOrchestrationGateway): CodingTool = C
                     val message = args.requiredString("message")
                     val attachments = args.optionalStringList("attachments")
                     val record = gateway.continueWorker(workerId = workerId, message = message, attachmentPaths = attachments)
-                    textResult(encodeDispatchResult("continued", record).toString())
+                    textResult(encodeDispatchResult("continued", record, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_STEER -> {
                     val workerId = args.requiredWorkerId()
                     val message = args.requiredString("message")
                     val record = gateway.steerWorker(workerId = workerId, message = message)
-                    textResult(encodeDispatchResult("steered", record).toString())
+                    textResult(encodeDispatchResult("steered", record, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_INSPECT -> {
                     val workerId = args.requiredWorkerId()
                     val tail = (args.intOrNull("tail") ?: DEFAULT_INSPECT_TAIL).coerceIn(1, MAX_INSPECT_TAIL)
                     val inspected = gateway.inspectWorker(workerId = workerId, tail = tail)
-                    textResult(encodeInspectResult(inspected).toString())
+                    textResult(encodeInspectResult(inspected, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_STOP -> {
                     val workerId = args.requiredWorkerId()
                     val record = gateway.stopWorker(workerId = workerId)
-                    textResult(encodeDispatchResult("stopped", record).toString())
+                    textResult(encodeDispatchResult("stopped", record, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_DELETE -> {
@@ -289,7 +291,7 @@ fun workerOrchestrationTool(gateway: WorkerOrchestrationGateway): CodingTool = C
                 WORKER_ACTION_COMPACT -> {
                     val workerId = args.requiredWorkerId()
                     val record = gateway.compactWorker(workerId = workerId)
-                    textResult(encodeDispatchResult("compacted", record).toString())
+                    textResult(encodeDispatchResult("compacted", record, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_SET_MODEL -> {
@@ -303,7 +305,7 @@ fun workerOrchestrationTool(gateway: WorkerOrchestrationGateway): CodingTool = C
                         modelId = modelId,
                         thinkingLevel = thinking,
                     )
-                    textResult(encodeDispatchResult("model_updated", record).toString())
+                    textResult(encodeDispatchResult("model_updated", record, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_ANSWER -> {
@@ -313,7 +315,7 @@ fun workerOrchestrationTool(gateway: WorkerOrchestrationGateway): CodingTool = C
                         ?: throw IllegalArgumentException("Missing required argument: requestId")
                     val answers = parseQuestionAnswers(args)
                     val record = gateway.answerWorkerQuestion(workerId, requestId, answers)
-                    textResult(encodeDispatchResult("answered", record).toString())
+                    textResult(encodeDispatchResult("answered", record, gateway.selfDeviceId()).toString())
                 }
 
                 WORKER_ACTION_DISMISS -> {
@@ -322,7 +324,7 @@ fun workerOrchestrationTool(gateway: WorkerOrchestrationGateway): CodingTool = C
                         ?: args.optionalString("request_id")
                         ?: throw IllegalArgumentException("Missing required argument: requestId")
                     val record = gateway.dismissWorkerQuestion(workerId, requestId)
-                    textResult(encodeDispatchResult("dismissed", record).toString())
+                    textResult(encodeDispatchResult("dismissed", record, gateway.selfDeviceId()).toString())
                 }
 
                 else -> textResult(
@@ -386,7 +388,7 @@ private suspend fun workerToolResult(block: suspend () -> AgentToolResult): Agen
     textResult(error.message ?: "Worker orchestration failed", isError = true)
 }
 
-private fun encodeListResult(workers: List<WorkerRunRecord>): JsonObject = buildJsonObject {
+private fun encodeListResult(workers: List<WorkerRunRecord>, selfDeviceId: String): JsonObject = buildJsonObject {
     put("action", WORKER_ACTION_LIST)
     put("count", workers.size)
     putJsonArray("workers") {
@@ -398,8 +400,9 @@ private fun encodeListResult(workers: List<WorkerRunRecord>): JsonObject = build
                     put("bot_ref", record.botRef)
                     put("bot_id", record.botId)
                     put("bot_name", record.botName)
+                    put("device_id", record.deviceId)
                     put("device", record.deviceName)
-                    put("remote", record.isRemote)
+                    put("remote", !record.isOnDevice(selfDeviceId))
                     put("name", record.title)
                     put("title", record.title)
                     put("status", record.status.name.lowercase(Locale.ROOT))
@@ -414,14 +417,15 @@ private fun encodeListResult(workers: List<WorkerRunRecord>): JsonObject = build
     }
 }
 
-private fun encodeDispatchResult(action: String, record: WorkerRunRecord): JsonObject = buildJsonObject {
+private fun encodeDispatchResult(action: String, record: WorkerRunRecord, selfDeviceId: String): JsonObject = buildJsonObject {
     put("action", action)
     put("workerId", record.workerId)
     put("worker_id", record.workerId)
     put("bot_ref", record.botRef)
     put("bot_name", record.botName)
+    put("device_id", record.deviceId)
     put("device", record.deviceName)
-    put("remote", record.isRemote)
+    put("remote", !record.isOnDevice(selfDeviceId))
     put("name", record.title)
     put("title", record.title)
     put("status", record.status.name.lowercase(Locale.ROOT))
@@ -430,15 +434,16 @@ private fun encodeDispatchResult(action: String, record: WorkerRunRecord): JsonO
     record.lastOutcome.name.lowercase(Locale.ROOT).let { put("last_outcome", it) }
 }
 
-private fun encodeInspectResult(result: WorkerInspectResult): JsonObject {
+private fun encodeInspectResult(result: WorkerInspectResult, selfDeviceId: String): JsonObject {
     val record = result.record
     return buildJsonObject {
         put("workerId", record.workerId)
         put("worker_id", record.workerId)
         put("bot_ref", record.botRef)
         put("bot_name", record.botName)
+        put("device_id", record.deviceId)
         put("device", record.deviceName)
-        put("remote", record.isRemote)
+        put("remote", !record.isOnDevice(selfDeviceId))
         put("name", record.title)
         put("title", record.title)
         put("status", record.status.name.lowercase(Locale.ROOT))

@@ -711,6 +711,7 @@ class HistoryMapperTest {
         assertEquals(2, mapped.size)
         assertEquals(1_700_000_000_000L, mapped[0].startedAt)
         assertEquals(AssistantRole.USER, mapped[1].role)
+        assertEquals("[Image]", mapped[1].text)
         assertEquals(1_700_000_123_456L, mapped[1].startedAt)
     }
 

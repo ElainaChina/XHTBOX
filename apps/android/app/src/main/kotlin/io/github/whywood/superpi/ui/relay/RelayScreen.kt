@@ -128,6 +128,8 @@ internal fun RelayScreen(
     liveState: RelayLiveState,
     allowRemote: Boolean,
     devices: List<RelayDevice>,
+    superHostDeviceId: String? = null,
+    isSelfActiveSuperHost: Boolean = false,
     defaultDeviceName: String,
     syncState: RelayMemorySyncUiState = RelayMemorySyncUiState(),
     onBack: () -> Unit,
@@ -153,6 +155,7 @@ internal fun RelayScreen(
     var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var renameInput by rememberSaveable { mutableStateOf("") }
     var showSwitchDialog by rememberSaveable { mutableStateOf(false) }
+    var showHostGuardDialog by rememberSaveable { mutableStateOf(false) }
     var pairCopied by remember(state.pairLink) { mutableStateOf(false) }
     val fingerprint = remember(link) { RelayPairingLink.parse(link)?.fingerprint }
     val connect = { onConnect(link.trim(), secret.trim().ifEmpty { null }, deviceName.trim()) }
@@ -201,11 +204,19 @@ internal fun RelayScreen(
                 liveState = liveState,
                 allowRemote = allowRemote,
                 devices = devices,
+                superHostDeviceId = superHostDeviceId,
+                isSelfActiveSuperHost = isSelfActiveSuperHost,
                 syncState = syncState,
                 generatingPairCode = state.generatingPairCode,
                 revokingDeviceId = state.revokingDeviceId,
                 error = state.error,
-                onToggleAllowRemote = onToggleAllowRemote,
+                onToggleAllowRemote = { enabled ->
+                    if (!enabled && isSelfActiveSuperHost) {
+                        showHostGuardDialog = true
+                    } else {
+                        onToggleAllowRemote(enabled)
+                    }
+                },
                 onGeneratePairCode = onGeneratePairCode,
                 onRequestRevokeDevice = { device -> confirmRevokeDevice = device },
                 onRequestRenameDevice = { id, currentName ->
@@ -485,6 +496,27 @@ internal fun RelayScreen(
         )
     }
 
+    if (showHostGuardDialog) {
+        DdDialog(
+            onDismissRequest = { showHostGuardDialog = false },
+            title = stringResource(R.string.relay_allow_remote_host_guard_title),
+            content = {
+                Text(
+                    text = stringResource(R.string.relay_allow_remote_host_guard_body),
+                    style = DdType.bodySmall,
+                    color = colors.inkSecondary,
+                )
+            },
+            actions = {
+                DdTextAction(
+                    text = stringResource(R.string.relay_pair_close),
+                    onClick = { showHostGuardDialog = false },
+                    color = colors.accent,
+                )
+            },
+        )
+    }
+
     if (scanningQr) {
         RelayQrScanSheet(
             onDismiss = { scanningQr = false },
@@ -635,6 +667,8 @@ private fun ColumnScope.ConnectedAccount(
     liveState: RelayLiveState,
     allowRemote: Boolean,
     devices: List<RelayDevice>,
+    superHostDeviceId: String?,
+    isSelfActiveSuperHost: Boolean,
     syncState: RelayMemorySyncUiState,
     generatingPairCode: Boolean,
     revokingDeviceId: String?,
@@ -664,9 +698,17 @@ private fun ColumnScope.ConnectedAccount(
             )
         }
         Spacer(Modifier.height(DdSpacing.Md))
+        val selfTag = stringResource(R.string.super_host_self_tag)
+        val superHostBadge = stringResource(R.string.relay_super_host_badge)
+        val selfSubtitle = if (account.deviceId == superHostDeviceId || isSelfActiveSuperHost) {
+            "$selfTag · $superHostBadge"
+        } else {
+            selfTag
+        }
         DdGroupCard {
             DdListRow(
                 title = stringResource(R.string.relay_account_device),
+                subtitle = selfSubtitle,
                 value = account.deviceName,
                 onClick = { onRequestRenameDevice(account.deviceId, account.deviceName) },
                 showChevron = true,
@@ -693,6 +735,8 @@ private fun ColumnScope.ConnectedAccount(
             liveState = liveState,
             allowRemote = allowRemote,
             devices = devices,
+            selfDeviceId = account.deviceId,
+            superHostDeviceId = superHostDeviceId,
             revokingDeviceId = revokingDeviceId,
             onToggleAllowRemote = onToggleAllowRemote,
             onRequestRevokeDevice = onRequestRevokeDevice,
@@ -728,6 +772,8 @@ private fun ShareCard(
     liveState: RelayLiveState,
     allowRemote: Boolean,
     devices: List<RelayDevice>,
+    selfDeviceId: String,
+    superHostDeviceId: String?,
     revokingDeviceId: String?,
     onToggleAllowRemote: (Boolean) -> Unit,
     onRequestRevokeDevice: (RelayDevice) -> Unit,
@@ -799,17 +845,26 @@ private fun ShareCard(
             )
         } else {
             val separator = stringResource(R.string.list_separator)
+            val selfBadge = stringResource(R.string.super_host_self_tag)
+            val superHostBadge = stringResource(R.string.relay_super_host_badge)
             devices.forEachIndexed { index, device ->
                 if (index > 0) DdRowDivider()
+                val deviceStatus = if (device.online) {
+                    device.bots.joinToString(separator) { it.name }.ifEmpty {
+                        stringResource(R.string.relay_devices_no_bots)
+                    }
+                } else {
+                    stringResource(R.string.relay_devices_offline)
+                }
+                val tags = buildList {
+                    if (device.deviceId == selfDeviceId) add(selfBadge)
+                    if (device.deviceId == superHostDeviceId) add(superHostBadge)
+                    add(deviceStatus)
+                }
+                val subtitle = tags.joinToString(" · ")
                 DdListRow(
                     title = device.name,
-                    subtitle = if (device.online) {
-                        device.bots.joinToString(separator) { it.name }.ifEmpty {
-                            stringResource(R.string.relay_devices_no_bots)
-                        }
-                    } else {
-                        stringResource(R.string.relay_devices_offline)
-                    },
+                    subtitle = subtitle,
                     onClick = { onRequestRenameDevice(device.deviceId, device.name) },
                     trailing = {
                         Row(

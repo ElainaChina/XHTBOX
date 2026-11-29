@@ -1,6 +1,8 @@
 import { memo, type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
+import { IconMessage } from "@tabler/icons-react";
 import { classifyAttachmentKind, formatAttachmentSize } from "../../api/mappers";
 import type {
+  BrowserElementComment,
   ComposerAttachment,
   HostProviderDto,
   HostQueuedInputDto,
@@ -13,9 +15,37 @@ import { pickWorkspaceDirectory } from "../../platform/bridge";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useStreamStore } from "../../stores/streamStore";
-import { DropdownItem, DropdownMenu, IconButton, Select, type SelectOption } from "../../ui";
+import { DropdownItem, DropdownMenu, IconButton, Popover, Select, type SelectOption } from "../../ui";
 import { BrandIcon } from "../shared/BrandAssets";
 import { ModelPicker } from "./ModelPicker";
+
+const EMPTY_ELEMENT_COMMENTS: BrowserElementComment[] = [];
+
+function formatElementCommentsForPrompt(comments: BrowserElementComment[]): string {
+  if (comments.length === 0) return "";
+  const first = comments[0];
+  const safeUrl = first.url.replace(/"/g, "&quot;");
+  const safeTitle = first.title.replace(/"/g, "&quot;");
+  const openTag = safeTitle
+    ? `<browser_comments url="${safeUrl}" title="${safeTitle}">`
+    : `<browser_comments url="${safeUrl}">`;
+
+  let imgIdx = 0;
+  const sections = comments.map((item) => {
+    const lines = ["Selection:"];
+    const snippet = item.text ? ` ${item.text}` : "";
+    lines.push(`>[Element: ${item.selector}]${snippet}`);
+    if (item.screenshotBase64) {
+      lines.push(`>Image: ${imgIdx++}`);
+    }
+    if (item.comment) {
+      lines.push(`Comment: "${item.comment}"`);
+    }
+    return lines.join("\n");
+  });
+
+  return `${openTag}\n${sections.join("\n\n")}\n</browser_comments>`;
+}
 
 const MAX_ATTACHMENT_COUNT = 20;
 const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
@@ -94,6 +124,8 @@ export const Composer = memo(function Composer({
   permissionMode = "workspace_auto",
   showPermissions = true,
   allowFolderAttach = true,
+  allowAttachments = true,
+  showModelPicker = true,
   isRemote = false,
   remoteOffline = false,
   isBusy = false,
@@ -124,6 +156,8 @@ export const Composer = memo(function Composer({
   permissionMode?: PermissionMode;
   showPermissions?: boolean;
   allowFolderAttach?: boolean;
+  allowAttachments?: boolean;
+  showModelPicker?: boolean;
   isRemote?: boolean;
   remoteOffline?: boolean;
   isBusy?: boolean;
@@ -145,9 +179,13 @@ export const Composer = memo(function Composer({
   const isElectron = useConnectionStore((s) => Boolean(s.desktopEnv?.isElectron));
   const storeText = useSessionStore((s) => s.composerTextBySession[sessionId] ?? "");
   const quotedText = useSessionStore((s) => s.quotedTextBySession[sessionId] ?? null);
+  const elementComments =
+    useSessionStore((s) => s.elementCommentsBySession[sessionId]) ?? EMPTY_ELEMENT_COMMENTS;
   const composerFocusTick = useSessionStore((s) => s.composerFocusTick);
   const setStoreComposerText = useSessionStore((s) => s.setComposerText);
   const setQuotedText = useSessionStore((s) => s.setQuotedText);
+  const removeElementComment = useSessionStore((s) => s.removeElementComment);
+  const clearElementComments = useSessionStore((s) => s.clearElementComments);
   const liveStreaming = useStreamStore((s) => Boolean(s.activeBySession[sessionId]?.streaming));
 
   const isControlled = controlledValue !== undefined && onControlledValueChange !== undefined;
@@ -165,7 +203,6 @@ export const Composer = memo(function Composer({
 
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [warning, setWarning] = useState<string | null>(null);
-  const [slashIndex, setSlashIndex] = useState(0);
   const [queueCollapsed, setQueueCollapsed] = useState(false);
   const prevQueueLenRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -261,7 +298,11 @@ export const Composer = memo(function Composer({
     return list;
   }, [isControlled, slashCommands, t]);
 
-  const showSlashMenu = composerText.startsWith("/") && !composerText.includes(" ");
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+
+  const showSlashMenu =
+    !slashDismissed && composerText.startsWith("/") && !composerText.includes(" ");
   const filteredCommands = useMemo(() => {
     if (!showSlashMenu) return [];
     const needle = composerText.toLowerCase();
@@ -270,6 +311,7 @@ export const Composer = memo(function Composer({
 
   useEffect(() => {
     setSlashIndex(0);
+    setSlashDismissed(false);
   }, [composerText]);
 
   const showWarning = (message: string) => {
@@ -364,13 +406,35 @@ export const Composer = memo(function Composer({
 
   const triggerSend = async (overrideText?: string) => {
     if (sendingRef.current) return;
-    const files = overrideText ? [] : attachments;
-    const textToSend = (overrideText ?? composerText).trim();
+    const hasElementComments = !overrideText && elementComments.length > 0;
+    const commentImageAttachments: ComposerAttachment[] = hasElementComments
+      ? elementComments
+          .filter((item) => Boolean(item.screenshotBase64))
+          .map((item, idx) => ({
+            id: `el-img-${item.id}`,
+            name: `element-${idx + 1}.png`,
+            mimeType: item.screenshotMimeType,
+            size: Math.round((item.screenshotBase64.length * 3) / 4),
+            kind: "image",
+            isInlineImage: true,
+            dataBase64: item.screenshotBase64,
+            previewUrl: `data:${item.screenshotMimeType};base64,${item.screenshotBase64}`,
+          }))
+      : [];
+    const files = overrideText ? [] : [...commentImageAttachments, ...attachments];
+    const baseText = (overrideText ?? composerText).trim();
+    const commentBlock = hasElementComments ? formatElementCommentsForPrompt(elementComments) : "";
+    const textToSend = commentBlock
+      ? baseText
+        ? `${commentBlock}\n\n${baseText}`
+        : commentBlock
+      : baseText;
+
     if (!textToSend && files.length === 0) return;
-    if (!overrideText && textToSend) {
+    if (!overrideText && baseText) {
       const prevHist = historyRef.current[sessionId] ?? [];
-      if (prevHist[prevHist.length - 1] !== textToSend) {
-        historyRef.current[sessionId] = [...prevHist.slice(-49), textToSend];
+      if (prevHist[prevHist.length - 1] !== baseText) {
+        historyRef.current[sessionId] = [...prevHist.slice(-49), baseText];
       }
       historyIdxRef.current = -1;
       historyDraftRef.current = "";
@@ -378,12 +442,18 @@ export const Composer = memo(function Composer({
     onSnapToBottom?.();
     sendingRef.current = true;
     try {
-      const ok = await onSend(overrideText, files);
+      const sendOverride = overrideText ?? (hasElementComments ? textToSend : undefined);
+      const ok = await onSend(sendOverride, files);
       if (ok !== false && !overrideText) {
-        for (const f of files) {
+        for (const f of attachments) {
           if (f.previewUrl) pendingObjectUrlsRef.current.delete(f.previewUrl);
         }
         setAttachments([]);
+        if (hasElementComments) {
+          onComposerChange("");
+          if (!isControlled && quotedText) onClearQuote();
+          clearElementComments(sessionId);
+        }
       }
     } finally {
       sendingRef.current = false;
@@ -400,7 +470,9 @@ export const Composer = memo(function Composer({
     [t],
   );
 
-  const canSend = (composerText.trim().length > 0 || attachments.length > 0) && !remoteOffline;
+  const canSend =
+    (composerText.trim().length > 0 || attachments.length > 0 || elementComments.length > 0) &&
+    !remoteOffline;
   const isHero = variant === "hero";
 
   return (
@@ -527,7 +599,11 @@ export const Composer = memo(function Composer({
           </div>
         )}
 
-        <div className="pi-composer-shell px-3.5 pt-2.5 pb-2" data-streaming={isStreaming ? "true" : "false"}>
+        <div
+          data-ui-id="Composer"
+          className="pi-composer-shell px-3.5 pt-2.5 pb-2"
+          data-streaming={isStreaming ? "true" : "false"}
+        >
           {!isControlled && quotedText && (
             <div
               className="mb-2 flex items-center justify-between gap-2 rounded-[9px] px-3 py-1.5 text-[12px]"
@@ -540,8 +616,8 @@ export const Composer = memo(function Composer({
             </div>
           )}
 
-          {attachments.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-2">
+          {(attachments.length > 0 || elementComments.length > 0) && (
+            <div className="mb-2 flex flex-wrap items-center gap-2">
               {attachments.map((att) =>
                 att.previewUrl ? (
                   <div
@@ -600,6 +676,122 @@ export const Composer = memo(function Composer({
                   </div>
                 ),
               )}
+
+              {elementComments.map((item) =>
+                item.screenshotBase64 ? (
+                  <div
+                    key={item.id}
+                    title={item.comment || item.selector}
+                    className="relative h-12 w-12 overflow-hidden rounded-[8px]"
+                    style={{
+                      background: "var(--pi-paper)",
+                      boxShadow: "0 0 0 1px var(--pi-canvas-border)",
+                    }}
+                  >
+                    <img
+                      src={`data:${item.screenshotMimeType};base64,${item.screenshotBase64}`}
+                      alt={item.selector}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeElementComment(sessionId, item.id)}
+                      aria-label={t("chat.removeAttachment")}
+                      className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/65 text-white"
+                    >
+                      <BrandIcon name="navigation/close" size={9.5} />
+                    </button>
+                  </div>
+                ) : null,
+              )}
+
+              {elementComments.length > 0 && (
+                <Popover
+                  side="top"
+                  align="start"
+                  className="w-[340px] max-w-[90vw] p-3"
+                  trigger={
+                    <button
+                      type="button"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+                      style={{
+                        background: "var(--pi-accent-soft)",
+                        color: "var(--pi-accent)",
+                      }}
+                    >
+                      <IconMessage size={13.5} stroke={1.8} />
+                      <span>
+                        {t("browser.elementCommentsCount", { count: elementComments.length })}
+                      </span>
+                    </button>
+                  }
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="truncate text-[12.5px] font-semibold"
+                        style={{ color: "var(--pi-ink)" }}
+                      >
+                        {elementComments[0]?.title || elementComments[0]?.url}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => clearElementComments(sessionId)}
+                        className="shrink-0 text-[11.5px] hover:underline"
+                        style={{ color: "var(--pi-ink-tertiary)" }}
+                      >
+                        {t("browser.clearElementComments")}
+                      </button>
+                    </div>
+                    <div className="max-h-[260px] space-y-2 overflow-y-auto">
+                      {elementComments.map((item) => (
+                        <div
+                          key={item.id}
+                          className="space-y-1.5 rounded-[9px] p-2.5"
+                          style={{ background: "var(--pi-paper)" }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div
+                              className="min-w-0 flex-1 border-l-2 pl-2 text-[11.5px] leading-[1.45]"
+                              style={{
+                                borderColor: "var(--pi-canvas-border)",
+                                color: "var(--pi-ink-secondary)",
+                              }}
+                            >
+                              <div className="truncate font-mono text-[10.5px]" style={{ color: "var(--pi-ink-tertiary)" }}>
+                                {item.selector}
+                              </div>
+                              {item.text && <div className="line-clamp-2">{item.text}</div>}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeElementComment(sessionId, item.id)}
+                              aria-label={t("chat.removeAttachment")}
+                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-[var(--pi-hover)]"
+                              style={{ color: "var(--pi-ink-tertiary)" }}
+                            >
+                              <BrandIcon name="navigation/close" size={11} />
+                            </button>
+                          </div>
+                          {item.screenshotBase64 && (
+                            <img
+                              src={`data:${item.screenshotMimeType};base64,${item.screenshotBase64}`}
+                              alt={item.selector}
+                              className="max-h-[84px] w-full rounded-[6px] object-contain"
+                              style={{ background: "var(--pi-canvas)" }}
+                            />
+                          )}
+                          {item.comment && (
+                            <div className="text-[12.5px] leading-[1.45]" style={{ color: "var(--pi-ink)" }}>
+                              {item.comment}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </Popover>
+              )}
             </div>
           )}
 
@@ -647,9 +839,9 @@ export const Composer = memo(function Composer({
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Escape") {
-                if (showSlashMenu) {
+                if (showSlashMenu && filteredCommands.length > 0) {
                   e.preventDefault();
-                  onComposerChange("");
+                  setSlashDismissed(true);
                   return;
                 }
                 if (!isControlled && quotedText) {
@@ -752,46 +944,50 @@ export const Composer = memo(function Composer({
 
           <div className="mt-1.5 flex items-center justify-between gap-1.5 pt-0.5">
             <div className="flex shrink-0 items-center gap-1">
-              <DropdownMenu
-                align="start"
-                trigger={
-                  <IconButton
-                    size="sm"
-                    label={t("chat.attach")}
-                    disabled={remoteOffline}
-                  >
-                    <BrandIcon name="action/add" size={16} />
-                  </IconButton>
-                }
-              >
-                <DropdownItem
-                  icon={<BrandIcon name="file/plain" size={14} />}
-                  label={t("chat.attachFile")}
-                  onSelect={() => fileInputRef.current?.click()}
-                />
-                {allowFolderAttach && (
+              {allowAttachments && (
+                <DropdownMenu
+                  align="start"
+                  trigger={
+                    <IconButton
+                      size="sm"
+                      label={t("chat.attach")}
+                      disabled={remoteOffline}
+                    >
+                      <BrandIcon name="action/add" size={16} />
+                    </IconButton>
+                  }
+                >
                   <DropdownItem
-                    icon={<BrandIcon name="file/folder_closed" size={14} />}
-                    label={t("chat.attachFolder")}
-                    onSelect={() => void handleAttachFolder()}
+                    icon={<BrandIcon name="file/plain" size={14} />}
+                    label={t("chat.attachFile")}
+                    onSelect={() => fileInputRef.current?.click()}
                   />
-                )}
-              </DropdownMenu>
+                  {allowFolderAttach && (
+                    <DropdownItem
+                      icon={<BrandIcon name="file/folder_closed" size={14} />}
+                      label={t("chat.attachFolder")}
+                      onSelect={() => void handleAttachFolder()}
+                    />
+                  )}
+                </DropdownMenu>
+              )}
             </div>
 
             <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-              <ModelPicker
-                providers={providers}
-                currentModel={currentModel}
-                currentThinking={currentThinking}
-                dark={dark}
-                onSelect={(model, thinking) => {
-                  void Promise.resolve(onModelChange(model, thinking)).catch((err) => {
-                    showWarning(err instanceof Error ? err.message : t("chat.switchFailed"));
-                  });
-                }}
-                onOpenProvidersSettings={onOpenProvidersSettings}
-              />
+              {showModelPicker && (
+                <ModelPicker
+                  providers={providers}
+                  currentModel={currentModel}
+                  currentThinking={currentThinking}
+                  dark={dark}
+                  onSelect={(model, thinking) => {
+                    void Promise.resolve(onModelChange(model, thinking)).catch((err) => {
+                      showWarning(err instanceof Error ? err.message : t("chat.switchFailed"));
+                    });
+                  }}
+                  onOpenProvidersSettings={onOpenProvidersSettings}
+                />
+              )}
 
               {showPermissions && !isRemote && onChangePermissionMode && (
                 <>
@@ -821,7 +1017,7 @@ export const Composer = memo(function Composer({
                 </>
               )}
 
-              {isStreaming && !composerText.trim() && attachments.length === 0 ? (
+              {isStreaming && !remoteOffline && (
                 <button
                   type="button"
                   onClick={onStop}
@@ -836,7 +1032,8 @@ export const Composer = memo(function Composer({
                     style={{ background: "currentColor" }}
                   />
                 </button>
-              ) : (
+              )}
+              {(!isStreaming || remoteOffline || canSend) && (
                 <button
                   type="button"
                   onClick={() => triggerSend()}

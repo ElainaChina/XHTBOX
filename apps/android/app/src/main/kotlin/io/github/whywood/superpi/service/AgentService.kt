@@ -81,6 +81,7 @@ class AgentService : Service() {
     override fun onCreate() {
         super.onCreate()
         graph.notificationCenter.start()
+        runCatching { graph.superRuntime.bindTimerHandler() }
         try {
             graph.relayLive.start()
         } catch (error: Exception) {
@@ -97,8 +98,13 @@ class AgentService : Service() {
         registerNetworkCallback()
         startFloatingWindow()
         scope.launch {
-            combine(graph.relayLive.allowRemote, graph.relayLive.state) { allow, state ->
-                allow && state == RelayLiveState.Online
+            combine(
+                graph.relayLive.allowRemote,
+                graph.relayLive.state,
+                graph.superRuntime.hostStatus,
+            ) { allow, state, host ->
+                state == RelayLiveState.Online &&
+                    (allow || host.mode == io.github.whywood.superpi.runtime.SuperHostMode.LOCAL_HOST)
             }.collect { standby ->
                 graph.notificationCenter.setRemoteStandby(standby)
             }

@@ -10,7 +10,6 @@ import { useI18n } from "../../i18n";
 import { openExternalUrl } from "../../platform/bridge";
 import { useConnectionStore } from "../../stores/connectionStore";
 import {
-  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -18,8 +17,10 @@ import {
   EmptyState,
   IconButton,
   Input,
+  MetaLine,
   Select,
   Skeleton,
+  StatusDot,
   Switch,
   Textarea,
 } from "../../ui";
@@ -330,18 +331,25 @@ export function McpSettings() {
             <Card key={srv.name} className="space-y-2 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[14px] font-semibold" style={{ color: "var(--pi-ink)" }}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[13.5px] font-semibold" style={{ color: "var(--pi-ink)" }}>
                       {srv.name}
                     </span>
-                    <Badge tone="neutral">{srv.transport.toUpperCase()}</Badge>
                     {srv.probeState && (
-                      <Badge tone={probeTone(srv.probeState)}>
-                        {formatMcpStatus(srv.probeState, t)}
-                        {typeof srv.toolCount === "number" ? ` · ${srv.toolCount}` : ""}
-                      </Badge>
+                      <span className="inline-flex items-center gap-1.5 text-[11.5px]" style={{ color: "var(--pi-ink-secondary)" }}>
+                        <StatusDot tone={probeTone(srv.probeState)} />
+                        <span>
+                          {formatMcpStatus(srv.probeState, t)}
+                          {typeof srv.toolCount === "number" ? ` · ${srv.toolCount}` : ""}
+                        </span>
+                      </span>
                     )}
-                    {srv.hasAuthToken && <Badge tone="success">OAuth</Badge>}
+                    <MetaLine
+                      items={[
+                        srv.transport.toUpperCase(),
+                        srv.hasAuthToken && "OAuth",
+                      ]}
+                    />
                   </div>
                   <div
                     className="truncate text-[12px]"
@@ -371,10 +379,7 @@ export function McpSettings() {
                 />
               </div>
 
-              <div
-                className="flex flex-wrap items-center justify-end gap-1.5 pt-2"
-                style={{ borderTop: "0.5px solid var(--pi-hairline)" }}
-              >
+              <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -534,11 +539,14 @@ export function McpSettings() {
               style={{ background: "var(--pi-paper)" }}
             >
               <div className="flex items-center gap-2">
-                <Badge tone={probeTone(testResult.probeState)}>
+                <StatusDot tone={probeTone(testResult.probeState)} />
+                <span className="font-medium" style={{ color: "var(--pi-ink)" }}>
                   {formatMcpStatus(testResult.probeState ?? "", t)}
-                </Badge>
+                </span>
                 {typeof testResult.toolCount === "number" && (
-                  <span>{t("mcp.toolsCount", { count: testResult.toolCount })}</span>
+                  <span style={{ color: "var(--pi-ink-tertiary)" }}>
+                    · {t("mcp.toolsCount", { count: testResult.toolCount })}
+                  </span>
                 )}
               </div>
               {testResult.error && (
@@ -712,7 +720,13 @@ export function McpSettings() {
               </div>
             )}
             {oauthState?.status === "completed" && (
-              <Badge tone="success">{t("providers.configured")}</Badge>
+              <span
+                className="inline-flex items-center gap-1.5 text-[12px] font-medium"
+                style={{ color: "var(--pi-success)" }}
+              >
+                <StatusDot tone="success" />
+                <span>{t("providers.configured")}</span>
+              </span>
             )}
             {(oauthError || oauthState?.error) && (
               <div style={{ color: "var(--pi-danger)" }}>{oauthError || oauthState?.error}</div>

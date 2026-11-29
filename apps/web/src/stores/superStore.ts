@@ -2,9 +2,12 @@ import { create } from "zustand";
 import type { HostClient } from "../api/hostClient";
 import type {
   HostInboxItemDto,
+  HostProviderDto,
+  HostSuperHostResponseDto,
   HostSuperSettingsDto,
   HostSuperStateResponse,
   HostSuperTeamBotDto,
+  HostSwitchSuperHostResponse,
   HostUsageDto,
   QuestionAnswerInput,
 } from "../api/types";
@@ -18,6 +21,8 @@ let superSendInFlight = false;
 
 export interface SuperStoreState {
   state: HostSuperStateResponse | null;
+  hostInfo: HostSuperHostResponseDto | null;
+  superModels: HostProviderDto[];
   team: HostSuperTeamBotDto[];
   superSettings: HostSuperSettingsDto | null;
   inbox: HostInboxItemDto[];
@@ -31,6 +36,15 @@ export interface SuperStoreState {
 
   refreshState: (client: HostClient) => Promise<void>;
   scheduleRefreshState: (client: HostClient) => void;
+  refreshHost: (client: HostClient) => Promise<void>;
+  refreshSuperModels: (client: HostClient) => Promise<void>;
+  switchSuperHost: (
+    client: HostClient,
+    targetDeviceId: string,
+    abortIfBusy?: boolean,
+  ) => Promise<HostSwitchSuperHostResponse>;
+  retryHost: (client: HostClient) => Promise<void>;
+  dismissHostNotice: (client: HostClient) => Promise<void>;
   refreshTeam: (client: HostClient) => Promise<void>;
   setTeamBot: (client: HostClient, botRef: string, enabled: boolean) => Promise<void>;
   refreshSuperSettings: (client: HostClient) => Promise<void>;
@@ -73,6 +87,8 @@ export interface SuperStoreState {
 
 export const useSuperStore = create<SuperStoreState>((set, get) => ({
   state: null,
+  hostInfo: null,
+  superModels: [],
   team: [],
   superSettings: null,
   inbox: [],
@@ -92,7 +108,16 @@ export const useSuperStore = create<SuperStoreState>((set, get) => ({
     const task = (async () => {
       try {
         const next = await client.getSuperState();
-        set({ state: next, loading: false, error: null });
+        set((s) => ({
+          state: next,
+          loading: false,
+          error: null,
+          selectedWorkerId:
+            s.selectedWorkerId &&
+            next.workers.some((w) => w.workerId === s.selectedWorkerId)
+              ? s.selectedWorkerId
+              : null,
+        }));
       } catch (err) {
         set({
           loading: false,
@@ -114,6 +139,51 @@ export const useSuperStore = create<SuperStoreState>((set, get) => ({
       refreshTimer = null;
       void get().refreshState(client);
     }, 180);
+  },
+
+  refreshHost: async (client) => {
+    try {
+      const hostInfo = await client.getSuperHost();
+      set({ hostInfo });
+    } catch {
+      void 0;
+    }
+  },
+
+  refreshSuperModels: async (client) => {
+    try {
+      const superModels = await client.getSuperModels();
+      set({ superModels });
+    } catch {
+      void 0;
+    }
+  },
+
+  switchSuperHost: async (client, targetDeviceId, abortIfBusy = false) => {
+    const res = await client.switchSuperHost(targetDeviceId, abortIfBusy);
+    await Promise.all([
+      get().refreshHost(client),
+      get().refreshState(client),
+      get().refreshTeam(client),
+      get().refreshSuperModels(client),
+      get().refreshSuperSettings(client).catch(() => void 0),
+    ]);
+    return res;
+  },
+
+  retryHost: async (client) => {
+    const hostInfo = await client.retrySuperHost();
+    set({ hostInfo });
+    await Promise.all([
+      get().refreshState(client),
+      get().refreshTeam(client),
+      get().refreshSuperModels(client),
+    ]);
+  },
+
+  dismissHostNotice: async (client) => {
+    await client.dismissSuperHostNotice();
+    await Promise.all([get().refreshHost(client), get().refreshState(client)]);
   },
 
   refreshTeam: async (client) => {
@@ -249,6 +319,8 @@ export const useSuperStore = create<SuperStoreState>((set, get) => ({
     }
     set({
       state: null,
+      hostInfo: null,
+      superModels: [],
       team: [],
       superSettings: null,
       inbox: [],

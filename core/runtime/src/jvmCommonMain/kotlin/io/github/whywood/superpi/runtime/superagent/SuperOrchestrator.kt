@@ -3,15 +3,30 @@ package io.github.whywood.superpi.runtime.superagent
 import io.github.whywood.superpi.runtime.BotBlueprint
 import io.github.whywood.superpi.runtime.ImagePart
 import io.github.whywood.superpi.runtime.ModelConfig
+import io.github.whywood.superpi.runtime.NewTimer
 import io.github.whywood.superpi.runtime.PendingQuestion
+import io.github.whywood.superpi.runtime.PendingToolApproval
+import io.github.whywood.superpi.runtime.ProviderDirectory
 import io.github.whywood.superpi.runtime.QuestionAnswer
 import io.github.whywood.superpi.runtime.RuntimeEvent
+import io.github.whywood.superpi.runtime.SuperCallerContext
+import io.github.whywood.superpi.runtime.SuperHostSnapshotData
+import io.github.whywood.superpi.runtime.SuperModelCatalog
 import io.github.whywood.superpi.runtime.SuperRuntime
 import io.github.whywood.superpi.runtime.SuperRuntimeSettings
+import io.github.whywood.superpi.runtime.SuperSettingsPatch
 import io.github.whywood.superpi.runtime.SuperThreadState
+import io.github.whywood.superpi.runtime.SuperTimerExport
+import io.github.whywood.superpi.runtime.SuperTimerItem
+import io.github.whywood.superpi.runtime.SuperTimerSaveRequest
 import io.github.whywood.superpi.runtime.ThinkingLevel
+import io.github.whywood.superpi.runtime.Timer
+import io.github.whywood.superpi.runtime.TimerPatch
 import io.github.whywood.superpi.runtime.TimerService
+import io.github.whywood.superpi.runtime.TimerTrigger
+import io.github.whywood.superpi.runtime.ToolApprovalDecision
 import io.github.whywood.superpi.runtime.UserQuestion
+import io.github.whywood.superpi.runtime.validationError
 import io.github.whywood.superpi.runtime.WorkerArtifactRef
 import io.github.whywood.superpi.runtime.WorkerCardRef
 import io.github.whywood.superpi.runtime.WorkerInspectResult
@@ -25,7 +40,15 @@ import io.github.whywood.superpi.runtime.WorkerSlotSummary
 import io.github.whywood.superpi.runtime.WorkerTimerSummary
 import io.github.whywood.superpi.runtime.isBusyForCommands
 import io.github.whywood.superpi.runtime.logWarn
+import io.github.whywood.superpi.runtime.timerTriggerFromJsonObject
+import io.github.whywood.superpi.runtime.toJsonObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -44,6 +67,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -63,6 +87,10 @@ class SuperOrchestrator(
     private val scope: CoroutineScope,
     private val coalesceWindowMs: Long = DEFAULT_COALESCE_WINDOW_MS,
     private val settingsProvider: (() -> SuperRuntimeSettings)? = null,
+    private val settingsUpdater: (suspend (SuperRuntimeSettings) -> SuperRuntimeSettings)? = null,
+    private val providerDirectory: ProviderDirectory? = null,
+    private val configuredProviderIdsProvider: (() -> Set<String>)? = null,
+    private val selfDeviceIdProvider: () -> String = { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID },
     threadEngineFactory: (
         gateway: WorkerOrchestrationGateway,
         cardExists: (String) -> Boolean,
@@ -71,6 +99,8 @@ class SuperOrchestrator(
 ) : SuperRuntime {
 
     private val workerGateway = object : WorkerOrchestrationGateway {
+        override fun selfDeviceId(): String = currentSelfDeviceId()
+
         override suspend fun listWorkers(botQuery: String?): List<WorkerRunRecord> =
             gatewayListWorkers(botQuery)
 
@@ -152,14 +182,27 @@ class SuperOrchestrator(
         .map { list -> list.mapNotNull { it.pendingQuestion } }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    override val pendingWorkerToolApprovals: StateFlow<List<PendingToolApproval>> = combine(
+        localWorkerPool.pendingWorkerToolApprovals,
+        remoteWorkerGateway?.pendingToolApprovals ?: MutableStateFlow(emptyList()),
+    ) { local, remote -> local + remote }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
     private val _workerProgress = MutableSharedFlow<WorkerProgressEvent>(extraBufferCapacity = PROGRESS_BUFFER)
     override val workerProgress: SharedFlow<WorkerProgressEvent> = _workerProgress.asSharedFlow()
 
     override val superThreadEvents: SharedFlow<RuntimeEvent> = threadEngine.events
 
+    private val _stateDirty = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+    val stateDirty: SharedFlow<Unit> = _stateDirty.asSharedFlow()
+
+    private val hostActive = AtomicBoolean(true)
+    @Volatile
+    private var pausedTimerIdsForHandover: List<String> = emptyList()
     private val started = AtomicBoolean(false)
     private val initMutex = Mutex()
     private val milestoneMutex = Mutex()
+    private val settingsMutex = Mutex()
     private val pendingMilestones = mutableListOf<WorkerMilestone>()
     private var coalesceJob: Job? = null
     private val remoteSlotCounts = ConcurrentHashMap<String, Int>()
@@ -175,6 +218,7 @@ class SuperOrchestrator(
             initMutex.withLock {
                 if (!started.get()) {
                     taskStore.ensure()
+                    taskStore.migrateCanonicalIdentity(currentSelfDeviceId())
                     localWorkerPool.initialize()
                     try {
                         remoteWorkerGateway?.reattachOnlineWorkers()
@@ -193,14 +237,54 @@ class SuperOrchestrator(
         threadEngine.ensureLoaded()
     }
 
+    private fun currentSelfDeviceId(): String =
+        selfDeviceIdProvider().trim().ifEmpty { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+
+    private fun WorkerRunRecord.isRemoteToHost(): Boolean = !isOnDevice(currentSelfDeviceId())
+
+    private fun BotBlueprint.isRemoteToHost(): Boolean = !isOnDevice(currentSelfDeviceId())
+
+    suspend fun migrateIdentity(newDeviceId: String) {
+        taskStore.migrateCanonicalIdentity(newDeviceId)
+        rebuildBlueprints()
+    }
+
+    fun isHostActive(): Boolean = hostActive.get()
+
+    fun setHostActive(active: Boolean) {
+        val prev = hostActive.getAndSet(active)
+        if (active && !prev && started.get()) {
+            registerTimerHandler()
+            scope.launch { runCatching { rebuildBlueprints() } }
+        }
+    }
+
+    fun routerWorkspaceDir(): File = threadEngine.workspaceDir
+
     override suspend fun send(text: String, images: List<ImagePart>) {
+        send(text, images, caller = null)
+    }
+
+    override suspend fun send(
+        text: String,
+        images: List<ImagePart>,
+        caller: SuperCallerContext?,
+    ) {
         ensureStarted()
-        threadEngine.send(text, images)
+        threadEngine.send(text, images, caller)
     }
 
     override suspend fun steer(text: String, images: List<ImagePart>) {
+        steer(text, images, caller = null)
+    }
+
+    override suspend fun steer(
+        text: String,
+        images: List<ImagePart>,
+        caller: SuperCallerContext?,
+    ) {
         ensureStarted()
-        threadEngine.steer(text, images)
+        threadEngine.steer(text, images, caller)
     }
 
     override fun abortSuper() {
@@ -234,7 +318,7 @@ class SuperOrchestrator(
     ) {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             val remote = requireRemoteGateway()
             remote.answerApproval(record, requestId, answers)
         } else {
@@ -249,7 +333,7 @@ class SuperOrchestrator(
     override suspend fun dismissWorkerQuestion(workerId: String, requestId: String) {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             val remote = requireRemoteGateway()
             remote.dismissApproval(record, requestId)
         } else {
@@ -260,10 +344,25 @@ class SuperOrchestrator(
         )
     }
 
+    override suspend fun resolveWorkerToolApproval(
+        workerId: String,
+        approvalId: String,
+        decision: ToolApprovalDecision,
+        note: String?,
+    ): Boolean {
+        ensureStarted()
+        val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
+        return if (record.isRemoteToHost()) {
+            requireRemoteGateway().resolveToolApproval(record, approvalId, decision, note)
+        } else {
+            localWorkerPool.resolveToolApproval(approvalId, decision, note)
+        }
+    }
+
     override suspend fun stopWorker(workerId: String) {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().stopWorker(record)
         } else {
             localWorkerPool.stop(record.botId, workerId)
@@ -273,7 +372,7 @@ class SuperOrchestrator(
     override suspend fun deleteWorker(workerId: String) {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().deleteWorker(record)
             updateRemoteSlotCountDelta(record.botRef, delta = -1)
         } else {
@@ -292,7 +391,7 @@ class SuperOrchestrator(
     override suspend fun inspectWorker(workerId: String, tail: Int): WorkerInspectResult? {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: return null
-        return if (record.isRemote) {
+        return if (record.isRemoteToHost()) {
             enrichRemoteInspect(workerId, requireRemoteGateway().inspectWorker(record, tail))
         } else {
             localWorkerPool.inspect(workerId, tail)
@@ -333,7 +432,7 @@ class SuperOrchestrator(
         val remote = remoteWorkerGateway ?: return localWorkerPool.observeSession(workerId)
         val record = taskStore.currentWorker(workerId)
         if (record != null) {
-            return if (record.isRemote) {
+            return if (record.isRemoteToHost()) {
                 remote.observeWorkerSession(workerId)
             } else {
                 localWorkerPool.observeSession(workerId)
@@ -341,7 +440,7 @@ class SuperOrchestrator(
         }
         return observedWorkerSessions.computeIfAbsent(workerId) {
             taskStore.workers
-                .map { list -> list.firstOrNull { it.workerId == workerId }?.isRemote }
+                .map { list -> list.firstOrNull { it.workerId == workerId }?.isRemoteToHost() }
                 .distinctUntilChanged()
                 .flatMapLatest { isRemote ->
                     if (isRemote == true) {
@@ -357,7 +456,7 @@ class SuperOrchestrator(
     override suspend fun loadWorkerSession(workerId: String) {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: return
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             remoteWorkerGateway?.loadWorkerSession(record)
         } else {
             localWorkerPool.loadSession(workerId)
@@ -373,7 +472,7 @@ class SuperOrchestrator(
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
         val cleanText = text.trim()
         require(cleanText.isNotEmpty() || images.isNotEmpty()) { "message must not be empty" }
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             val blueprint = blueprintForRecord(record)
             if (!blueprint.online) {
                 throw IllegalStateException("Remote device '${blueprint.deviceName}' is currently offline.")
@@ -413,7 +512,7 @@ class SuperOrchestrator(
     ) {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().setWorkerModel(record, providerId, modelId, thinkingLevel)
         } else {
             localWorkerPool.changeModel(workerId, providerId, modelId, thinkingLevel)
@@ -426,7 +525,7 @@ class SuperOrchestrator(
     ) {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().setWorkerThinking(record, thinkingLevel)
         } else {
             localWorkerPool.changeThinking(workerId, thinkingLevel)
@@ -435,14 +534,451 @@ class SuperOrchestrator(
 
     override fun workerWorkspaceDir(workerId: String): File? {
         val record = taskStore.currentWorker(workerId) ?: return null
-        if (record.isRemote) return null
+        if (record.isRemoteToHost()) return null
         return localWorkerPool.workerWorkspaceDirFor(workerId)
     }
 
     override suspend fun setBotEnabledInSuper(botRef: String, enabled: Boolean) {
         ensureStarted()
-        taskStore.setBotEnabled(botRef, enabled)
+        val canonical = SuperRuntime.toCanonicalBotRef(botRef, currentSelfDeviceId())
+        taskStore.setBotEnabled(canonical, enabled)
         rebuildBlueprints()
+        emitDirtyIfActive()
+    }
+
+    override suspend fun listSuperModels(): SuperModelCatalog? {
+        val dir = providerDirectory ?: return null
+        val configured = configuredProviderIdsProvider?.invoke()
+        val summaries = if (configured != null) {
+            dir.summaries.filter { it.id in configured }
+        } else {
+            dir.summaries
+        }
+        val models = summaries.associate { summary ->
+            summary.id to dir.models(summary.id)
+        }
+        return SuperModelCatalog(providers = summaries, modelsByProvider = models)
+    }
+
+    override suspend fun readSuperSettings(): SuperRuntimeSettings? =
+        settingsProvider?.invoke()
+
+    override suspend fun updateSuperSettings(settings: SuperRuntimeSettings): SuperRuntimeSettings? =
+        settingsMutex.withLock {
+            val normalized = settings.normalized()
+            val updated = settingsUpdater?.invoke(normalized) ?: normalized
+            rebuildBlueprints()
+            emitDirtyIfActive()
+            updated
+        }
+
+    override suspend fun patchSuperSettings(patch: SuperSettingsPatch): SuperRuntimeSettings? =
+        settingsMutex.withLock {
+            val base = settingsProvider?.invoke() ?: SuperRuntimeSettings()
+            val next = patch.applyTo(base)
+            val updated = settingsUpdater?.invoke(next) ?: next
+            rebuildBlueprints()
+            emitDirtyIfActive()
+            updated
+        }
+
+    override suspend fun listSuperTimers(): List<SuperTimerItem> {
+        val service = timerService?.invoke() ?: return emptyList()
+        return service.list()
+            .filter { SuperRuntime.isSuperManagedSessionId(it.sessionId) }
+            .map { it.toSuperTimerItem() }
+    }
+
+    override suspend fun saveSuperTimer(id: String?, request: SuperTimerSaveRequest): SuperTimerItem? {
+        val service = timerService?.invoke()
+            ?: throw IllegalStateException("Timers are unavailable on the Super host")
+        val targetSessionId = request.sessionId.trim().ifEmpty { SuperRuntime.SUPER_THREAD_SESSION_ID }
+        require(SuperRuntime.isSuperManagedSessionId(targetSessionId)) {
+            "Timer session must belong to Super PI"
+        }
+        val (sessionFile, cwd) = resolveSuperManagedTimerTarget(targetSessionId)
+            ?: throw IllegalArgumentException("Target Super session not found: $targetSessionId")
+        val trigger = parseSuperTimerTrigger(request)
+        if (request.enabled) {
+            trigger.validationError(ZonedDateTime.now())?.let { err ->
+                throw IllegalArgumentException(err)
+            }
+        }
+        val cleanName = request.name.trim().also { require(it.isNotEmpty()) { "Timer name is required" } }
+        val cleanPrompt = request.prompt.trim().also { require(it.isNotEmpty()) { "Timer prompt is required" } }
+        val cleanId = id?.trim()?.takeIf { it.isNotEmpty() }
+        val saved = if (cleanId == null) {
+            service.create(
+                NewTimer(
+                    name = cleanName,
+                    prompt = cleanPrompt,
+                    trigger = trigger,
+                    enabled = request.enabled,
+                    sessionId = targetSessionId,
+                    sessionFile = sessionFile,
+                    cwd = cwd,
+                ),
+            )
+        } else {
+            val existing = service.list().firstOrNull {
+                it.id == cleanId && SuperRuntime.isSuperManagedSessionId(it.sessionId)
+            } ?: return null
+            service.update(
+                existing.id,
+                TimerPatch(
+                    name = cleanName,
+                    prompt = cleanPrompt,
+                    trigger = trigger,
+                    enabled = request.enabled,
+                    sessionId = targetSessionId,
+                    sessionFile = sessionFile,
+                    cwd = cwd,
+                ),
+            ) ?: return null
+        }
+        emitDirtyIfActive()
+        return saved.toSuperTimerItem()
+    }
+
+    override suspend fun toggleSuperTimer(id: String, enabled: Boolean): SuperTimerItem? {
+        val service = timerService?.invoke()
+            ?: throw IllegalStateException("Timers are unavailable on the Super host")
+        val existing = service.list().firstOrNull {
+            it.id == id && SuperRuntime.isSuperManagedSessionId(it.sessionId)
+        } ?: return null
+        val updated = service.update(existing.id, TimerPatch(enabled = enabled)) ?: return null
+        emitDirtyIfActive()
+        return updated.toSuperTimerItem()
+    }
+
+    override suspend fun deleteSuperTimer(id: String): Boolean {
+        val service = timerService?.invoke() ?: return false
+        val existing = service.list().firstOrNull {
+            it.id == id && SuperRuntime.isSuperManagedSessionId(it.sessionId)
+        } ?: return false
+        val deleted = service.delete(existing.id)
+        if (deleted) emitDirtyIfActive()
+        return deleted
+    }
+
+    override suspend fun runSuperTimerNow(id: String): Boolean {
+        val service = timerService?.invoke()
+            ?: throw IllegalStateException("Timers are unavailable on the Super host")
+        val existing = service.list().firstOrNull {
+            it.id == id && SuperRuntime.isSuperManagedSessionId(it.sessionId)
+        } ?: return false
+        return service.runNow(existing.id).isSuccess
+    }
+
+    private suspend fun resolveSuperManagedTimerTarget(sessionId: String): Pair<String, String>? {
+        val workerId = SuperRuntime.parseWorkerSessionId(sessionId)
+        if (workerId == null) {
+            return threadEngine.sessionFile.absolutePath to threadEngine.workspaceDir.absolutePath
+        }
+        val record = taskStore.currentWorker(workerId) ?: return null
+        val filePath = if (!record.isRemoteToHost()) {
+            localWorkerPool.workerSessionFile(record.botId, record.workerId).absolutePath
+        } else {
+            threadEngine.sessionFile.absolutePath
+        }
+        val cwd = localWorkerPool.workerWorkspaceDirFor(record.workerId)?.absolutePath
+            ?: threadEngine.workspaceDir.absolutePath
+        return filePath to cwd
+    }
+
+    private fun parseSuperTimerTrigger(req: SuperTimerSaveRequest): TimerTrigger = when (req.triggerType.trim().lowercase()) {
+        "once" -> TimerTrigger.Once(
+            date = LocalDate.parse(req.date?.trim().orEmpty()),
+            time = LocalTime.parse(req.time?.trim().orEmpty()),
+        )
+        "daily" -> TimerTrigger.Daily(LocalTime.parse(req.time?.trim().orEmpty()))
+        "weekly" -> TimerTrigger.Weekly(
+            days = req.days.map { DayOfWeek.of(it) }.toSet(),
+            time = LocalTime.parse(req.time?.trim().orEmpty()),
+        )
+        "cron" -> TimerTrigger.Cron(req.cronExpression?.trim().orEmpty())
+        else -> throw IllegalArgumentException("Invalid triggerType: ${req.triggerType}")
+    }
+
+    private fun Timer.toSuperTimerItem(): SuperTimerItem = when (val tr = trigger) {
+        is TimerTrigger.Once -> SuperTimerItem(
+            id = id,
+            name = name,
+            prompt = prompt,
+            triggerType = "once",
+            date = tr.date.toString(),
+            time = tr.time.toString(),
+            enabled = enabled,
+            sessionId = sessionId,
+            sessionFile = sessionFile,
+            cwd = cwd,
+            nextRunAt = nextRunAt,
+            lastDeliveredAt = lastDeliveredAt,
+            lastError = lastError?.name,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        )
+        is TimerTrigger.Daily -> SuperTimerItem(
+            id = id,
+            name = name,
+            prompt = prompt,
+            triggerType = "daily",
+            time = tr.time.toString(),
+            enabled = enabled,
+            sessionId = sessionId,
+            sessionFile = sessionFile,
+            cwd = cwd,
+            nextRunAt = nextRunAt,
+            lastDeliveredAt = lastDeliveredAt,
+            lastError = lastError?.name,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        )
+        is TimerTrigger.Weekly -> SuperTimerItem(
+            id = id,
+            name = name,
+            prompt = prompt,
+            triggerType = "weekly",
+            days = tr.days.map { it.value }.sorted(),
+            time = tr.time.toString(),
+            enabled = enabled,
+            sessionId = sessionId,
+            sessionFile = sessionFile,
+            cwd = cwd,
+            nextRunAt = nextRunAt,
+            lastDeliveredAt = lastDeliveredAt,
+            lastError = lastError?.name,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        )
+        is TimerTrigger.Cron -> SuperTimerItem(
+            id = id,
+            name = name,
+            prompt = prompt,
+            triggerType = "cron",
+            cronExpression = tr.expression,
+            enabled = enabled,
+            sessionId = sessionId,
+            sessionFile = sessionFile,
+            cwd = cwd,
+            nextRunAt = nextRunAt,
+            lastDeliveredAt = lastDeliveredAt,
+            lastError = lastError?.name,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        )
+    }
+
+    override suspend fun readSuperInstructions(): String =
+        threadEngine.readInstructions()
+
+    override suspend fun writeSuperInstructions(content: String) {
+        threadEngine.writeInstructions(content)
+        emitDirtyIfActive()
+    }
+
+    suspend fun disableSuperTimers() {
+        val service = timerService?.invoke() ?: return
+        runCatching { service.disableBySession(SuperRuntime.SUPER_THREAD_SESSION_ID) }
+    }
+
+    suspend fun exportHostSnapshot(
+        selfDeviceId: String,
+        selfDeviceName: String,
+        epoch: Long,
+    ): SuperHostSnapshotData {
+        taskStore.ensure()
+        val routerExport = threadEngine.exportSnapshot()
+        return buildHostSnapshot(routerExport, selfDeviceId, selfDeviceName, epoch)
+    }
+
+    suspend fun pauseAndExportForHandover(
+        selfDeviceId: String,
+        selfDeviceName: String,
+        epoch: Long,
+        abortIfBusy: Boolean,
+    ): SuperHostSnapshotData {
+        taskStore.ensure()
+        val routerExport = threadEngine.pauseAndExport(abortIfBusy)
+        val service = timerService?.invoke()
+        pausedTimerIdsForHandover = if (service != null) {
+            runCatching {
+                service.list()
+                    .filter { it.sessionId == SuperRuntime.SUPER_THREAD_SESSION_ID && it.enabled }
+                    .map { it.id }
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val snapshot = buildHostSnapshot(routerExport, selfDeviceId, selfDeviceName, epoch)
+        setHostActive(false)
+        disableSuperTimers()
+        return snapshot
+    }
+
+    suspend fun resumeAfterFailedHandover() {
+        val toRestore = pausedTimerIdsForHandover
+        pausedTimerIdsForHandover = emptyList()
+        setHostActive(true)
+        val service = timerService?.invoke() ?: return
+        for (timerId in toRestore) {
+            runCatching { service.update(timerId, TimerPatch(enabled = true)) }
+        }
+    }
+
+    suspend fun importHostSnapshot(
+        snapshot: SuperHostSnapshotData,
+        selfDeviceId: String,
+        archiveExistingLocal: Boolean,
+    ): String? {
+        ensureStarted()
+        val cleanSelfId = selfDeviceId.trim().ifEmpty { currentSelfDeviceId() }
+        val mappedWhitelist = LinkedHashMap<String, Boolean>()
+        snapshot.canonicalWhitelist.forEach { (rawRef, enabled) ->
+            mappedWhitelist[SuperRuntime.toCanonicalBotRef(rawRef, snapshot.sourceDeviceId)] = enabled
+        }
+        val mappedWorkers = snapshot.canonicalWorkers.map { worker ->
+            val ownerDevice = worker.deviceId
+                .trim()
+                .takeIf { it.isNotEmpty() && it != SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+                ?: SuperRuntime.parseAnyBotRef(worker.botRef, snapshot.sourceDeviceId)?.first
+                ?: snapshot.sourceDeviceId
+            val isLocalOnNewHost = ownerDevice == cleanSelfId
+            val canonicalRef = SuperRuntime.canonicalBotRef(ownerDevice, worker.botId)
+            val mappedArtifacts = worker.artifacts.map { art ->
+                if (isLocalOnNewHost) {
+                    art.copy(botRef = canonicalRef, remoteDeviceId = null, remoteBotId = null)
+                } else {
+                    art.copy(
+                        botRef = canonicalRef,
+                        remoteDeviceId = art.remoteDeviceId ?: ownerDevice,
+                        remoteBotId = art.remoteBotId ?: worker.botId,
+                        remoteArtifactId = art.remoteArtifactId ?: art.artifactId,
+                    )
+                }
+            }
+            val mappedCards = worker.cards.map { card -> card.copy(botRef = canonicalRef) }
+            worker.copy(
+                botRef = canonicalRef,
+                deviceId = ownerDevice,
+                artifacts = mappedArtifacts,
+                cards = mappedCards,
+            )
+        }
+        taskStore.replaceAllState(mappedWhitelist, mappedWorkers)
+        // Reassign active local workers that were previously started remotely by the old host.
+        mappedWorkers.filter { it.isOnDevice(cleanSelfId) }.forEach { localRec ->
+            runCatching { localWorkerPool.reassignCaller(localRec.workerId, LocalWorkerPool.LOCAL_CALLER) }
+        }
+        runCatching { settingsUpdater?.invoke(snapshot.settings) }
+        val configured = configuredProviderIdsProvider?.invoke().orEmpty()
+        val modelFallback = threadEngine.importSnapshot(
+            export = snapshot.router,
+            archiveExistingLocal = archiveExistingLocal,
+            configuredProviderIds = configured,
+        )
+        // Replace Super-level timers on this device with migrated timers.
+        timerService?.invoke()?.let { service ->
+            val migratedTimers = snapshot.timers.mapNotNull { t ->
+                val trigger = runCatching {
+                    timerTriggerFromJsonObject(SNAPSHOT_JSON.parseToJsonElement(t.triggerJson).jsonObject)
+                }.getOrNull() ?: return@mapNotNull null
+                NewTimer(
+                    name = t.name,
+                    prompt = t.prompt,
+                    trigger = trigger,
+                    enabled = t.enabled,
+                    sessionId = SuperRuntime.SUPER_THREAD_SESSION_ID,
+                    sessionFile = threadEngine.sessionFile.absolutePath,
+                    cwd = threadEngine.workspaceDir.absolutePath,
+                )
+            }
+            runCatching { service.replaceBySession(SuperRuntime.SUPER_THREAD_SESSION_ID, migratedTimers) }
+        }
+        setHostActive(true)
+        rebuildBlueprints()
+        runCatching { remoteWorkerGateway?.reattachOnlineWorkers() }
+        return modelFallback
+    }
+
+    private suspend fun buildHostSnapshot(
+        routerExport: io.github.whywood.superpi.runtime.SuperRouterExport,
+        selfDeviceId: String,
+        selfDeviceName: String,
+        epoch: Long,
+    ): SuperHostSnapshotData {
+        val canonicalWhitelist = LinkedHashMap<String, Boolean>()
+        taskStore.currentWhitelist().forEach { (ref, enabled) ->
+            canonicalWhitelist[SuperRuntime.toCanonicalBotRef(ref, selfDeviceId)] = enabled
+        }
+        val canonicalWorkers = taskStore.workers.value.map { worker ->
+            val ownerDeviceId = worker.deviceId
+                .trim()
+                .takeIf { it.isNotEmpty() && it != SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+                ?: SuperRuntime.parseAnyBotRef(worker.botRef, selfDeviceId)?.first
+                ?: selfDeviceId
+            val canonicalRef = SuperRuntime.canonicalBotRef(ownerDeviceId, worker.botId)
+            worker.copy(
+                botRef = canonicalRef,
+                deviceId = ownerDeviceId,
+                deviceName = worker.deviceName.ifBlank { selfDeviceName },
+                cards = worker.cards.map { it.copy(botRef = canonicalRef) },
+                artifacts = worker.artifacts.map { art ->
+                    art.copy(
+                        botRef = canonicalRef,
+                        remoteDeviceId = art.remoteDeviceId ?: ownerDeviceId,
+                        remoteBotId = art.remoteBotId ?: worker.botId,
+                        remoteArtifactId = art.remoteArtifactId ?: art.artifactId,
+                    )
+                },
+            )
+        }
+        val canonicalBlueprints = _blueprints.value.map { bp ->
+            val bpDeviceId = bp.deviceId
+                .trim()
+                .takeIf { it.isNotEmpty() && it != SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+                ?: SuperRuntime.parseAnyBotRef(bp.ref, selfDeviceId)?.first
+                ?: selfDeviceId
+            val bpRef = SuperRuntime.canonicalBotRef(bpDeviceId, bp.botId)
+            bp.copy(
+                ref = bpRef,
+                deviceId = bpDeviceId,
+                deviceName = bp.deviceName.ifBlank { if (bpDeviceId == selfDeviceId) selfDeviceName else bpDeviceId },
+            )
+        }
+        val timers = timerService?.invoke()?.let { service ->
+            runCatching {
+                service.list()
+                    .filter { it.sessionId == SuperRuntime.SUPER_THREAD_SESSION_ID }
+                    .map { timer ->
+                        SuperTimerExport(
+                            name = timer.name,
+                            prompt = timer.prompt,
+                            triggerJson = timer.trigger.toJsonObject().toString(),
+                            enabled = timer.enabled,
+                        )
+                    }
+            }.getOrDefault(emptyList())
+        }.orEmpty()
+        return SuperHostSnapshotData(
+            schemaVersion = 1,
+            exportedAt = System.currentTimeMillis(),
+            sourceDeviceId = selfDeviceId,
+            sourceDeviceName = selfDeviceName,
+            epoch = epoch,
+            router = routerExport,
+            settings = settingsProvider?.invoke() ?: SuperRuntimeSettings(),
+            canonicalWhitelist = canonicalWhitelist,
+            canonicalWorkers = canonicalWorkers,
+            timers = timers,
+            blueprints = canonicalBlueprints,
+        )
+    }
+
+    private fun emitDirtyIfActive() {
+        if (hostActive.get()) {
+            _stateDirty.tryEmit(Unit)
+        }
     }
 
     override suspend fun refreshBlueprints() {
@@ -502,7 +1038,7 @@ class SuperOrchestrator(
 
     override fun dismissWorkerError(workerId: String) {
         val record = taskStore.currentWorker(workerId) ?: return
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             remoteWorkerGateway?.dismissWorkerError(workerId)
         } else {
             scope.launch { localWorkerPool.dismissError(workerId) }
@@ -537,7 +1073,7 @@ class SuperOrchestrator(
             rebuildBlueprints()
         }
         val blueprint = resolveEnabledBlueprint(botQuery)
-        if (blueprint.isRemote) {
+        if (blueprint.isRemoteToHost()) {
             if (!blueprint.supportsSuperWorker) {
                 throw IllegalArgumentException(
                     "Remote device '${blueprint.deviceName}' does not support Super workers yet.",
@@ -548,7 +1084,13 @@ class SuperOrchestrator(
                     "Remote device '${blueprint.deviceName}' is currently offline.",
                 )
             }
-            val prepared = prepareWorkerAttachments(task, attachmentPaths, localBotId = null, localWorkerId = null)
+            val prepared = prepareWorkerAttachments(
+                basePrompt = task,
+                attachmentPaths = attachmentPaths,
+                localBotId = null,
+                localWorkerId = null,
+                remoteBlueprint = blueprint,
+            )
             val startedRemote = requireRemoteGateway().startWorker(
                 blueprint = blueprint,
                 task = prepared.prompt,
@@ -621,12 +1163,18 @@ class SuperOrchestrator(
     ): WorkerRunRecord {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             val blueprint = blueprintForRecord(record)
             if (!blueprint.online) {
                 throw IllegalStateException("Remote device '${blueprint.deviceName}' is currently offline.")
             }
-            val prepared = prepareWorkerAttachments(message, attachmentPaths, localBotId = null, localWorkerId = null)
+            val prepared = prepareWorkerAttachments(
+                basePrompt = message,
+                attachmentPaths = attachmentPaths,
+                localBotId = null,
+                localWorkerId = null,
+                remoteBlueprint = blueprint,
+            )
             return requireRemoteGateway().continueWorker(blueprint, record, prepared.prompt, prepared.images)
         }
         val prepared = prepareWorkerAttachments(
@@ -654,6 +1202,7 @@ class SuperOrchestrator(
         attachmentPaths: List<String>,
         localBotId: String?,
         localWorkerId: String?,
+        remoteBlueprint: BotBlueprint? = null,
     ): PreparedWorkerInput {
         val cleanBase = basePrompt.trim()
         if (attachmentPaths.isEmpty()) {
@@ -679,11 +1228,30 @@ class SuperOrchestrator(
                 val staged = localWorkerPool.stageInputFile(localBotId, localWorkerId, resolved) ?: resolved
                 extraBlocks += """<file path="${staged.absolutePath}" name="${staged.name}" />"""
             } else {
-                val inlineContent = readSmallTextAttachment(resolved)
-                if (inlineContent != null) {
-                    extraBlocks += "<attached_file name=\"${resolved.name}\">\n$inlineContent\n</attached_file>"
+                val gateway = remoteWorkerGateway
+                val stagedRemote = if (remoteBlueprint != null && gateway != null) {
+                    val safeName = resolved.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
+                    val relPath = "attachments/super_${UUID.randomUUID().toString().replace("-", "").take(8)}_$safeName"
+                    runCatching {
+                        gateway.stageWorkerInputFile(
+                            deviceId = remoteBlueprint.deviceId,
+                            botId = remoteBlueprint.botId,
+                            relativePath = relPath,
+                            file = resolved,
+                        )
+                    }.getOrNull()
                 } else {
-                    extraBlocks += """<attached_file name="${resolved.name}" note="File on controller device (${resolved.length()} bytes) was not transferred" />"""
+                    null
+                }
+                if (!stagedRemote.isNullOrBlank()) {
+                    extraBlocks += """<file path="$stagedRemote" name="${resolved.name}" />"""
+                } else {
+                    val inlineContent = readSmallTextAttachment(resolved)
+                    if (inlineContent != null) {
+                        extraBlocks += "<attached_file name=\"${resolved.name}\">\n$inlineContent\n</attached_file>"
+                    } else {
+                        extraBlocks += """<attached_file name="${resolved.name}" note="File on controller device (${resolved.length()} bytes) was not transferred" />"""
+                    }
                 }
             }
         }
@@ -715,7 +1283,7 @@ class SuperOrchestrator(
     private suspend fun gatewaySteerWorker(workerId: String, message: String): WorkerRunRecord {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().steerWorker(record, message)
             return taskStore.currentWorker(workerId) ?: record
         }
@@ -725,7 +1293,7 @@ class SuperOrchestrator(
     private suspend fun gatewayInspectWorker(workerId: String, tail: Int): WorkerInspectResult {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        return if (record.isRemote) {
+        return if (record.isRemoteToHost()) {
             enrichRemoteInspect(workerId, requireRemoteGateway().inspectWorker(record, tail))
         } else {
             localWorkerPool.inspect(workerId, tail)
@@ -735,7 +1303,7 @@ class SuperOrchestrator(
     private suspend fun gatewayStopWorker(workerId: String): WorkerRunRecord {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().stopWorker(record)
             return taskStore.currentWorker(workerId) ?: record
         }
@@ -745,7 +1313,7 @@ class SuperOrchestrator(
     private suspend fun gatewayCompactWorker(workerId: String): WorkerRunRecord {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             return requireRemoteGateway().compactWorker(record)
         }
         return localWorkerPool.compact(workerId)
@@ -759,7 +1327,7 @@ class SuperOrchestrator(
     ): WorkerRunRecord {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().setWorkerModel(record, providerId, modelId, thinkingLevel)
         } else {
             localWorkerPool.changeModel(workerId, providerId, modelId, thinkingLevel)
@@ -774,7 +1342,7 @@ class SuperOrchestrator(
     ): WorkerRunRecord {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().answerApproval(record, requestId, answers, bySuper = true)
         } else {
             localWorkerPool.answerQuestion(workerId, requestId, answers, bySuper = true)
@@ -803,7 +1371,7 @@ class SuperOrchestrator(
     ): WorkerRunRecord {
         ensureStarted()
         val record = taskStore.currentWorker(workerId) ?: throw WorkerNotFoundException(workerId)
-        if (record.isRemote) {
+        if (record.isRemoteToHost()) {
             requireRemoteGateway().dismissApproval(record, requestId, bySuper = true)
         } else {
             localWorkerPool.dismissQuestion(workerId, requestId, bySuper = true)
@@ -818,7 +1386,9 @@ class SuperOrchestrator(
         val clean = query.trim()
         require(clean.isNotEmpty()) { "bot is required" }
         val all = _blueprints.value
-        val byRef = all.firstOrNull { it.ref.equals(clean, ignoreCase = true) }
+        val byExactRef = all.firstOrNull { it.ref.equals(clean, ignoreCase = true) }
+        val canonicalQuery = SuperRuntime.toCanonicalBotRef(clean, currentSelfDeviceId())
+        val byRef = byExactRef ?: all.firstOrNull { it.ref.equals(canonicalQuery, ignoreCase = true) }
         if (byRef != null) {
             if (!byRef.enabledInSuper) {
                 throw IllegalArgumentException("Bot '${byRef.name}' (${byRef.ref}) is not enabled in Super mode.")
@@ -842,10 +1412,11 @@ class SuperOrchestrator(
     }
 
     private fun blueprintForRecord(record: WorkerRunRecord): BotBlueprint {
-        val existing = _blueprints.value.firstOrNull { it.ref == record.botRef }
+        val canonicalRef = SuperRuntime.toCanonicalBotRef(record.botRef, record.deviceId)
+        val existing = _blueprints.value.firstOrNull { it.ref == canonicalRef || it.ref == record.botRef }
         if (existing != null) return existing
         return BotBlueprint(
-            ref = record.botRef,
+            ref = canonicalRef,
             botId = record.botId,
             name = record.botName,
             avatar = record.botAvatar,
@@ -853,7 +1424,7 @@ class SuperOrchestrator(
             deviceName = record.deviceName,
             online = true,
             supportsSuperWorker = true,
-            enabledInSuper = taskStore.isBotEnabled(record.botRef),
+            enabledInSuper = taskStore.isBotEnabled(canonicalRef, currentSelfDeviceId()),
         )
     }
 
@@ -863,9 +1434,13 @@ class SuperOrchestrator(
             when {
                 !SuperRuntime.isSuperManagedSessionId(sessionId) -> false
                 threadEngine.ownsSessionId(sessionId) -> {
-                    ensureStarted()
-                    threadEngine.deliverReminder(prompt, reminderName)
-                    true
+                    if (!hostActive.get()) {
+                        false
+                    } else {
+                        ensureStarted()
+                        threadEngine.deliverReminder(prompt, reminderName)
+                        true
+                    }
                 }
                 else -> {
                     val workerId = SuperRuntime.parseWorkerSessionId(sessionId)
@@ -899,7 +1474,18 @@ class SuperOrchestrator(
             append(LocalWorkerPool.NO_UPDATE_MARKER)
             append(".]")
         }
-        return if (!record.isRemote) {
+        val blueprint = _blueprints.value.firstOrNull { it.ref == record.botRef } ?: BotBlueprint(
+            ref = SuperRuntime.toCanonicalBotRef(record.botRef, record.deviceId),
+            botId = record.botId,
+            name = record.botName,
+            avatar = record.botAvatar,
+            deviceId = record.deviceId,
+            deviceName = record.deviceName,
+            online = true,
+            supportsSuperWorker = true,
+            enabledInSuper = taskStore.isBotEnabled(record.botRef, currentSelfDeviceId()),
+        )
+        return if (!record.isRemoteToHost()) {
             localWorkerPool.deliverTimerReminder(workerId, wrapped, reminderName = null)
         } else {
             val blueprint = blueprintForRecord(record)
@@ -942,17 +1528,24 @@ class SuperOrchestrator(
         }
         scope.launch {
             localWorkerPool.milestones.collect { event ->
-                if (event.originCaller == LocalWorkerPool.LOCAL_CALLER) {
+                if (hostActive.get() && event.originCaller == LocalWorkerPool.LOCAL_CALLER) {
                     enqueueMilestone(event.milestone)
                 }
             }
         }
         scope.launch {
+            threadEngine.dirty.collect {
+                emitDirtyIfActive()
+            }
+        }
+        scope.launch {
+            val selfId = currentSelfDeviceId()
             taskStore.workers
-                .map { workers -> workers.map { Triple(it.botRef, it.isRemote, it.status) } }
+                .map { workers -> workers.map { Triple(it.botRef, !it.isOnDevice(selfId), it.status) } }
                 .distinctUntilChanged()
                 .collect {
                     rebuildBlueprints()
+                    emitDirtyIfActive()
                 }
         }
         scope.launch {
@@ -1101,29 +1694,43 @@ class SuperOrchestrator(
     }
 
     private suspend fun rebuildBlueprints() {
+        val selfId = currentSelfDeviceId()
         val local = runCatching { localBotsProvider() }.getOrDefault(emptyList())
         val remote = runCatching { remoteBotsProvider() }.getOrDefault(emptyList())
         val currentWorkers = taskStore.workers.value
-        val localCounts = currentWorkers.filter { !it.isRemote }.groupingBy { it.botRef }.eachCount()
-        val localCachedRemoteCounts = currentWorkers.filter { it.isRemote }.groupingBy { it.botRef }.eachCount()
+        val localCounts = currentWorkers.filter { it.isOnDevice(selfId) }.groupingBy { it.botRef }.eachCount()
+        val localCachedRemoteCounts = currentWorkers.filter { !it.isOnDevice(selfId) }.groupingBy { it.botRef }.eachCount()
 
         val maxSlots = effectiveMaxSlotsPerBot()
         val merged = buildList {
             local.forEach { bot ->
+                val resolvedDevice = bot.deviceId
+                    .trim()
+                    .takeIf { it.isNotEmpty() && it != SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+                    ?: selfId
+                val canonicalRef = SuperRuntime.canonicalBotRef(resolvedDevice, bot.botId)
                 add(
                     bot.copy(
-                        enabledInSuper = taskStore.isBotEnabled(bot.ref),
-                        usedWorkerSlots = localCounts[bot.ref] ?: 0,
+                        ref = canonicalRef,
+                        deviceId = resolvedDevice,
+                        enabledInSuper = taskStore.isBotEnabled(canonicalRef, selfId),
+                        usedWorkerSlots = localCounts[canonicalRef] ?: 0,
                         maxWorkerSlots = maxSlots,
                     ),
                 )
             }
             remote.forEach { bot ->
-                val count = remoteSlotCounts[bot.ref] ?: (localCachedRemoteCounts[bot.ref] ?: 0)
-                val remoteMax = bot.deviceId?.let { remoteWorkerGateway?.maxSlotsForDevice(it) } ?: maxSlots
+                val resolvedDevice = bot.deviceId.trim().ifEmpty {
+                    SuperRuntime.parseAnyBotRef(bot.ref)?.first ?: SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
+                }
+                val canonicalRef = SuperRuntime.canonicalBotRef(resolvedDevice, bot.botId)
+                val count = remoteSlotCounts[canonicalRef] ?: (localCachedRemoteCounts[canonicalRef] ?: 0)
+                val remoteMax = remoteWorkerGateway?.maxSlotsForDevice(resolvedDevice) ?: maxSlots
                 add(
                     bot.copy(
-                        enabledInSuper = taskStore.isBotEnabled(bot.ref),
+                        ref = canonicalRef,
+                        deviceId = resolvedDevice,
+                        enabledInSuper = taskStore.isBotEnabled(canonicalRef, selfId),
                         usedWorkerSlots = count,
                         maxWorkerSlots = remoteMax,
                     ),
@@ -1136,9 +1743,10 @@ class SuperOrchestrator(
 
     private fun refreshRemoteSlotCountsAsync() {
         val remote = remoteWorkerGateway ?: return
+        val selfId = currentSelfDeviceId()
         val onlineDevices = _blueprints.value
-            .filter { it.isRemote && it.online && it.supportsSuperWorker }
-            .mapNotNull { it.deviceId }
+            .filter { !it.isOnDevice(selfId) && it.online && it.supportsSuperWorker }
+            .map { it.deviceId }
             .distinct()
         for (deviceId in onlineDevices) {
             if (!queriedRemoteDevices.add(deviceId)) continue
@@ -1183,6 +1791,7 @@ class SuperOrchestrator(
 
     companion object {
         const val DEFAULT_COALESCE_WINDOW_MS = 1_500L
+        private val SNAPSHOT_JSON = Json { ignoreUnknownKeys = true }
         private const val PROGRESS_BUFFER = 512
         private const val DEFAULT_RECEIPT_MAX_CHARS = 1_500
         private const val MIN_MILESTONE_BODY_CHARS = 120

@@ -169,6 +169,7 @@ export class HostClient {
     dir?: string;
     name?: string;
     intro?: string;
+    avatar?: string;
     targetDeviceId?: string;
   }): Promise<HostBotDto> {
     return this.request("/api/v1/bots", {
@@ -228,7 +229,11 @@ export class HostClient {
     body: {
       allCapabilities?: boolean;
       skills?: string[];
+      plugins?: string[];
       mcpServers?: string[];
+      screenTools?: boolean;
+      miniappTools?: boolean;
+      browserTools?: boolean;
       memoryScope?: string;
       memoryDispatch?: boolean;
       superEnabled?: boolean;
@@ -652,6 +657,8 @@ export class HostClient {
       "questions_changed",
       "approvals_changed",
       "devices_changed",
+      "super_host_changed",
+      "super_state_changed",
       "super_run_started",
       "super_activity_changed",
       "super_text_delta",
@@ -675,6 +682,7 @@ export class HostClient {
       "goal_changed",
       "jobs_changed",
       "inbox_changed",
+      "settings_changed",
     ];
 
     const scheduleReconnect = () => {
@@ -1092,6 +1100,38 @@ export class HostClient {
     return this.request("/api/v1/super/state");
   }
 
+  getSuperHost(): Promise<import("./types").HostSuperHostResponseDto> {
+    return this.request("/api/v1/super/host");
+  }
+
+  switchSuperHost(
+    targetDeviceId: string,
+    abortIfBusy = false,
+  ): Promise<import("./types").HostSwitchSuperHostResponse> {
+    return this.request("/api/v1/super/host", {
+      method: "PUT",
+      body: JSON.stringify({ targetDeviceId, abortIfBusy }),
+    });
+  }
+
+  retrySuperHost(): Promise<import("./types").HostSuperHostResponseDto> {
+    return this.request("/api/v1/super/host/retry", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  dismissSuperHostNotice(): Promise<HostHealthDto> {
+    return this.request("/api/v1/super/host/dismiss-notice", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  getSuperModels(): Promise<import("./types").HostProviderDto[]> {
+    return this.request("/api/v1/super/models");
+  }
+
   setSuperModel(
     providerId: string,
     modelId: string,
@@ -1123,6 +1163,17 @@ export class HostClient {
     images?: Array<{ data: string; mimeType: string; name?: string }>;
   }): Promise<HostHealthDto> {
     return this.request("/api/v1/super/prompt", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  stageSuperAttachment(body: {
+    name: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<HostStagedAttachmentDto> {
+    return this.request("/api/v1/super/attachments", {
       method: "POST",
       body: JSON.stringify(body),
     });

@@ -19,7 +19,6 @@ import { useConnectionStore } from "../../stores/connectionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { BrandIcon } from "../shared/BrandAssets";
 import {
-  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -27,6 +26,7 @@ import {
   EmptyState,
   IconButton,
   Input,
+  MetaLine,
   Select,
   Skeleton,
   Switch,
@@ -165,20 +165,15 @@ export function MemorySettings() {
     <div className="space-y-4">
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <Badge tone="neutral">
-              {t("memory.statBlocks", { count: overview?.activeBlocks ?? 0 })}
-            </Badge>
-            <Badge tone="neutral">
-              {t("memory.statEntities", { count: overview?.entityCount ?? 0 })}
-            </Badge>
-            <Badge tone="neutral">
-              {t("memory.statRelations", { count: overview?.relationCount ?? 0 })}
-            </Badge>
-            <Badge tone="neutral">
-              {t("memory.statEvents", { count: overview?.activeEvents ?? 0 })}
-            </Badge>
-          </div>
+          <MetaLine
+            className="text-[12px]"
+            items={[
+              t("memory.statBlocks", { count: overview?.activeBlocks ?? 0 }),
+              t("memory.statEntities", { count: overview?.entityCount ?? 0 }),
+              t("memory.statRelations", { count: overview?.relationCount ?? 0 }),
+              t("memory.statEvents", { count: overview?.activeEvents ?? 0 }),
+            ]}
+          />
 
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
@@ -368,13 +363,23 @@ export function MemorySettings() {
                 <Card key={block.id} className="space-y-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[13.5px] font-semibold" style={{ color: "var(--pi-ink)" }}>
                           {block.title}
                         </span>
-                        <Badge tone="neutral">{formatMemoryScope(block.domain, t)}</Badge>
-                        {block.pinned && <Badge tone="accent">{t("nav.pin")}</Badge>}
-                        {block.status === "ARCHIVED" && <Badge tone="neutral">{t("nav.archive")}</Badge>}
+                        <MetaLine
+                          items={[
+                            formatMemoryScope(block.domain, t),
+                            block.status === "ARCHIVED" && t("nav.archive"),
+                          ]}
+                        />
+                        {block.pinned && (
+                          <IconPin
+                            size={12.5}
+                            aria-label={t("nav.pin")}
+                            style={{ color: "var(--pi-accent)" }}
+                          />
+                        )}
                       </div>
                       {block.purpose && (
                         <div className="text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
@@ -547,16 +552,26 @@ export function MemorySettings() {
               snapshot?.events.map((ev) => (
                 <Card key={ev.id} className="space-y-1.5 p-3.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone="neutral">{formatEventKind(ev.eventKind, t)}</Badge>
-                      <Badge tone="neutral">{formatMemoryScope(ev.domain, t)}</Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <MetaLine
+                        items={[
+                          formatEventKind(ev.eventKind, t),
+                          formatMemoryScope(ev.domain, t),
+                          formatRelativeTime(ev.createdAt, locale),
+                        ]}
+                      />
                       {ev.status !== "ACTIVE" && (
-                        <Badge tone="warning">{formatMemoryStatus(ev.status, t)}</Badge>
+                        <span className="text-[11.5px] font-medium" style={{ color: "var(--pi-warning)" }}>
+                          {formatMemoryStatus(ev.status, t)}
+                        </span>
                       )}
-                      {ev.pinned && <Badge tone="accent">{t("nav.pin")}</Badge>}
-                      <span className="text-[11px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                        {formatRelativeTime(ev.createdAt, locale)}
-                      </span>
+                      {ev.pinned && (
+                        <IconPin
+                          size={12}
+                          aria-label={t("nav.pin")}
+                          style={{ color: "var(--pi-accent)" }}
+                        />
+                      )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <IconButton
@@ -602,15 +617,9 @@ export function MemorySettings() {
                     {ev.content}
                   </div>
                   {ev.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-2 text-[11.5px]" style={{ color: "var(--pi-ink-tertiary)" }}>
                       {ev.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded px-1.5 py-0.5 text-[11px]"
-                          style={{ background: "var(--pi-paper)", color: "var(--pi-ink-tertiary)" }}
-                        >
-                          #{tag}
-                        </span>
+                        <span key={tag}>#{tag}</span>
                       ))}
                     </div>
                   )}
@@ -630,7 +639,9 @@ export function MemorySettings() {
               <Card key={entry.id} className="flex items-center justify-between gap-3 p-3.5">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-                    <Badge tone="neutral">{formatMemoryActor(entry.actor, t)}</Badge>
+                    <span className="text-[11.5px]" style={{ color: "var(--pi-ink-tertiary)" }}>
+                      {formatMemoryActor(entry.actor, t)} ·
+                    </span>
                     <span className="font-medium" style={{ color: "var(--pi-ink)" }}>
                       {entry.summaryUserText || entry.actionType}
                     </span>
@@ -1056,10 +1067,12 @@ export function MemorySettings() {
       >
         {entityDetail && (
           <div className="max-h-[65vh] space-y-3 overflow-y-auto text-[13px]">
-            <div className="flex items-center gap-2">
-              <Badge tone="neutral">{formatEntityKind(entityDetail.entity.entityType, t)}</Badge>
-              <Badge tone="neutral">{formatMemoryScope(entityDetail.entity.domain, t)}</Badge>
-            </div>
+            <MetaLine
+              items={[
+                formatEntityKind(entityDetail.entity.entityType, t),
+                formatMemoryScope(entityDetail.entity.domain, t),
+              ]}
+            />
             {entityDetail.entity.summary && (
               <p style={{ color: "var(--pi-ink-secondary)" }}>{entityDetail.entity.summary}</p>
             )}

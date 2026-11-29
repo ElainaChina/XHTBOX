@@ -567,6 +567,10 @@ internal class RuntimeRuns(
         eventsBuffer.emit(SessionRuntimeEvent(sessionId, RuntimeEvent.SessionRemoved()))
     }
 
+    internal suspend fun emitSessionArchived(sessionId: String, archived: Boolean) {
+        eventsBuffer.emit(SessionRuntimeEvent(sessionId, RuntimeEvent.SessionArchived(archived = archived)))
+    }
+
     internal suspend fun emitUsage(handle: RuntimeHandle, runId: String) {
         val current = handle.session.usage() ?: return
         emit(handle, UsageChanged(runId, current))

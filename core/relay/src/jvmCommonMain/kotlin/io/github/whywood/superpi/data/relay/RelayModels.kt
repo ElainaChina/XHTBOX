@@ -48,3 +48,44 @@ class RelayException(
     message: String = failure.name,
     cause: Throwable? = null,
 ) : Exception(message, cause)
+
+data class RelaySuperHostInfo(
+    val deviceId: String,
+    val epoch: Long,
+    val updatedAt: Long,
+    val updatedBy: String? = null,
+    val snapshotRevision: Long? = null,
+    val snapshotUpdatedAt: Long? = null,
+)
+
+data class RelaySuperHostChangedEvent(
+    val superHost: RelaySuperHostInfo?,
+    val reason: String,
+)
+
+data class RelaySuperSnapshotResult(
+    val epoch: Long,
+    val revision: Long,
+    val updatedAt: Long,
+    val sha256: String,
+)
+
+data class RelaySuperSnapshotDownload(
+    val epoch: Long,
+    val revision: Long,
+    val updatedAt: Long,
+    val hostDeviceId: String,
+    val sha256: String,
+    val payloadGzip: ByteArray,
+)
+
+class RelaySuperHostConflictException(
+    val code: String,
+    message: String,
+) : Exception(message)
+
+data class RelayUserProfile(
+    val nickname: String,
+    val avatarDataUrl: String? = null,
+    val updatedAt: Long = 0L,
+)

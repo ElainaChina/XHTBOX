@@ -176,11 +176,16 @@ const CodeBlock = memo(function CodeBlock({
     const workbench = useWorkbenchStore.getState();
     const worktreeId = workbench.activeWorktreeByBot[bot.id] ?? summary?.worktreeId ?? null;
     workbench.openPanel("terminal");
-    void client
-      .listTerminals(bot.id)
-      .then(async (list) => {
+    void Promise.all([
+      client.listTerminals(bot.id),
+      worktreeId ? client.listWorktrees(bot.id).catch(() => []) : Promise.resolve([]),
+    ])
+      .then(async ([list, worktrees]) => {
+        const wt = worktreeId ? worktrees.find((w) => w.id === worktreeId) : null;
+        const targetCwd = wt?.worktreePath || summary?.cwd || bot.cwd;
+        const normTarget = targetCwd.replace(/[\\/]+$/, "");
         const term =
-          list.find((t) => t.alive) ??
+          list.find((t) => t.alive && t.cwd.replace(/[\\/]+$/, "") === normTarget) ??
           (await client.createTerminal(bot.id, { worktreeId, fresh: false }));
         const cmd = code.endsWith("\n") ? code : `${code}\n`;
         await client.sendTerminalInput(term.id, cmd);

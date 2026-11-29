@@ -32,6 +32,53 @@ internal object RelayProtocol {
         put("name", name)
     }.toString()
 
+    fun setSuperHostRequest(targetDeviceId: String, expectedEpoch: Long?): String = buildJsonObject {
+        put("targetDeviceId", targetDeviceId)
+        if (expectedEpoch != null && expectedEpoch >= 1L) put("expectedEpoch", expectedEpoch)
+    }.toString()
+
+    fun superHostUrl(origin: String): String =
+        origin.trimEnd('/') + "/v1/super/host"
+
+    fun superSnapshotUrl(origin: String): String =
+        origin.trimEnd('/') + "/v1/super/snapshot"
+
+    fun profileUrl(origin: String): String =
+        origin.trimEnd('/') + "/v1/profile"
+
+    fun updateUserProfileRequest(
+        nickname: String?,
+        avatarDataUrl: String?,
+        clearAvatar: Boolean,
+        updatedAt: Long?,
+    ): String = buildJsonObject {
+        if (nickname != null) put("nickname", nickname.trim().take(64))
+        when {
+            clearAvatar -> put("avatarDataUrl", "")
+            avatarDataUrl != null -> put("avatarDataUrl", avatarDataUrl)
+        }
+        if (updatedAt != null && updatedAt > 0L) put("updatedAt", updatedAt)
+    }.toString()
+
+    fun parseUserProfileResponse(body: String): RelayUserProfile? {
+        val json = parseObject(body) ?: return null
+        return RelayFrames.parseUserProfile(json["profile"])
+    }
+
+    fun parseSuperHostResponse(body: String): RelaySuperHostInfo? {
+        val json = parseObject(body) ?: return null
+        return RelayFrames.parseSuperHostInfo(json["superHost"])
+    }
+
+    fun parseSuperSnapshotPushResponse(body: String): RelaySuperSnapshotResult? {
+        val json = parseObject(body) ?: return null
+        val epoch = json["epoch"]?.jsonPrimitive?.longOrNull ?: return null
+        val revision = json["revision"]?.jsonPrimitive?.longOrNull ?: return null
+        val updatedAt = json["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0L
+        val sha = json.string("sha256").orEmpty()
+        return RelaySuperSnapshotResult(epoch = epoch, revision = revision, updatedAt = updatedAt, sha256 = sha)
+    }
+
     fun memoryPushUrl(origin: String): String =
         origin.trimEnd('/') + "/v3/memory/push"
 

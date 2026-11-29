@@ -2,7 +2,11 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
   DESKTOP_IPC_CHANNELS,
   type BrowserBounds,
+  type BrowserControlState,
+  type BrowserDownloadItem,
+  type BrowserFindResult,
   type BrowserNavState,
+  type BrowserPreferences,
   type DesktopBridge,
   type DesktopNavigateCommand,
   type DesktopNotificationPayload,
@@ -81,6 +85,37 @@ const bridge: DesktopBridge = {
   browserDestroy: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserDestroy),
   browserGetPageContext: (tabId?: string) =>
     ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserGetPageContext, tabId),
+  browserPickElement: (tabId?: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserPickElement, tabId),
+  browserCancelElementPick: (tabId?: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserCancelElementPick, tabId),
+  browserCaptureScreenshot: (tabId?: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserCaptureScreenshot, tabId),
+  browserFindInPage: (
+    text: string,
+    options?: { forward?: boolean; findNext?: boolean; tabId?: string },
+  ) => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserFindInPage, text, options),
+  browserStopFindInPage: (tabId?: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserStopFindInPage, tabId),
+  browserSetZoom: (factor: number, tabId?: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserSetZoom, factor, tabId),
+  browserGetZoom: (tabId?: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserGetZoom, tabId),
+  browserPrint: (tabId?: string) => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserPrint, tabId),
+  browserGetPreferences: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserGetPreferences),
+  browserUpdatePreferences: (patch: Partial<BrowserPreferences>) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserUpdatePreferences, patch),
+  browserGetHistory: (query?: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserGetHistory, query),
+  browserDeleteHistoryItem: (id: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserDeleteHistoryItem, id),
+  browserClearHistory: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserClearHistory),
+  browserGetDownloads: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserGetDownloads),
+  browserClearDownloads: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserClearDownloads),
+  browserOpenDownload: (savePath: string) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserOpenDownload, savePath),
+  browserStopAgentControl: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserStopAgentControl),
+  browserResumeAgentControl: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserResumeAgentControl),
   browserGetStorageSummary: () =>
     ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.browserGetStorageSummary),
   browserSetPersistSession: (persist: boolean) =>
@@ -105,6 +140,33 @@ const bridge: DesktopBridge = {
     ipcRenderer.on(DESKTOP_IPC_CHANNELS.browserOpenTabRequested, listener);
     return () => {
       ipcRenderer.removeListener(DESKTOP_IPC_CHANNELS.browserOpenTabRequested, listener);
+    };
+  },
+  onBrowserDownloads: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, items: BrowserDownloadItem[]) => {
+      if (Array.isArray(items)) cb(items);
+    };
+    ipcRenderer.on(DESKTOP_IPC_CHANNELS.browserDownloadsChanged, listener);
+    return () => {
+      ipcRenderer.removeListener(DESKTOP_IPC_CHANNELS.browserDownloadsChanged, listener);
+    };
+  },
+  onBrowserFindResult: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, result: BrowserFindResult) => {
+      if (result && typeof result === "object") cb(result);
+    };
+    ipcRenderer.on(DESKTOP_IPC_CHANNELS.browserFindResult, listener);
+    return () => {
+      ipcRenderer.removeListener(DESKTOP_IPC_CHANNELS.browserFindResult, listener);
+    };
+  },
+  onBrowserControlState: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: BrowserControlState) => {
+      if (state && typeof state === "object") cb(state);
+    };
+    ipcRenderer.on(DESKTOP_IPC_CHANNELS.browserControlStateChanged, listener);
+    return () => {
+      ipcRenderer.removeListener(DESKTOP_IPC_CHANNELS.browserControlStateChanged, listener);
     };
   },
 };

@@ -99,9 +99,8 @@ class WorkspaceRowMetaTest {
             listOf(
                 WorkspaceMenuAction.NEW_SESSION,
                 WorkspaceMenuAction.FILES,
-                WorkspaceMenuAction.INSTRUCTIONS,
-                WorkspaceMenuAction.EDIT_REMOTE,
                 WorkspaceMenuAction.PIN,
+                WorkspaceMenuAction.SETTINGS,
             ),
             workspaceMenuActions(
                 defaultPi,
@@ -114,10 +113,8 @@ class WorkspaceRowMetaTest {
             listOf(
                 WorkspaceMenuAction.NEW_SESSION,
                 WorkspaceMenuAction.FILES,
-                WorkspaceMenuAction.INSTRUCTIONS,
-                WorkspaceMenuAction.CAPABILITIES,
-                WorkspaceMenuAction.EDIT_REMOTE,
                 WorkspaceMenuAction.PIN,
+                WorkspaceMenuAction.SETTINGS,
                 WorkspaceMenuAction.DELETE,
             ),
             workspaceMenuActions(
@@ -125,6 +122,17 @@ class WorkspaceRowMetaTest {
                 supportsBotManage = true,
                 supportsWorkspaceFiles = true,
                 supportsBotControls = true,
+                supportsBotCapabilities = true,
+            ),
+        )
+        assertEquals(
+            listOf(
+                WorkspaceMenuAction.NEW_SESSION,
+                WorkspaceMenuAction.PIN,
+                WorkspaceMenuAction.SETTINGS,
+            ),
+            workspaceMenuActions(
+                customRemote,
                 supportsBotCapabilities = true,
             ),
         )

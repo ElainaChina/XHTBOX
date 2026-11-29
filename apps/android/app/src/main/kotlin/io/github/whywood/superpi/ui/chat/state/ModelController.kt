@@ -9,6 +9,7 @@ import io.github.whywood.superpi.runtime.SessionModelSnapshot
 import io.github.whywood.superpi.runtime.ThinkingLevel
 import io.github.whywood.superpi.runtime.resolveThinkingLevel
 import io.github.whywood.superpi.ui.common.chat.ChatUiState
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +34,7 @@ internal class ModelController(
     private val switchThinkingFailedText: () -> String,
     private val onModelPersisted: (String, SessionModelSnapshot) -> Unit = { _, _ -> },
 ) {
-    private var activeChangeJob: Job? = null
+    private val changeJobs = ConcurrentHashMap<String, Job>()
     fun setModel(modelId: String) {
         val current = state()
         if (current.switchingConversation) return
@@ -112,8 +113,9 @@ internal class ModelController(
         val sessionId = state().conversationId ?: return
         applySessionModel(model)
         onModelChanged(sessionId, model)
-        activeChangeJob?.cancel()
-        activeChangeJob = scope.launch {
+        changeJobs[sessionId]?.cancel()
+        lateinit var job: Job
+        job = scope.launch {
             var succeeded = false
             try {
                 if (thinkingOnly) {
@@ -137,6 +139,8 @@ internal class ModelController(
                 onModelPersisted(sessionId, truth ?: model)
             }
         }
+        changeJobs[sessionId] = job
+        job.invokeOnCompletion { changeJobs.remove(sessionId, job) }
     }
 }
 

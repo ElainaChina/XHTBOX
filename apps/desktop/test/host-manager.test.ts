@@ -138,7 +138,7 @@ describe("host-manager", () => {
     expect(hasChildExited({ exitCode: null, signalCode: "SIGTERM" })).toBe(true);
   });
 
-  it("queries active run count from host status and falls back to zero on error", async () => {
+  it("queries active run count from host status and returns null on error", async () => {
     const server = http.createServer((req, res) => {
       if (req.url === "/api/v1/status" && req.headers.authorization === "Bearer status-tok") {
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -154,7 +154,7 @@ describe("host-manager", () => {
 
     try {
       expect(await fetchActiveRunCount(addr.port, "status-tok")).toBe(3);
-      expect(await fetchActiveRunCount(addr.port, "wrong-tok")).toBe(0);
+      expect(await fetchActiveRunCount(addr.port, "wrong-tok")).toBeNull();
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

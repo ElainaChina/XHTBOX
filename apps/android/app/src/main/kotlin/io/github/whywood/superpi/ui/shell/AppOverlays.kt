@@ -23,7 +23,6 @@ import io.github.whywood.superpi.data.COMPACTION_TRIGGER_DEFAULT
 import io.github.whywood.superpi.data.exportShareIntent
 import io.github.whywood.superpi.plugin.host.services.PluginPageRequest
 import io.github.whywood.superpi.remote.RemoteAdminResult
-import io.github.whywood.superpi.remote.RemoteControlResult
 import io.github.whywood.superpi.runtime.JobSnapshot
 import io.github.whywood.superpi.runtime.JobStatus
 import io.github.whywood.superpi.runtime.RuntimeWorkspace
@@ -35,8 +34,6 @@ import io.github.whywood.superpi.ui.common.chat.ChatUiState
 import io.github.whywood.superpi.ui.common.chat.rememberAttachmentPickers
 import io.github.whywood.superpi.ui.common.encodeAvatarBitmapDataUrl
 import io.github.whywood.superpi.ui.common.shareChooser
-import io.github.whywood.superpi.ui.workspaces.RemoteAgentsDocSheet
-import io.github.whywood.superpi.ui.workspaces.RemoteBotCapabilitiesSheet
 import io.github.whywood.superpi.ui.workspaces.RemoteHostTarget
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -59,9 +56,6 @@ internal class AppOverlaysState {
     var workspaceCreateOpen by mutableStateOf(false)
     var workspaceCreateDeviceId by mutableStateOf<String?>(null)
     var workspaceRenameId by mutableStateOf<String?>(null)
-    var remoteBotEditTarget by mutableStateOf<RuntimeWorkspace?>(null)
-    var remoteAgentsDocTarget by mutableStateOf<RuntimeWorkspace?>(null)
-    var remoteCapabilitiesTarget by mutableStateOf<RuntimeWorkspace?>(null)
     var workspaceDeleteTarget by mutableStateOf<RuntimeWorkspace?>(null)
     var workspaceDeleteCount by mutableIntStateOf(0)
     var remoteOpSubmitting by mutableStateOf(false)
@@ -76,9 +70,6 @@ internal class AppOverlaysState {
             jobsSheetOpen ||
             workspaceCreateOpen ||
             workspaceRenameId != null ||
-            remoteBotEditTarget != null ||
-            remoteAgentsDocTarget != null ||
-            remoteCapabilitiesTarget != null ||
             workspaceDeleteTarget != null
 
     companion object {
@@ -174,23 +165,6 @@ internal fun AppOverlays(
                         state.workspaces.filterNot { it.id == target.id }.map { it.name },
                     )
                 },
-            remoteBotEdit = overlays.remoteBotEditTarget?.let { target ->
-                val deviceId = target.remote?.deviceId
-                val deviceNames = if (deviceId != null) {
-                    remoteBotNamesByDevice[deviceId].orEmpty().filterNot { it == target.name }
-                } else {
-                    emptyList()
-                }
-                ShellOverlay.RemoteBotEdit(
-                    workspaceId = target.id,
-                    initialName = target.name,
-                    initialIntro = target.intro,
-                    hasAvatar = !target.avatar.isNullOrBlank(),
-                    existingNames = deviceNames,
-                    submitting = overlays.remoteOpSubmitting,
-                    errorMessage = overlays.remoteOpError,
-                )
-            },
             workspaceDelete = overlays.workspaceDeleteTarget?.let {
                 ShellOverlay.WorkspaceDelete(
                     workspaceId = it.id,
@@ -266,43 +240,6 @@ internal fun AppOverlays(
                 id?.let { chatViewModel.renameWorkspace(it, name) }
             },
             onDismissWorkspaceRename = { overlays.workspaceRenameId = null },
-            onConfirmRemoteBotEdit = { nextName, nextIntro, clearIntro, avatarBitmap, clearAvatar ->
-                val target = overlays.remoteBotEditTarget
-                val remote = target?.remote
-                if (target != null && remote != null) {
-                    overlays.remoteOpSubmitting = true
-                    overlays.remoteOpError = null
-                    scope.launch {
-                        val dataUrl = avatarBitmap?.let { withContext(Dispatchers.IO) { encodeAvatarBitmapDataUrl(it) } }
-                        when (
-                            val res = graph.remoteBotAdminClient.updateBot(
-                                deviceId = remote.deviceId,
-                                botId = remote.botId,
-                                name = nextName,
-                                avatarDataUrl = dataUrl,
-                                clearAvatar = clearAvatar,
-                                intro = nextIntro,
-                                clearIntro = clearIntro,
-                            )
-                        ) {
-                            is RemoteAdminResult.Ok -> {
-                                overlays.remoteOpSubmitting = false
-                                overlays.remoteOpError = null
-                                overlays.remoteBotEditTarget = null
-                            }
-                            is RemoteAdminResult.Error -> {
-                                overlays.remoteOpSubmitting = false
-                                overlays.remoteOpError = localizeAdminError(res.code, res.message)
-                            }
-                        }
-                    }
-                }
-            },
-            onDismissRemoteBotEdit = {
-                overlays.remoteBotEditTarget = null
-                overlays.remoteOpSubmitting = false
-                overlays.remoteOpError = null
-            },
             onConfirmWorkspaceDelete = {
                 val target = overlays.workspaceDeleteTarget
                 val remote = target?.remote
@@ -408,59 +345,5 @@ internal fun AppOverlays(
                 chatViewModel.attach(uri)
             },
         )
-    }
-    overlays.remoteAgentsDocTarget?.let { target ->
-        val remote = target.remote
-        if (remote != null) {
-            RemoteAgentsDocSheet(
-                botName = remote.botName,
-                deviceName = remote.deviceName,
-                loadContent = {
-                    when (val res = graph.remoteBotControlClient.readInstructions(remote.deviceId, remote.botId)) {
-                        is RemoteControlResult.Ok -> Result.success(res.value.content)
-                        is RemoteControlResult.Error ->
-                            Result.failure(IllegalStateException(localizeAdminError(res.code, res.message)))
-                    }
-                },
-                saveContent = { content ->
-                    when (val res = graph.remoteBotControlClient.writeInstructions(remote.deviceId, remote.botId, content)) {
-                        is RemoteControlResult.Ok -> {
-                            Toast.makeText(context, R.string.agents_doc_remote_saved, Toast.LENGTH_SHORT).show()
-                            Result.success(res.value.content)
-                        }
-                        is RemoteControlResult.Error ->
-                            Result.failure(IllegalStateException(localizeAdminError(res.code, res.message)))
-                    }
-                },
-                onDismiss = { overlays.remoteAgentsDocTarget = null },
-            )
-        }
-    }
-    overlays.remoteCapabilitiesTarget?.let { target ->
-        val remote = target.remote
-        if (remote != null) {
-            RemoteBotCapabilitiesSheet(
-                deviceId = remote.deviceId,
-                botId = remote.botId,
-                botName = remote.botName,
-                deviceName = remote.deviceName,
-                syncEvents = graph.remoteTransport.syncEvents,
-                loadCapabilities = {
-                    when (val res = graph.remoteBotControlClient.getCapabilities(remote.deviceId, remote.botId)) {
-                        is RemoteControlResult.Ok -> Result.success(res.value)
-                        is RemoteControlResult.Error ->
-                            Result.failure(IllegalStateException(localizeAdminError(res.code, res.message)))
-                    }
-                },
-                saveCapabilities = { nextPolicy ->
-                    when (val res = graph.remoteBotControlClient.setCapabilities(remote.deviceId, remote.botId, nextPolicy)) {
-                        is RemoteControlResult.Ok -> Result.success(res.value)
-                        is RemoteControlResult.Error ->
-                            Result.failure(IllegalStateException(localizeAdminError(res.code, res.message)))
-                    }
-                },
-                onDismiss = { overlays.remoteCapabilitiesTarget = null },
-            )
-        }
     }
 }

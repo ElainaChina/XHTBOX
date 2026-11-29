@@ -135,4 +135,96 @@ describe("UI hygiene guardrails", () => {
 
     expect(violations).toEqual([]);
   });
+
+  it("maintains 100% i18n key parity and avoids dev jargon in user-facing copy", () => {
+    const zh = fs.readFileSync(path.join(srcRoot, "i18n", "zh-CN.ts"), "utf8");
+    const en = fs.readFileSync(path.join(srcRoot, "i18n", "en.ts"), "utf8");
+    const extractKeys = (src: string) =>
+      new Set([...src.matchAll(/^\s*"([^"]+)":/gm)].map((m) => m[1]));
+    const zhKeys = extractKeys(zh);
+    const enKeys = extractKeys(en);
+    const missingInEn = [...zhKeys].filter((k) => !enKeys.has(k));
+    const missingInZh = [...enKeys].filter((k) => !zhKeys.has(k));
+    expect(missingInEn).toEqual([]);
+    expect(missingInZh).toEqual([]);
+
+    const jargonRe = /\b(SSE|JSONL|RPC|mesh-v2|epoch|Worktree)\b/i;
+    const jargonHits: string[] = [];
+    for (const [label, src] of [
+      ["zh-CN.ts", zh],
+      ["en.ts", en],
+    ] as const) {
+      for (const m of src.matchAll(/^\s*"([^"]+)":\s*(.+)$/gm)) {
+        if (jargonRe.test(m[2])) {
+          jargonHits.push(`${label}:${m[1]}`);
+        }
+      }
+    }
+    expect(jargonHits).toEqual([]);
+  });
+
+  it("contains zero imports or references to deleted legacy modals", () => {
+    const files = collectSourceFiles(srcRoot, true);
+    const legacyRe = /\b(SettingsModal|SuperTeamDialog|FeatureWorkspaceView)\b/;
+    const hits: string[] = [];
+    for (const file of files) {
+      const content = fs.readFileSync(file, "utf8");
+      if (legacyRe.test(content)) {
+        hits.push(path.relative(srcRoot, file));
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("enforces WCAG >= 4.5:1 text contrast across all light and dark theme presets", () => {
+    const src = fs.readFileSync(path.join(srcRoot, "platform", "theme.ts"), "utf8");
+    const palettes = [
+      ...src.matchAll(/const ((?:LIGHT|DARK)_[A-Z_]+): SuperPIColorPalette = \{([\s\S]*?)\};/g),
+    ];
+    expect(palettes.length).toBeGreaterThanOrEqual(18);
+
+    const parseHex = (h: string): [number, number, number] => [
+      parseInt(h.slice(1, 3), 16),
+      parseInt(h.slice(3, 5), 16),
+      parseInt(h.slice(5, 7), 16),
+    ];
+    const lum = ([r, g, b]: [number, number, number]) => {
+      const [nr, ng, nb] = [r, g, b].map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * nr + 0.7152 * ng + 0.0722 * nb;
+    };
+    const ratio = (a: string, b: string) => {
+      const la = lum(parseHex(a));
+      const lb = lum(parseHex(b));
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+
+    const failures: string[] = [];
+    for (const [, name, body] of palettes) {
+      const kv = Object.fromEntries(
+        [...body.matchAll(/(\w+):\s*"(#[0-9A-Fa-f]{6})"/g)].map((m) => [m[1], m[2]]),
+      );
+      const checks: Array<[string, string, string]> = [
+        ["ink/surface", kv.ink, kv.surface],
+        ["ink/paper", kv.ink, kv.paper],
+        ["inkSecondary/surface", kv.inkSecondary, kv.surface],
+        ["inkSecondary/paper", kv.inkSecondary, kv.paper],
+        ["inkTertiary/surface", kv.inkTertiary, kv.surface],
+        ["inkTertiary/paper", kv.inkTertiary, kv.paper],
+        ["onAccent/accent", kv.onAccent, kv.accent],
+        ["danger/surface", kv.danger, kv.surface],
+        ["success/surface", kv.success, kv.surface],
+        ["warning/surface", kv.warning, kv.surface],
+      ];
+      for (const [pair, fg, bg] of checks) {
+        const r = ratio(fg, bg);
+        if (r < 4.5) {
+          failures.push(`${name}.${pair}=${r.toFixed(2)}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
 });

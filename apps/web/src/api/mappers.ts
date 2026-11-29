@@ -6,7 +6,9 @@ import type {
   HostMessageDto,
   HostToolTraceDto,
   HostUsageDto,
+  ParsedBrowserCommentItem,
   PresentedItem,
+  StructuredUserContent,
   ThinkingLevel,
   ToolTraceItem,
   TurnBlock,
@@ -168,6 +170,154 @@ export function parseAttachmentBlock(source: string): {
   }
   const text = (source.slice(0, open) + source.slice(close + ATTACHMENTS_CLOSE.length)).trim();
   return { attachments, text };
+}
+
+function parseBrowserCommentSelections(body: string): ParsedBrowserCommentItem[] {
+  const items: ParsedBrowserCommentItem[] = [];
+  const blocks = body
+    .split(/(?:^|\n)Selection:\s*\n/g)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  for (const block of blocks) {
+    let selector = "";
+    let text = "";
+    let imageIndex: number | undefined;
+    let comment = "";
+
+    for (const rawLine of block.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const elMatch = /^>\[Element:\s*([^\]]+)\]\s*(.*)$/.exec(line);
+      if (elMatch) {
+        selector = elMatch[1].trim();
+        text = elMatch[2].trim();
+        continue;
+      }
+      const imgMatch = /^>Image:\s*(\d+)$/.exec(line);
+      if (imgMatch) {
+        imageIndex = Number.parseInt(imgMatch[1], 10);
+        continue;
+      }
+      const commentMatch = /^Comment:\s*"([\s\S]*)"$/.exec(line);
+      if (commentMatch) {
+        comment = commentMatch[1].trim();
+        continue;
+      }
+      const plainComment = /^Comment:\s*(.+)$/.exec(line);
+      if (plainComment) {
+        comment = plainComment[1].trim();
+      }
+    }
+
+    if (selector || text || comment) {
+      items.push({ selector, text, imageIndex, comment });
+    }
+  }
+  return items;
+}
+
+export function parseStructuredUserContent(raw: string): StructuredUserContent {
+  const trimmed = raw.trim();
+  if (!trimmed) return { userText: "" };
+
+  // 1. Goal round prompt: <goal_round>...</goal_round>
+  const goalMatch = /^<goal_round>\s*([\s\S]*?)\s*<\/goal_round>(?:\s*([\s\S]*))?$/.exec(trimmed);
+  if (goalMatch) {
+    const inner = goalMatch[1];
+    const objective = /^Objective:\s*(.+)$/m.exec(inner)?.[1]?.trim() ?? "";
+    const round = /^Round:\s*(.+)$/m.exec(inner)?.[1]?.trim() ?? "";
+    return {
+      goalRound: { objective, round },
+      userText: (goalMatch[2] ?? "").trim(),
+    };
+  }
+
+  // 2. Timer reminder prompt: [Reminder] <title>\nThis is a reminder you set; it is due now.\n\n...
+  const reminderMatch =
+    /^\[Reminder\]\s*(.+)\r?\nThis is a reminder you set; it is due now\.\s*([\s\S]*)$/.exec(trimmed);
+  if (reminderMatch) {
+    const title = reminderMatch[1].trim();
+    const rest = reminderMatch[2].trim();
+    const items: Array<{ name?: string; prompt: string }> = [];
+    if (/^\d+\.\s+/.test(rest)) {
+      const parts = rest.split(/\n\n(?=\d+\.\s+)/);
+      for (const part of parts) {
+        const lines = part.split(/\r?\n/);
+        const heading = lines[0].replace(/^\d+\.\s+/, "").trim();
+        const prompt = lines.slice(1).join("\n").trim();
+        items.push({ name: heading, prompt: prompt || heading });
+      }
+    } else if (rest) {
+      items.push({ prompt: rest });
+    }
+    return {
+      timerReminder: { title, items },
+      userText: "",
+    };
+  }
+
+  // 3. Background job finished wakeup
+  const jobMatch =
+    /^background job\s+(\S+)\s+\((.+?)\)\s+finished\s+\[status:\s*([^\]]+)\];\s*read its output with job \(action=output\)\.?$/i.exec(
+      trimmed,
+    );
+  if (jobMatch) {
+    return {
+      jobFinished: {
+        jobId: jobMatch[1],
+        label: jobMatch[2],
+        status: jobMatch[3],
+      },
+      userText: "",
+    };
+  }
+
+  // 4. Tagged <browser_comments url="..." title="...">...</browser_comments>
+  const taggedMatch =
+    /^<browser_comments\s+url="([^"]*)"(?:\s+title="([^"]*)")?>\s*([\s\S]*?)\s*<\/browser_comments>(?:\s*([\s\S]*))?$/.exec(
+      trimmed,
+    );
+  if (taggedMatch) {
+    const url = taggedMatch[1].replace(/&quot;/g, '"');
+    const title = (taggedMatch[2] ?? "").replace(/&quot;/g, '"');
+    const items = parseBrowserCommentSelections(taggedMatch[3]);
+    if (items.length > 0) {
+      return {
+        browserComments: { url, title, items },
+        userText: (taggedMatch[4] ?? "").trim(),
+      };
+    }
+  }
+
+  // 5. Legacy untagged Comments on page: <url> (page title: "<title>") ...
+  const legacyMatch =
+    /^Comments on page:\s*(\S+)(?:\s+\(page title:\s*"([^"]*)"\))?\s*\n+([\s\S]+)$/.exec(trimmed);
+  if (legacyMatch && legacyMatch[3].includes("Selection:")) {
+    const url = legacyMatch[1];
+    const title = legacyMatch[2] ?? "";
+    const body = legacyMatch[3];
+    // Separate trailing free-form user message after last Comment line if present
+    const lastCommentIdx = body.lastIndexOf("\nComment:");
+    let selectionPart = body;
+    let trailingText = "";
+    if (lastCommentIdx >= 0) {
+      const afterCommentStart = body.indexOf("\n\n", lastCommentIdx + 1);
+      if (afterCommentStart >= 0 && !body.slice(afterCommentStart).trimStart().startsWith("Selection:")) {
+        selectionPart = body.slice(0, afterCommentStart);
+        trailingText = body.slice(afterCommentStart).trim();
+      }
+    }
+    const items = parseBrowserCommentSelections(selectionPart);
+    if (items.length > 0) {
+      return {
+        browserComments: { url, title, items },
+        userText: trailingText,
+      };
+    }
+  }
+
+  return { userText: trimmed };
 }
 
 export function parsePresentedItemsFromOutput(output?: string | null): PresentedItem[] | null {

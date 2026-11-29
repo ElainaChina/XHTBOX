@@ -9,8 +9,10 @@ describe("normalizeBrowserUrl", () => {
     );
   });
 
-  it("prepends http for loopback hosts and https for bare domains", () => {
+  it("prepends http for loopback or host:port addresses and https for bare domains", () => {
     expect(normalizeBrowserUrl("localhost:3000/app")).toBe("http://localhost:3000/app");
+    expect(normalizeBrowserUrl("example.com:8080/api")).toBe("http://example.com:8080/api");
+    expect(normalizeBrowserUrl("192.168.1.5:5173")).toBe("http://192.168.1.5:5173/");
     expect(normalizeBrowserUrl("github.com/whywood")).toBe("https://github.com/whywood");
   });
 

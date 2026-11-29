@@ -231,4 +231,58 @@ class RemoteBotControlClientTest {
         val unknown = (client.getCapabilities(FakeRemoteTransport.DEVICE_ID, "research") as RemoteControlResult.Ok).value
         assertEquals(null, unknown.policy.memoryScope)
     }
+
+    @Test
+    fun legacyCapabilitiesFallbackSeparatesDesktopAndAndroidPlatforms() = runTest {
+        val legacyDesktop = FakeRemoteTransport(online = true, platform = "cli")
+        legacyDesktop.result = { _ ->
+            buildJsonObject {
+                put("botId", "home")
+                put("isHome", true)
+                put("policy", buildJsonObject { put("allCapabilities", true) })
+                put("available", buildJsonObject {})
+            }
+        }
+        val desktopSnap = (RemoteBotControlClient(legacyDesktop).getCapabilities(FakeRemoteTransport.DEVICE_ID, "home") as RemoteControlResult.Ok).value
+        assertEquals(false, desktopSnap.screenToolsSupported)
+        assertEquals(false, desktopSnap.miniappToolsSupported)
+        assertEquals(false, desktopSnap.browserToolsSupported)
+
+        val modernDesktop = FakeRemoteTransport(online = true, platform = "cli")
+        modernDesktop.result = { _ ->
+            buildJsonObject {
+                put("botId", "home")
+                put("isHome", true)
+                put("policy", buildJsonObject { put("allCapabilities", true); put("browserTools", true) })
+                put(
+                    "available",
+                    buildJsonObject {
+                        put("screenToolsSupported", false)
+                        put("miniappToolsSupported", false)
+                        put("browserToolsSupported", true)
+                        put("browserToolsReady", true)
+                    },
+                )
+            }
+        }
+        val modernSnap = (RemoteBotControlClient(modernDesktop).getCapabilities(FakeRemoteTransport.DEVICE_ID, "home") as RemoteControlResult.Ok).value
+        assertEquals(false, modernSnap.screenToolsSupported)
+        assertEquals(false, modernSnap.miniappToolsSupported)
+        assertEquals(true, modernSnap.browserToolsSupported)
+        assertEquals(true, modernSnap.browserToolsReady)
+
+        val legacyAndroid = FakeRemoteTransport(online = true, platform = "android")
+        legacyAndroid.result = { _ ->
+            buildJsonObject {
+                put("botId", "home")
+                put("isHome", true)
+                put("policy", buildJsonObject { put("allCapabilities", true) })
+                put("available", buildJsonObject { put("screenToolsReady", true) })
+            }
+        }
+        val androidSnap = (RemoteBotControlClient(legacyAndroid).getCapabilities(FakeRemoteTransport.DEVICE_ID, "home") as RemoteControlResult.Ok).value
+        assertEquals(true, androidSnap.screenToolsSupported)
+        assertEquals(true, androidSnap.miniappToolsSupported)
+        assertEquals(false, androidSnap.browserToolsSupported)
+    }
 }

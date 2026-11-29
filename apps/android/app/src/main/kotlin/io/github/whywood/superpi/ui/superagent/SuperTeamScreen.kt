@@ -45,6 +45,7 @@ import io.github.whywood.superpi.design.DdSwitch
 import io.github.whywood.superpi.design.DdType
 import io.github.whywood.superpi.design.superPiColors
 import io.github.whywood.superpi.runtime.BotBlueprint
+import io.github.whywood.superpi.runtime.SuperHostMode
 import io.github.whywood.superpi.runtime.SuperRuntime
 import io.github.whywood.superpi.ui.common.BotAvatar
 import kotlinx.coroutines.CancellationException
@@ -59,9 +60,26 @@ internal fun SuperTeamScreen(
     val colors = superPiColors()
     val scope = rememberCoroutineScope()
     val blueprints by superRuntime.blueprints.collectAsStateWithLifecycle()
+    val hostStatus by superRuntime.hostStatus.collectAsStateWithLifecycle()
+    val switchesEditable = hostStatus.mode != SuperHostMode.REMOTE_OFFLINE &&
+        hostStatus.mode != SuperHostMode.HANDOVER_SWITCHING
     var refreshing by remember { mutableStateOf(false) }
     var refreshError by remember { mutableStateOf<String?>(null) }
     val refreshFailedMessage = stringResource(R.string.super_team_refresh_failed)
+
+    fun toggleBotEnabled(ref: String, enabled: Boolean) {
+        if (!switchesEditable) return
+        scope.launch {
+            try {
+                superRuntime.setBotEnabledInSuper(ref, enabled)
+                refreshError = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                refreshError = err.message?.takeIf { it.isNotBlank() } ?: refreshFailedMessage
+            }
+        }
+    }
 
     suspend fun refreshBlueprintsNow() {
         if (refreshing) return
@@ -82,12 +100,16 @@ internal fun SuperTeamScreen(
         refreshBlueprintsNow()
     }
 
-    val localBots = remember(blueprints) { blueprints.filter { !it.isRemote } }
-    val remoteGroups = remember(blueprints) {
-        blueprints.filter { it.isRemote }
-            .groupBy { it.deviceId.orEmpty() }
-            .entries
-            .toList()
+    val selfId = hostStatus.selfDeviceId
+    val hostId = hostStatus.hostDeviceId
+    val hostBadge = stringResource(R.string.relay_super_host_badge)
+    val thisPhoneLabel = stringResource(R.string.super_drawer_this_device)
+    val fallbackLocalTitle = stringResource(R.string.super_team_device_local)
+    val groupedDevices = remember(blueprints, selfId) {
+        blueprints.groupBy { bp ->
+            bp.deviceId.takeIf { it.isNotBlank() && it != io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+                ?: selfId
+        }.entries.sortedBy { (devId, _) -> if (devId == selfId) 0 else 1 }
     }
 
     DdPageScaffold(
@@ -156,28 +178,24 @@ internal fun SuperTeamScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(DdSpacing.Xl),
             ) {
-                if (localBots.isNotEmpty()) {
-                    item(key = "local_group") {
-                        TeamDeviceGroup(
-                            title = stringResource(R.string.super_team_device_local),
-                            online = true,
-                            bots = localBots,
-                            onToggle = { ref, enabled ->
-                                scope.launch { superRuntime.setBotEnabledInSuper(ref, enabled) }
-                            },
-                        )
-                    }
-                }
-                remoteGroups.forEach { (deviceId, bots) ->
-                    item(key = "remote_group_$deviceId") {
+                groupedDevices.forEach { (deviceId, bots) ->
+                    item(key = "team_group_$deviceId") {
                         val first = bots.first()
+                        val isSelfDevice = deviceId == selfId
+                        val isHostDevice = !hostId.isNullOrBlank() && deviceId == hostId
+                        val baseName = if (isSelfDevice) {
+                            val name = first.deviceName.takeIf { it.isNotBlank() }
+                            if (name != null) "$name（$thisPhoneLabel）" else fallbackLocalTitle
+                        } else {
+                            first.deviceName.ifBlank { deviceId }
+                        }
+                        val groupTitle = if (isHostDevice) "$baseName · $hostBadge" else baseName
                         TeamDeviceGroup(
-                            title = first.deviceName.ifBlank { deviceId },
-                            online = bots.any { it.online },
+                            title = groupTitle,
+                            online = isSelfDevice || bots.any { it.online },
+                            switchesEditable = switchesEditable,
                             bots = bots,
-                            onToggle = { ref, enabled ->
-                                scope.launch { superRuntime.setBotEnabledInSuper(ref, enabled) }
-                            },
+                            onToggle = ::toggleBotEnabled,
                         )
                     }
                 }
@@ -193,6 +211,7 @@ internal fun SuperTeamScreen(
 private fun TeamDeviceGroup(
     title: String,
     online: Boolean,
+    switchesEditable: Boolean,
     bots: List<BotBlueprint>,
     onToggle: (String, Boolean) -> Unit,
 ) {
@@ -214,6 +233,7 @@ private fun TeamDeviceGroup(
                 }
                 TeamBlueprintRow(
                     blueprint = blueprint,
+                    switchesEditable = switchesEditable,
                     onToggle = { checked -> onToggle(blueprint.ref, checked) },
                 )
             }
@@ -225,6 +245,7 @@ private fun TeamDeviceGroup(
 @Composable
 private fun TeamBlueprintRow(
     blueprint: BotBlueprint,
+    switchesEditable: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
     val colors = superPiColors()
@@ -243,6 +264,9 @@ private fun TeamBlueprintRow(
         }
         if (blueprint.capabilities.miniappTools) {
             add(stringResource(R.string.super_team_cap_miniapp))
+        }
+        if (blueprint.capabilities.browserTools) {
+            add(stringResource(R.string.super_team_cap_browser))
         }
         add(
             if (blueprint.usedWorkerSlots == 0) {
@@ -317,7 +341,7 @@ private fun TeamBlueprintRow(
         DdSwitch(
             checked = blueprint.enabledInSuper,
             onCheckedChange = onToggle,
-            enabled = blueprint.supportsSuperWorker,
+            enabled = switchesEditable && blueprint.supportsSuperWorker,
             stateDescription = blueprint.name,
             modifier = Modifier.testTag("team_switch_${blueprint.ref}"),
         )

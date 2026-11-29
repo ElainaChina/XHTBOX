@@ -11,7 +11,7 @@ import { useI18n } from "../../i18n";
 import { openExternalUrl } from "../../platform/bridge";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
-import { Badge, Button, Card, ConfirmDialog, Dialog, Input, Select } from "../../ui";
+import { Button, Card, ConfirmDialog, Dialog, Input, Select, StatusDot } from "../../ui";
 import { BrandIcon, ProviderIcon } from "../shared/BrandAssets";
 
 export function ProvidersSettings() {
@@ -246,7 +246,12 @@ export function ProvidersSettings() {
                     </div>
                   )}
                 </div>
-                {sp.configured && <Badge tone="success">{t("providers.configured")}</Badge>}
+                {sp.configured && (
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px]" style={{ color: "var(--pi-success)" }}>
+                    <StatusDot tone="success" />
+                    <span>{t("providers.configured")}</span>
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -304,7 +309,12 @@ export function ProvidersSettings() {
                   )}
                 </div>
               </div>
-              {p.configured && <Badge tone="success">{t("providers.configured")}</Badge>}
+              {p.configured && (
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px]" style={{ color: "var(--pi-success)" }}>
+                  <StatusDot tone="success" />
+                  <span>{t("providers.configured")}</span>
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -377,14 +387,7 @@ export function ProvidersSettings() {
             )}
 
             {editingProvider.hasOAuth && (
-              <div
-                className="space-y-2.5 pt-3"
-                style={{
-                  borderTop: editingProvider.supportsApiKey
-                    ? "0.5px solid var(--pi-hairline)"
-                    : "none",
-                }}
-              >
+              <div className="space-y-2.5 pt-3">
                 <div className="text-[13px] font-medium" style={{ color: "var(--pi-ink)" }}>
                   {t("providers.oauth")}
                 </div>

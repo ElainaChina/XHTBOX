@@ -38,7 +38,7 @@ export function ArchivedSettings({
 
   return (
     <>
-      <Card className="divide-y divide-[var(--pi-hairline)] overflow-hidden">
+      <Card className="space-y-1 overflow-hidden p-1.5">
         {archivedSessions.map((sess) => (
           <div key={sess.id} className="flex items-center justify-between gap-3 px-4 py-3">
             <button

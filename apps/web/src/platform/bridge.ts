@@ -51,6 +51,81 @@ export interface BrowserPageContext {
   text: string;
 }
 
+export interface BrowserElementCapture {
+  tabId: string;
+  url: string;
+  title: string;
+  selector: string;
+  tagName: string;
+  text: string;
+  rect: { x: number; y: number; width: number; height: number };
+  screenshotBase64: string;
+  screenshotMimeType: "image/png";
+}
+
+export interface BrowserScreenshotResult {
+  url: string;
+  title: string;
+  dataBase64: string;
+  mimeType: "image/png";
+}
+
+export type BrowserPermissionDecision = "allow" | "ask" | "deny";
+
+export interface BrowserSiteRule {
+  origin: string;
+  browse: BrowserPermissionDecision;
+  download: BrowserPermissionDecision;
+}
+
+export interface BrowserPreferences {
+  browserUseEnabled: boolean;
+  externalLinkTarget: "builtin" | "system";
+  localLinkTarget: "builtin" | "system";
+  showFullUrl: boolean;
+  commentScreenshotMode: "always" | "never";
+  downloadDir: string;
+  askBeforeDownload: boolean;
+  historyAccessPolicy: BrowserPermissionDecision;
+  defaultBrowsePolicy: BrowserPermissionDecision;
+  defaultDownloadPolicy: BrowserPermissionDecision;
+  siteRules: BrowserSiteRule[];
+  cdpEnabled: boolean;
+}
+
+export interface BrowserHistoryEntry {
+  id: string;
+  url: string;
+  title: string;
+  visitedAt: number;
+}
+
+export interface BrowserDownloadItem {
+  id: string;
+  filename: string;
+  url: string;
+  savePath: string;
+  totalBytes: number;
+  receivedBytes: number;
+  state: "progressing" | "completed" | "cancelled" | "interrupted";
+  startedAt: number;
+}
+
+export interface BrowserFindResult {
+  tabId: string;
+  activeMatchOrdinal: number;
+  matches: number;
+  finalUpdate: boolean;
+}
+
+export interface BrowserControlState {
+  active: boolean;
+  paused?: boolean;
+  action?: string;
+  url?: string;
+  tabId?: string;
+}
+
 export interface BrowserSiteStorageItem {
   domain: string;
   cookieCount: number;
@@ -159,6 +234,27 @@ interface ElectronPreloadBridge {
   browserStop(tabId?: string): Promise<BrowserNavState>;
   browserDestroy(): Promise<void>;
   browserGetPageContext(tabId?: string): Promise<BrowserPageContext | null>;
+  browserPickElement?(tabId?: string): Promise<BrowserElementCapture | null>;
+  browserCancelElementPick?(tabId?: string): Promise<void>;
+  browserCaptureScreenshot?(tabId?: string): Promise<BrowserScreenshotResult | null>;
+  browserFindInPage?(
+    text: string,
+    options?: { forward?: boolean; findNext?: boolean; tabId?: string },
+  ): Promise<void>;
+  browserStopFindInPage?(tabId?: string): Promise<void>;
+  browserSetZoom?(factor: number, tabId?: string): Promise<number>;
+  browserGetZoom?(tabId?: string): Promise<number>;
+  browserPrint?(tabId?: string): Promise<void>;
+  browserGetPreferences?(): Promise<BrowserPreferences>;
+  browserUpdatePreferences?(patch: Partial<BrowserPreferences>): Promise<BrowserPreferences>;
+  browserGetHistory?(query?: string): Promise<BrowserHistoryEntry[]>;
+  browserDeleteHistoryItem?(id: string): Promise<BrowserHistoryEntry[]>;
+  browserClearHistory?(): Promise<void>;
+  browserGetDownloads?(): Promise<BrowserDownloadItem[]>;
+  browserClearDownloads?(): Promise<void>;
+  browserOpenDownload?(savePath: string): Promise<void>;
+  browserStopAgentControl?(): Promise<void>;
+  browserResumeAgentControl?(): Promise<void>;
   browserGetStorageSummary(): Promise<BrowserStorageSummary>;
   browserSetPersistSession(persist: boolean): Promise<BrowserStorageSummary>;
   browserClearDomainCookies(domain: string): Promise<BrowserStorageSummary>;
@@ -166,6 +262,9 @@ interface ElectronPreloadBridge {
   browserClearAllData(): Promise<BrowserStorageSummary>;
   onBrowserState(cb: (state: BrowserNavState) => void): () => void;
   onBrowserOpenTabRequest(cb: (url: string) => void): () => void;
+  onBrowserDownloads?(cb: (items: BrowserDownloadItem[]) => void): () => void;
+  onBrowserFindResult?(cb: (result: BrowserFindResult) => void): () => void;
+  onBrowserControlState?(cb: (state: BrowserControlState) => void): () => void;
 }
 
 declare global {
@@ -446,6 +545,121 @@ export async function browserGetPageContext(tabId?: string): Promise<BrowserPage
   return native.browserGetPageContext(tabId);
 }
 
+export async function browserPickElement(tabId?: string): Promise<BrowserElementCapture | null> {
+  const native = getElectronBridge();
+  if (!native?.browserPickElement) return null;
+  return native.browserPickElement(tabId);
+}
+
+export async function browserCancelElementPick(tabId?: string): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserCancelElementPick) return;
+  await native.browserCancelElementPick(tabId);
+}
+
+export async function browserCaptureScreenshot(
+  tabId?: string,
+): Promise<BrowserScreenshotResult | null> {
+  const native = getElectronBridge();
+  if (!native?.browserCaptureScreenshot) return null;
+  return native.browserCaptureScreenshot(tabId);
+}
+
+export async function browserFindInPage(
+  text: string,
+  options?: { forward?: boolean; findNext?: boolean; tabId?: string },
+): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserFindInPage) return;
+  await native.browserFindInPage(text, options);
+}
+
+export async function browserStopFindInPage(tabId?: string): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserStopFindInPage) return;
+  await native.browserStopFindInPage(tabId);
+}
+
+export async function browserSetZoom(factor: number, tabId?: string): Promise<number> {
+  const native = getElectronBridge();
+  if (!native?.browserSetZoom) return factor;
+  return native.browserSetZoom(factor, tabId);
+}
+
+export async function browserGetZoom(tabId?: string): Promise<number> {
+  const native = getElectronBridge();
+  if (!native?.browserGetZoom) return 1;
+  return native.browserGetZoom(tabId);
+}
+
+export async function browserPrint(tabId?: string): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserPrint) return;
+  await native.browserPrint(tabId);
+}
+
+export async function browserGetPreferences(): Promise<BrowserPreferences | null> {
+  const native = getElectronBridge();
+  if (!native?.browserGetPreferences) return null;
+  return native.browserGetPreferences();
+}
+
+export async function browserUpdatePreferences(
+  patch: Partial<BrowserPreferences>,
+): Promise<BrowserPreferences | null> {
+  const native = getElectronBridge();
+  if (!native?.browserUpdatePreferences) return null;
+  return native.browserUpdatePreferences(patch);
+}
+
+export async function browserGetHistory(query?: string): Promise<BrowserHistoryEntry[]> {
+  const native = getElectronBridge();
+  if (!native?.browserGetHistory) return [];
+  return native.browserGetHistory(query);
+}
+
+export async function browserDeleteHistoryItem(id: string): Promise<BrowserHistoryEntry[]> {
+  const native = getElectronBridge();
+  if (!native?.browserDeleteHistoryItem) return [];
+  return native.browserDeleteHistoryItem(id);
+}
+
+export async function browserClearHistory(): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserClearHistory) return;
+  await native.browserClearHistory();
+}
+
+export async function browserGetDownloads(): Promise<BrowserDownloadItem[]> {
+  const native = getElectronBridge();
+  if (!native?.browserGetDownloads) return [];
+  return native.browserGetDownloads();
+}
+
+export async function browserClearDownloads(): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserClearDownloads) return;
+  await native.browserClearDownloads();
+}
+
+export async function browserOpenDownload(savePath: string): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserOpenDownload) return;
+  await native.browserOpenDownload(savePath);
+}
+
+export async function browserStopAgentControl(): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserStopAgentControl) return;
+  await native.browserStopAgentControl();
+}
+
+export async function browserResumeAgentControl(): Promise<void> {
+  const native = getElectronBridge();
+  if (!native?.browserResumeAgentControl) return;
+  await native.browserResumeAgentControl();
+}
+
 export async function browserGetStorageSummary(): Promise<BrowserStorageSummary | null> {
   const native = getElectronBridge();
   if (!native) return null;
@@ -490,6 +704,30 @@ export function subscribeBrowserOpenTabRequest(cb: (url: string) => void): () =>
   const native = getElectronBridge();
   if (!native?.onBrowserOpenTabRequest) return () => {};
   return native.onBrowserOpenTabRequest(cb);
+}
+
+export function subscribeBrowserDownloads(
+  cb: (items: BrowserDownloadItem[]) => void,
+): () => void {
+  const native = getElectronBridge();
+  if (!native?.onBrowserDownloads) return () => {};
+  return native.onBrowserDownloads(cb);
+}
+
+export function subscribeBrowserFindResult(
+  cb: (result: BrowserFindResult) => void,
+): () => void {
+  const native = getElectronBridge();
+  if (!native?.onBrowserFindResult) return () => {};
+  return native.onBrowserFindResult(cb);
+}
+
+export function subscribeBrowserControlState(
+  cb: (state: BrowserControlState) => void,
+): () => void {
+  const native = getElectronBridge();
+  if (!native?.onBrowserControlState) return () => {};
+  return native.onBrowserControlState(cb);
 }
 
 export async function getDesktopNotificationsEnabled(): Promise<boolean> {

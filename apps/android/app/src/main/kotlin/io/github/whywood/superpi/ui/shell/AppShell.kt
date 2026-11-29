@@ -342,7 +342,7 @@ internal fun AppShell(
     val personalization by graph.personalizationStore.personalization.collectAsStateWithLifecycle(
         initialValue = PersonalizationUi(),
     )
-    val nickname = personalization.nickname.trim().ifBlank { "PI" }
+    val nickname = personalization.nickname.trim().ifBlank { "Sora" }
     val expandedWorkspacesSaver = remember {
         Saver<Set<String>, ArrayList<String>>(
             save = { ArrayList(it) },
@@ -1730,6 +1730,7 @@ internal fun AppShell(
             appMode = appMode,
             superWorkers = superWorkers,
             superBlueprints = superBlueprints,
+            superSelfDeviceId = superUiState.hostStatus.selfDeviceId,
             activeWorkerId = (navigator.current as? AppDestination.WorkerMonitor)?.workerId,
             userSubtitle = if (state.providerId in configuredProviders) state.modelLabel else "",
         )
@@ -1822,26 +1823,6 @@ internal fun AppShell(
                             botName = remote.botName,
                         ),
                     )
-                }
-            },
-            onOpenRemoteInstructions = { workspace ->
-                if (workspace.remote != null) {
-                    drawerOpen = false
-                    overlays.remoteAgentsDocTarget = workspace
-                }
-            },
-            onOpenRemoteCapabilities = { workspace ->
-                if (workspace.remote != null) {
-                    drawerOpen = false
-                    overlays.remoteCapabilitiesTarget = workspace
-                }
-            },
-            onEditRemoteBot = { workspace ->
-                if (workspace.remote != null) {
-                    drawerOpen = false
-                    overlays.remoteOpSubmitting = false
-                    overlays.remoteOpError = null
-                    overlays.remoteBotEditTarget = workspace
                 }
             },
             onToggleRemoteShowArchived = { workspace ->

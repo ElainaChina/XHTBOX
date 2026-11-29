@@ -7,12 +7,12 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useI18n } from "../i18n";
-import { subscribeBrowserOpenTabRequest } from "../platform/bridge";
+import { browserHide, subscribeBrowserOpenTabRequest } from "../platform/bridge";
 import { useBotStore } from "../stores/botStore";
 import { useConnectionStore } from "../stores/connectionStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { useWorkbenchStore } from "../stores/workbenchStore";
-import { IconButton, Input } from "../ui";
+import { IconButton, Input, SplitHandle } from "../ui";
 import { BrandIcon } from "../features/shared/BrandAssets";
 import {
   getAvailableWorkbenchPanels,
@@ -140,6 +140,9 @@ export function WorkbenchDock({
   const closeTab = useWorkbenchStore((s) => s.closeTab);
   const close = useWorkbenchStore((s) => s.close);
   const setWidth = useWorkbenchStore((s) => s.setWidth);
+  const overlayCount = useWorkbenchStore((s) => s.overlayCount);
+  const pushOverlay = useWorkbenchStore((s) => s.pushOverlay);
+  const popOverlay = useWorkbenchStore((s) => s.popOverlay);
 
   const activeSessionId = useSessionStore((s) => s.activeSessionId);
   const activeSummary = useSessionStore((s) => s.summariesById[s.activeSessionId]);
@@ -170,7 +173,13 @@ export function WorkbenchDock({
   useEffect(() => {
     if (!isElectron) return undefined;
     return subscribeBrowserOpenTabRequest((url) => {
-      useWorkbenchStore.getState().addTab("browser", { url });
+      const state = useWorkbenchStore.getState();
+      const existingBrowser = state.tabs.find((tab) => tab.panelId === "browser");
+      if (existingBrowser && (!state.open || state.activeTabId !== existingBrowser.id)) {
+        state.openPanel("browser", url ? { url } : undefined);
+      } else {
+        state.addTab("browser", url ? { url } : undefined);
+      }
     });
   }, [isElectron]);
 
@@ -203,11 +212,14 @@ export function WorkbenchDock({
 
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
+    dragCleanupRef.current?.();
     const startX = e.clientX;
-    const startWidth = width;
+    const startWidth = effectiveWidth;
     let latestWidth = startWidth;
     let moveRaf: number | null = null;
+    let cleaned = false;
     setResizing(true);
+    pushOverlay();
     const onMove = (ev: MouseEvent) => {
       latestWidth = clampDynamicWidth(startWidth + (startX - ev.clientX));
       if (moveRaf !== null) return;
@@ -217,60 +229,80 @@ export function WorkbenchDock({
       });
     };
     const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       if (moveRaf !== null) {
         cancelAnimationFrame(moveRaf);
         moveRaf = null;
       }
       setResizing(false);
+      popOverlay();
       setWidth(clampDynamicWidth(latestWidth), true);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", cleanup);
+      window.removeEventListener("blur", cleanup);
       dragCleanupRef.current = null;
     };
     dragCleanupRef.current = cleanup;
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", cleanup);
+    window.addEventListener("blur", cleanup);
   };
 
   let terminalIndex = 0;
   const terminalTotal = visibleTabs.filter((x) => x.panelId === "terminal").length;
+  const dockVisible = open && activeView !== "management";
+  const browserViewAllowed =
+    dockVisible && resolvedActiveTab?.panelId === "browser" && overlayCount === 0;
+
+  useEffect(() => {
+    if (!isElectron) return;
+    if (!browserViewAllowed) {
+      void browserHide();
+    }
+  }, [isElectron, browserViewAllowed]);
+
+  useEffect(() => {
+    if (!isElectron) return undefined;
+    return () => {
+      void browserHide();
+    };
+  }, [isElectron]);
 
   return (
     <>
       {resizing && <div className="fixed inset-0 z-40 cursor-col-resize" />}
+      {dockVisible && (
+        <SplitHandle
+          active={resizing}
+          label="Resize workbench"
+          onMouseDown={startResize}
+          onDoubleClick={() => setWidth(520, true)}
+        />
+      )}
       <aside
-        aria-hidden={!open}
+        aria-hidden={!dockVisible}
         className={`pi-inset-canvas relative flex h-full shrink-0 flex-col overflow-hidden sm:rounded-[14px] ${
           resizing
             ? ""
-            : "transition-[width,opacity,margin] duration-200 ease-out motion-reduce:transition-none"
+            : "transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none"
         }`}
         style={{
-          width: open ? effectiveWidth : 0,
-          marginLeft: open ? 8 : 0,
-          opacity: open ? 1 : 0,
-          borderWidth: open ? undefined : 0,
-          boxShadow: open ? undefined : "none",
-          pointerEvents: open ? "auto" : "none",
+          width: dockVisible ? effectiveWidth : 0,
+          opacity: dockVisible ? 1 : 0,
+          borderWidth: dockVisible ? undefined : 0,
+          boxShadow: dockVisible ? undefined : "none",
+          pointerEvents: dockVisible ? "auto" : "none",
         }}
       >
         <div
           className="relative flex h-full flex-col overflow-hidden"
           style={{ width: effectiveWidth }}
         >
-          <div
-            onMouseDown={startResize}
-            onDoubleClick={() => setWidth(520, true)}
-            role="separator"
-            aria-orientation="vertical"
-            className="absolute top-0 bottom-0 left-0 z-10 w-1.5 cursor-col-resize transition-colors hover:bg-[var(--pi-accent)]/35"
-          />
-
         <div
           className="flex h-[44px] shrink-0 items-center justify-between gap-2 px-2.5"
           style={{
             background: "var(--pi-chrome)",
-            borderBottom: "1px solid var(--pi-canvas-border)",
           }}
         >
           <div className="pi-scroll-fade-x flex min-w-0 flex-1 items-center gap-1 py-1.5 pr-1">
@@ -383,7 +415,7 @@ export function WorkbenchDock({
             const ctx = {
               ...baseCtx,
               tabId: tab.id,
-              isActiveTab: open && isActive,
+              isActiveTab: dockVisible && isActive,
               payload: tab.payload ?? null,
             };
             return (

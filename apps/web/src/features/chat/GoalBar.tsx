@@ -5,7 +5,7 @@ import { useI18n } from "../../i18n";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSuperStore } from "../../stores/superStore";
-import { Badge, Button, IconButton } from "../../ui";
+import { Button, IconButton } from "../../ui";
 import { BrandIcon } from "../shared/BrandAssets";
 
 export function GoalBar({ sessionId }: { sessionId: string }) {
@@ -81,9 +81,12 @@ export function GoalBar({ sessionId }: { sessionId: string }) {
             {goal.objective}
           </span>
           {(isPaused || isBlocked) && (
-            <Badge tone={isBlocked ? "warning" : "neutral"}>
-              {formatGoalPhase(goal.phase, t)}
-            </Badge>
+            <span
+              className="text-[11.5px] font-medium"
+              style={{ color: isBlocked ? "var(--pi-warning)" : "var(--pi-ink-tertiary)" }}
+            >
+              · {formatGoalPhase(goal.phase, t)}
+            </span>
           )}
         </div>
 

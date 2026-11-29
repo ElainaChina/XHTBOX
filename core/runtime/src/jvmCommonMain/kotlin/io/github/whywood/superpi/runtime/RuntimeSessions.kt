@@ -14,7 +14,9 @@ internal class RuntimeSessions(
     private val cwdsForWorkspace: suspend (String) -> List<String> = { id -> listOf(workspaceFor(id).cwd) },
     private val emitListChanged: suspend () -> Unit,
     private val emitSessionRemoved: suspend (String) -> Unit,
+    private val emitSessionArchived: suspend (String, Boolean) -> Unit = { _, _ -> },
     private val detachForget: suspend (String) -> Unit,
+    private val closeSession: suspend (String) -> Unit = { detachForget(it) },
     private val sessionCleaner: ((String) -> Unit)?,
     private val sessionArchived: ((String) -> Unit)?,
 ) {
@@ -89,9 +91,15 @@ internal class RuntimeSessions(
     }
 
     suspend fun setArchived(id: String, archived: Boolean) {
+        if (archived && handles[id]?.state?.busy == true) {
+            throw IllegalStateException("Cannot archive a running conversation")
+        }
         catalog.setArchived(id, archived)
-        if (archived) sessionArchived?.invoke(id)
-        emitSessionRemoved(id)
+        if (archived) {
+            sessionArchived?.invoke(id)
+            closeSession(id)
+        }
+        emitSessionArchived(id, archived)
         emitListChanged()
     }
 

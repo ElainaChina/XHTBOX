@@ -94,4 +94,4 @@ fun DdInfoTooltip(
     }
 }
 
-private const val TooltipVisibleMillis = 2000L
+private const val TooltipVisibleMillis = 3500L

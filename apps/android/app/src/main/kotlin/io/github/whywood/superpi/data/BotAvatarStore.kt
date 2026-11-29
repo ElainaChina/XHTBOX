@@ -21,15 +21,31 @@ class BotAvatarStore(
         val source = fit(bitmap)
         try {
             runCatching {
-                val target = File(directory, UUID.randomUUID().toString().replace("-", "") + ".jpg")
+                val usePng = source.hasAlpha()
+                val ext = if (usePng) ".png" else ".jpg"
+                val target = File(directory, UUID.randomUUID().toString().replace("-", "") + ext)
                 FileOutputStream(target).use { output ->
-                    source.compress(Bitmap.CompressFormat.JPEG, 88, output)
+                    if (usePng) {
+                        source.compress(Bitmap.CompressFormat.PNG, 100, output)
+                    } else {
+                        source.compress(Bitmap.CompressFormat.JPEG, 88, output)
+                    }
                 }
                 target.absolutePath
             }.getOrNull()
         } finally {
             if (source !== bitmap) source.recycle()
         }
+    }
+
+    suspend fun savePreset(context: Context, presetId: String, dark: Boolean): String? = withContext(Dispatchers.IO) {
+        val variant = if (dark) "astra" else "aether"
+        runCatching {
+            val bytes = context.applicationContext.assets.open("bots/$presetId-$variant.png").use { it.readBytes() }
+            val target = File(directory, "preset-$presetId-$variant.png")
+            target.writeBytes(bytes)
+            target.absolutePath
+        }.getOrNull()
     }
 
     fun delete(path: String?) {
@@ -56,6 +72,6 @@ class BotAvatarStore(
     }
 
     private companion object {
-        const val MAX_AVATAR_PX = 256
+        const val MAX_AVATAR_PX = 192
     }
 }

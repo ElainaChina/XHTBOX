@@ -29,6 +29,8 @@ const relay = createRelayServer({
   caPem,
   memory,
   onMemoryChanged: (version, sourceDeviceId) => hub.broadcastMemoryChanged(version, sourceDeviceId),
+  onSuperHostChanged: (superHost, reason) => hub.broadcastSuperHostChanged(superHost, reason),
+  onProfileChanged: (profile) => hub.broadcastProfileChanged(profile),
   onDeviceRevoked: (id) => hub.disconnectDevice(id),
   onDeviceRenamed: (id, name) => hub.notifyDeviceRenamed(id, name),
   online: (deviceId) => hub.isOnline(deviceId),

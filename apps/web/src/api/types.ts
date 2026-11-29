@@ -83,12 +83,27 @@ export interface HostAgentDocDto {
   isOverride: boolean;
 }
 
+export interface HostBotPluginDto {
+  id: string;
+  name: string;
+}
+
 export interface HostBotPolicyDto {
   allCapabilities: boolean;
   skills: string[];
+  plugins?: string[];
   mcpServers: string[];
   availableSkills: string[];
+  availablePlugins?: HostBotPluginDto[];
   availableMcpServers: string[];
+  screenTools?: boolean;
+  screenToolsSupported?: boolean;
+  screenToolsReady?: boolean;
+  miniappTools?: boolean;
+  miniappToolsSupported?: boolean;
+  browserTools?: boolean;
+  browserToolsSupported?: boolean;
+  browserToolsReady?: boolean;
   memoryScope: string;
   memoryDispatch: boolean;
   superEnabled: boolean;
@@ -323,6 +338,7 @@ export interface HostRelayStatusDto {
   deviceId?: string | null;
   deviceName?: string | null;
   allowRemote: boolean;
+  superHostDeviceId?: string | null;
 }
 
 export interface HostRelayDeviceDto {
@@ -334,6 +350,7 @@ export interface HostRelayDeviceDto {
   botCount: number;
   capabilities: string[];
   isSelf: boolean;
+  isSuperHost?: boolean;
 }
 
 export interface HostSseEvent {
@@ -428,6 +445,56 @@ export interface ComposerAttachment {
   file?: File;
   folderPath?: string;
   previewUrl?: string;
+}
+
+export interface BrowserElementComment {
+  id: string;
+  url: string;
+  title: string;
+  selector: string;
+  tagName: string;
+  text: string;
+  comment: string;
+  screenshotBase64: string;
+  screenshotMimeType: "image/png";
+  createdAt: number;
+}
+
+export interface ParsedBrowserCommentItem {
+  selector: string;
+  text: string;
+  imageIndex?: number;
+  comment: string;
+}
+
+export interface ParsedBrowserComments {
+  url: string;
+  title: string;
+  items: ParsedBrowserCommentItem[];
+}
+
+export interface ParsedGoalRound {
+  objective: string;
+  round: string;
+}
+
+export interface ParsedTimerReminder {
+  title: string;
+  items: Array<{ name?: string; prompt: string }>;
+}
+
+export interface ParsedJobFinished {
+  jobId: string;
+  label: string;
+  status: string;
+}
+
+export interface StructuredUserContent {
+  browserComments?: ParsedBrowserComments;
+  goalRound?: ParsedGoalRound;
+  timerReminder?: ParsedTimerReminder;
+  jobFinished?: ParsedJobFinished;
+  userText: string;
 }
 
 export interface ChatTurn {
@@ -708,6 +775,45 @@ export interface HostSuperSettingsDto {
   workerCompactionTriggerPercent: number;
 }
 
+export interface HostSuperHostStatusDto {
+  mode: "local_standalone" | "local_host" | "remote_client" | "remote_offline" | "handover_switching" | string;
+  hostDeviceId?: string | null;
+  hostDeviceName: string;
+  hostPlatform: string;
+  epoch: number;
+  hostOnline: boolean;
+  lastSyncedAt?: number | null;
+  notice?: string | null;
+  error?: string | null;
+}
+
+export interface HostSuperHostCandidateDto {
+  deviceId: string;
+  name: string;
+  platform: string;
+  online: boolean;
+  supportsSuperHost: boolean;
+  isSelf: boolean;
+  isCurrentHost: boolean;
+  lastSeen: number;
+}
+
+export interface HostSuperHostResponseDto {
+  status: HostSuperHostStatusDto;
+  candidates: HostSuperHostCandidateDto[];
+}
+
+export interface HostSwitchSuperHostResponse {
+  ok: boolean;
+  needsBusyConfirmation?: boolean;
+  busyHostName?: string | null;
+  hostDeviceId?: string | null;
+  epoch?: number | null;
+  modelFallbackNotice?: string | null;
+  error?: string | null;
+  code?: string | null;
+}
+
 export interface HostSuperStateResponse {
   busy: boolean;
   ready: boolean;
@@ -723,6 +829,7 @@ export interface HostSuperStateResponse {
   pendingQuestion?: HostPendingQuestionDto | null;
   messages: HostMessageDto[];
   workers: HostWorkerDto[];
+  hostStatus?: HostSuperHostStatusDto | null;
 }
 
 export interface HostMemoryOverviewDto {

@@ -94,7 +94,7 @@ class SuperTaskStoreTest {
             botRef = SuperRuntime.HOME_BOT_REF,
             botId = "home",
             botName = "PI",
-            deviceId = null,
+            deviceId = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
             deviceName = "Pixel",
             title = "Inspect project",
             status = WorkerStatus.IDLE,

@@ -43,6 +43,9 @@ class RelayController(
     val state: StateFlow<RelayUiState> = _state.asStateFlow()
     private val accountGeneration = AtomicLong(0L)
 
+    @Volatile
+    var beforeSignOut: (suspend () -> Unit)? = null
+
     init {
         scope.launch {
             store.account.collect { account ->
@@ -129,6 +132,7 @@ class RelayController(
             )
         }
         scope.launch {
+            runCatching { beforeSignOut?.invoke() }
             val token = runCatching { store.token() }.getOrNull()
             withContext(NonCancellable) {
                 if (accountGeneration.get() == signOutGeneration) {

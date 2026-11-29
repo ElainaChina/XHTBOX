@@ -7,7 +7,7 @@ import { useBotStore } from "../../stores/botStore";
 import { useConnectionStore } from "../../stores/connectionStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
-import { Badge, Button, Card, Input } from "../../ui";
+import { Button, Card, Input, StatusDot } from "../../ui";
 import { BrandIcon, PiBrandMark, ProviderIcon } from "../shared/BrandAssets";
 import { WindowControls } from "../shell/WindowControls";
 
@@ -316,7 +316,15 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                         <ProviderIcon providerId={p.id} name={p.name} size={18} dark={dark} />
                         <span className="truncate text-[13px] font-medium">{p.name}</span>
                       </div>
-                      {p.configured && <Badge tone="success">{t("onboarding.modelConnected")}</Badge>}
+                      {p.configured && (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-[11.5px] font-medium"
+                          style={{ color: "var(--pi-success)" }}
+                        >
+                          <StatusDot tone="success" />
+                          <span>{t("onboarding.modelConnected")}</span>
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -330,7 +338,13 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13.5px] font-semibold">{selectedProvider.name}</span>
                     {selectedProvider.configured && (
-                      <Badge tone="success">{t("onboarding.modelConnected")}</Badge>
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[11.5px] font-medium"
+                        style={{ color: "var(--pi-success)" }}
+                      >
+                        <StatusDot tone="success" />
+                        <span>{t("onboarding.modelConnected")}</span>
+                      </span>
                     )}
                   </div>
 

@@ -70,7 +70,11 @@ data class RemoteCapabilitiesInventory(
     val skills: List<String> = emptyList(),
     val plugins: List<RemoteCapabilityPluginInfo> = emptyList(),
     val mcpServers: List<String> = emptyList(),
+    val screenToolsSupported: Boolean = false,
     val screenToolsReady: Boolean = false,
+    val miniappToolsSupported: Boolean = false,
+    val browserToolsSupported: Boolean = false,
+    val browserToolsReady: Boolean = false,
 )
 
 class RemoteAgentServer(
@@ -1031,6 +1035,12 @@ class RemoteAgentServer(
         val mcpServers = parseStringSet("mcpServers", fallback.mcpServers) ?: return null
         val screenTools = parseBool("screenTools", fallback.screenTools) ?: return null
         val miniappTools = parseBool("miniappTools", fallback.miniappTools) ?: return null
+        val browserTools = when (val elem = json["browserTools"]) {
+            null -> fallback.browserTools
+            JsonNull -> null
+            is JsonPrimitive -> elem.booleanOrNull ?: return null
+            else -> return null
+        }
         val memoryScope = when (val elem = json["memoryScope"]) {
             null -> fallback.memoryScope
             JsonNull -> null
@@ -1054,6 +1064,7 @@ class RemoteAgentServer(
             mcpServers = mcpServers,
             screenTools = screenTools,
             miniappTools = miniappTools,
+            browserTools = browserTools,
             memoryScope = memoryScope,
             memoryDispatch = memoryDispatch,
         )
@@ -1075,6 +1086,7 @@ class RemoteAgentServer(
                 put("mcpServers", buildJsonArray { policy.mcpServers.sorted().forEach { add(JsonPrimitive(it)) } })
                 put("screenTools", policy.screenTools)
                 put("miniappTools", policy.miniappTools)
+                put("browserTools", policy.effectiveBrowserTools(defaultEnabled = inventory.browserToolsSupported))
                 policy.memoryScope?.let { put("memoryScope", it.wire) }
                 policy.memoryDispatch?.let { put("memoryDispatch", it) }
             },
@@ -1095,7 +1107,11 @@ class RemoteAgentServer(
                     },
                 )
                 put("mcpServers", buildJsonArray { inventory.mcpServers.forEach { add(JsonPrimitive(it)) } })
+                put("screenToolsSupported", inventory.screenToolsSupported)
                 put("screenToolsReady", inventory.screenToolsReady)
+                put("miniappToolsSupported", inventory.miniappToolsSupported)
+                put("browserToolsSupported", inventory.browserToolsSupported)
+                put("browserToolsReady", inventory.browserToolsReady)
             },
         )
     }
@@ -2756,18 +2772,7 @@ class RemoteAgentServer(
         return target.absolutePath
     }
 
-    private fun frameAvatarOrStored(avatar: String?): String? {
-        val raw = avatar?.takeIf { it.isNotBlank() } ?: return null
-        if (raw.startsWith("data:image/")) {
-            return raw.takeIf { it.length <= RelayFrames.MAX_AVATAR_DATA_URL_LENGTH }
-        }
-        val file = File(raw)
-        if (!file.isFile || file.length() !in 1L..MAX_DECODED_AVATAR_BYTES.toLong()) return null
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
-        val mime = RelayFrames.detectImageMime(bytes) ?: return null
-        val encoded = "data:$mime;base64," + Base64.getEncoder().encodeToString(bytes)
-        return encoded.takeIf { it.length <= RelayFrames.MAX_AVATAR_DATA_URL_LENGTH }
-    }
+    private fun frameAvatarOrStored(avatar: String?): String? = AvatarCodec.normalizeToDataUrl(avatar)
 
     private fun deleteManagedAvatar(path: String?) {
         val dir = avatarStorageDir ?: return

@@ -74,9 +74,10 @@ internal class DataGraph(private val deps: DataGraphDeps) {
     val storageMountStore = StorageMountStore(File(deps.appContext.filesDir, "storage-mounts.json"))
     val workspaceToolPolicies = WorkspaceToolPolicyStore(File(deps.appContext.filesDir, "workspace-tool-policies.json"))
     val relayStore = RelayStore(deps.appContext)
+    val relayClient = RelayClient(platform = "android", appVersion = BuildConfig.VERSION_NAME)
     val relayController = RelayController(
         store = relayStore,
-        enroller = RelayClient(platform = "android", appVersion = BuildConfig.VERSION_NAME),
+        enroller = relayClient,
         scope = deps.scope,
     )
     val themePreferences = ThemePreferences(deps.appContext)

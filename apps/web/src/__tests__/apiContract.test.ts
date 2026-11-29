@@ -88,4 +88,51 @@ describe("Host <-> Web API route contract", () => {
 
     expect(missing).toEqual([]);
   });
+
+  it("subscribes to every Host SSE event emitted by SessionRoutes and keeps worker timer prefix consistent", () => {
+    const connSource = fs.readFileSync(
+      path.resolve(__dirname, "../stores/connectionStore.ts"),
+      "utf8",
+    );
+    for (const eventName of [
+      "super_host_changed",
+      "super_state_changed",
+      "approvals_changed",
+      "settings_changed",
+    ]) {
+      expect(connSource).toContain(`"${eventName}"`);
+    }
+
+    const sessionRoutesSource = fs.readFileSync(
+      path.join(hostServerDir, "SessionRoutes.kt"),
+      "utf8",
+    );
+    const hostClientSource = fs.readFileSync(hostClientPath, "utf8");
+    const eventNamesBlock = /const eventNames\s*=\s*\[([\s\S]*?)\];/.exec(hostClientSource);
+    expect(eventNamesBlock).not.toBeNull();
+    const subscribedEvents = new Set<string>();
+    const strRe = /"([a-z0-9_]+)"/g;
+    let sm: RegExpExecArray | null;
+    while ((sm = strRe.exec(eventNamesBlock![1]))) {
+      subscribedEvents.add(sm[1]);
+    }
+
+    const explicitEnqueueRe = /\benqueue\(\s*"([a-z0-9_]+)"/g;
+    let em: RegExpExecArray | null;
+    while ((em = explicitEnqueueRe.exec(sessionRoutesSource))) {
+      expect(subscribedEvents.has(em[1]), `Missing SSE subscription in hostClient.ts for ${em[1]}`).toBe(true);
+    }
+
+    const mappedTypeRe = /type\s*=\s*"\$\{prefix\}([a-z0-9_]+)"/g;
+    let mm: RegExpExecArray | null;
+    while ((mm = mappedTypeRe.exec(sessionRoutesSource))) {
+      expect(subscribedEvents.has(mm[1]), `Missing session SSE subscription in hostClient.ts for ${mm[1]}`).toBe(true);
+    }
+
+    const automationsSource = fs.readFileSync(
+      path.resolve(__dirname, "../features/settings/AutomationsSettings.tsx"),
+      "utf8",
+    );
+    expect(automationsSource).toContain("worker:");
+  });
 });

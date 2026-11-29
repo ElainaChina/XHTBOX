@@ -2,6 +2,7 @@ package io.github.whywood.superpi.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.whywood.superpi.runtime.Personalization
@@ -16,6 +17,7 @@ private val Context.personalizationDataStore by preferencesDataStore(name = "per
 data class PersonalizationUi(
     val nickname: String = "Milous",
     val instruction: String = "",
+    val profileUpdatedAt: Long = 0L,
 ) {
     fun toRuntime(): Personalization = Personalization(
         nickname = nickname.trim(),
@@ -27,12 +29,14 @@ class PersonalizationStore(context: Context) {
     private val store = context.applicationContext.personalizationDataStore
     private val nicknameKey = stringPreferencesKey("nickname")
     private val instructionKey = stringPreferencesKey("instruction")
+    private val profileUpdatedAtKey = longPreferencesKey("profile_updated_at")
 
     val personalization: Flow<PersonalizationUi> = store.data
         .map { values ->
             PersonalizationUi(
                 nickname = values[nicknameKey] ?: "Milous",
                 instruction = values[instructionKey].orEmpty(),
+                profileUpdatedAt = values[profileUpdatedAtKey] ?: 0L,
             )
         }
         .catch { error ->
@@ -41,10 +45,31 @@ class PersonalizationStore(context: Context) {
 
     suspend fun read(): PersonalizationUi = personalization.first()
 
+    suspend fun readProfileUpdatedAt(): Long = read().profileUpdatedAt
+
     suspend fun save(value: PersonalizationUi) {
         store.edit { values ->
             values[nicknameKey] = value.nickname.take(MAX_NICKNAME_LENGTH)
             values[instructionKey] = value.instruction.take(MAX_INSTRUCTION_LENGTH)
+            if (value.profileUpdatedAt > 0L) {
+                values[profileUpdatedAtKey] = value.profileUpdatedAt
+            }
+        }
+    }
+
+    suspend fun saveProfileSync(nickname: String, updatedAt: Long) {
+        store.edit { values ->
+            values[nicknameKey] = nickname.take(MAX_NICKNAME_LENGTH)
+            if (updatedAt > 0L) {
+                values[profileUpdatedAtKey] = updatedAt
+            }
+        }
+    }
+
+    suspend fun touchProfileUpdatedAt(updatedAt: Long) {
+        if (updatedAt <= 0L) return
+        store.edit { values ->
+            values[profileUpdatedAtKey] = updatedAt
         }
     }
 

@@ -12,7 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class RelayClient(
     private val platform: String = "android",
     private val appVersion: String = "",
-) : RelayEnroller {
+) : RelayEnroller, RelaySuperHostApi, RelayProfileApi {
     override suspend fun fetchCa(origin: String): String? = withContext(Dispatchers.IO) {
         val secure = origin.startsWith("https://")
         val capture = if (secure) CaptureTrustManager() else null
@@ -175,12 +175,232 @@ class RelayClient(
         }
     }
 
+    override suspend fun fetchSuperHost(account: RelayAccount, token: String): RelaySuperHostInfo? =
+        withContext(Dispatchers.IO) {
+            val pin = account.caPem?.let { RelayTls.decodeBytes(it.toByteArray(Charsets.UTF_8)) }
+            val client = RelayTls.client(pin = pin, remote = true)
+            val request = Request.Builder()
+                .url(RelayProtocol.superHostUrl(account.origin))
+                .header("authorization", "Bearer $token")
+                .get()
+                .build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    val text = response.body.string()
+                    when {
+                        response.isSuccessful -> RelayProtocol.parseSuperHostResponse(text)
+                        response.code == 404 -> null
+                        response.code == 401 || response.code == 403 -> throw RelayException(RelayFailure.Unauthorized)
+                        else -> throw RelayException(RelayFailure.BadResponse, RelayProtocol.parseErrorMessage(text) ?: "bad response")
+                    }
+                }
+            } catch (error: RelayException) {
+                throw error
+            } catch (error: SSLException) {
+                throw RelayException(RelayFailure.CertificateRejected, cause = error)
+            } catch (error: IOException) {
+                throw RelayException(RelayFailure.Unreachable, cause = error)
+            }
+        }
+
+    override suspend fun setSuperHost(
+        account: RelayAccount,
+        token: String,
+        targetDeviceId: String,
+        expectedEpoch: Long?,
+    ): RelaySuperHostInfo = withContext(Dispatchers.IO) {
+        val pin = account.caPem?.let { RelayTls.decodeBytes(it.toByteArray(Charsets.UTF_8)) }
+        val client = RelayTls.client(pin = pin, remote = true)
+        val body = RelayProtocol.setSuperHostRequest(targetDeviceId, expectedEpoch).toRequestBody(JSON)
+        val request = Request.Builder()
+            .url(RelayProtocol.superHostUrl(account.origin))
+            .header("authorization", "Bearer $token")
+            .put(body)
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> RelayProtocol.parseSuperHostResponse(text)
+                        ?: throw RelayException(RelayFailure.BadResponse)
+                    response.code == 401 || response.code == 403 -> throw RelayException(RelayFailure.Unauthorized)
+                    response.code == 409 || response.code == 400 || response.code == 404 -> {
+                        val code = RelayProtocol.parseErrorCode(text) ?: "conflict"
+                        val msg = RelayProtocol.parseErrorMessage(text) ?: "Failed to switch Super host"
+                        throw RelaySuperHostConflictException(code, msg)
+                    }
+                    else -> throw RelayException(RelayFailure.BadResponse, RelayProtocol.parseErrorMessage(text) ?: "bad response")
+                }
+            }
+        } catch (error: RelaySuperHostConflictException) {
+            throw error
+        } catch (error: RelayException) {
+            throw error
+        } catch (error: SSLException) {
+            throw RelayException(RelayFailure.CertificateRejected, cause = error)
+        } catch (error: IOException) {
+            throw RelayException(RelayFailure.Unreachable, cause = error)
+        }
+    }
+
+    override suspend fun pushSuperSnapshot(
+        account: RelayAccount,
+        token: String,
+        epoch: Long,
+        gzipBytes: ByteArray,
+    ): RelaySuperSnapshotResult = withContext(Dispatchers.IO) {
+        val pin = account.caPem?.let { RelayTls.decodeBytes(it.toByteArray(Charsets.UTF_8)) }
+        val client = RelayTls.client(pin = pin, remote = true)
+        val request = Request.Builder()
+            .url(RelayProtocol.superSnapshotUrl(account.origin))
+            .header("authorization", "Bearer $token")
+            .header("x-super-epoch", epoch.toString())
+            .post(gzipBytes.toRequestBody(GZIP))
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> RelayProtocol.parseSuperSnapshotPushResponse(text)
+                        ?: throw RelayException(RelayFailure.BadResponse)
+                    response.code == 401 || response.code == 403 -> throw RelayException(RelayFailure.Unauthorized)
+                    response.code == 409 -> {
+                        val code = RelayProtocol.parseErrorCode(text) ?: "conflict"
+                        val msg = RelayProtocol.parseErrorMessage(text) ?: "Stale Super host epoch"
+                        throw RelaySuperHostConflictException(code, msg)
+                    }
+                    else -> throw RelayException(RelayFailure.BadResponse, RelayProtocol.parseErrorMessage(text) ?: "bad response")
+                }
+            }
+        } catch (error: RelaySuperHostConflictException) {
+            throw error
+        } catch (error: RelayException) {
+            throw error
+        } catch (error: SSLException) {
+            throw RelayException(RelayFailure.CertificateRejected, cause = error)
+        } catch (error: IOException) {
+            throw RelayException(RelayFailure.Unreachable, cause = error)
+        }
+    }
+
+    override suspend fun pullSuperSnapshot(
+        account: RelayAccount,
+        token: String,
+    ): RelaySuperSnapshotDownload? = withContext(Dispatchers.IO) {
+        val pin = account.caPem?.let { RelayTls.decodeBytes(it.toByteArray(Charsets.UTF_8)) }
+        val client = RelayTls.client(pin = pin, remote = true)
+        val request = Request.Builder()
+            .url(RelayProtocol.superSnapshotUrl(account.origin))
+            .header("authorization", "Bearer $token")
+            .get()
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                when {
+                    response.code == 204 || response.code == 404 -> null
+                    response.isSuccessful -> {
+                        val bytes = response.body.bytes()
+                        if (bytes.isEmpty()) return@withContext null
+                        RelaySuperSnapshotDownload(
+                            epoch = response.header("x-super-epoch")?.toLongOrNull() ?: 1L,
+                            revision = response.header("x-super-revision")?.toLongOrNull() ?: 0L,
+                            updatedAt = response.header("x-super-updated-at")?.toLongOrNull() ?: 0L,
+                            hostDeviceId = response.header("x-super-host-device-id").orEmpty(),
+                            sha256 = response.header("x-super-sha256").orEmpty(),
+                            payloadGzip = bytes,
+                        )
+                    }
+                    response.code == 401 || response.code == 403 -> throw RelayException(RelayFailure.Unauthorized)
+                    else -> throw RelayException(RelayFailure.BadResponse)
+                }
+            }
+        } catch (error: RelayException) {
+            throw error
+        } catch (error: SSLException) {
+            throw RelayException(RelayFailure.CertificateRejected, cause = error)
+        } catch (error: IOException) {
+            throw RelayException(RelayFailure.Unreachable, cause = error)
+        }
+    }
+
     override fun fingerprintOf(caPem: String): String? {
         val certificate = RelayTls.decodeBytes(caPem.toByteArray(Charsets.UTF_8)) ?: return null
         return RelayPairingLink.normalizeFingerprint(RelayTls.sha256Hex(certificate))
     }
 
+    override suspend fun fetchUserProfile(account: RelayAccount, token: String): RelayUserProfile? =
+        withContext(Dispatchers.IO) {
+            val pin = account.caPem?.let { RelayTls.decodeBytes(it.toByteArray(Charsets.UTF_8)) }
+            val client = RelayTls.client(pin = pin, remote = true)
+            val request = Request.Builder()
+                .url(RelayProtocol.profileUrl(account.origin))
+                .header("authorization", "Bearer $token")
+                .get()
+                .build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    val text = response.body.string()
+                    when {
+                        response.isSuccessful -> RelayProtocol.parseUserProfileResponse(text)
+                        response.code == 404 -> null
+                        response.code == 401 || response.code == 403 -> throw RelayException(RelayFailure.Unauthorized)
+                        else -> throw RelayException(
+                            RelayFailure.BadResponse,
+                            RelayProtocol.parseErrorMessage(text) ?: "bad response",
+                        )
+                    }
+                }
+            } catch (error: RelayException) {
+                throw error
+            } catch (error: SSLException) {
+                throw RelayException(RelayFailure.CertificateRejected, cause = error)
+            } catch (error: IOException) {
+                throw RelayException(RelayFailure.Unreachable, cause = error)
+            }
+        }
+
+    override suspend fun updateUserProfile(
+        account: RelayAccount,
+        token: String,
+        nickname: String?,
+        avatarDataUrl: String?,
+        clearAvatar: Boolean,
+        updatedAt: Long?,
+    ): RelayUserProfile = withContext(Dispatchers.IO) {
+        val pin = account.caPem?.let { RelayTls.decodeBytes(it.toByteArray(Charsets.UTF_8)) }
+        val client = RelayTls.client(pin = pin, remote = true)
+        val body = RelayProtocol
+            .updateUserProfileRequest(nickname, avatarDataUrl, clearAvatar, updatedAt)
+            .toRequestBody(JSON)
+        val request = Request.Builder()
+            .url(RelayProtocol.profileUrl(account.origin))
+            .header("authorization", "Bearer $token")
+            .put(body)
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> RelayProtocol.parseUserProfileResponse(text)
+                        ?: throw RelayException(RelayFailure.BadResponse)
+                    response.code == 401 || response.code == 403 -> throw RelayException(RelayFailure.Unauthorized)
+                    else -> throw RelayException(
+                        RelayFailure.BadResponse,
+                        RelayProtocol.parseErrorMessage(text) ?: "bad response",
+                    )
+                }
+            }
+        } catch (error: RelayException) {
+            throw error
+        } catch (error: SSLException) {
+            throw RelayException(RelayFailure.CertificateRejected, cause = error)
+        } catch (error: IOException) {
+            throw RelayException(RelayFailure.Unreachable, cause = error)
+        }
+    }
+
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
+        private val GZIP = "application/gzip".toMediaType()
     }
 }

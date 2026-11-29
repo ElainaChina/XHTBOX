@@ -4,7 +4,7 @@ import { formatSkillSource } from "../../api/formatters";
 import type { HostInstalledSkillDto } from "../../api/types";
 import { useI18n } from "../../i18n";
 import { useConnectionStore } from "../../stores/connectionStore";
-import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, IconButton, Skeleton, Switch } from "../../ui";
+import { Button, Card, ConfirmDialog, Dialog, EmptyState, IconButton, MetaLine, Skeleton, Switch } from "../../ui";
 import { BrandIcon } from "../shared/BrandAssets";
 import { MarketBrowser } from "./MarketBrowser";
 
@@ -172,10 +172,10 @@ export function SkillsSettings() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[14px] font-semibold" style={{ color: "var(--pi-ink)" }}>
+                    <span className="text-[13.5px] font-semibold" style={{ color: "var(--pi-ink)" }}>
                       {skill.name}
                     </span>
-                    <Badge tone="neutral">{formatSkillSource(skill.source, t)}</Badge>
+                    <MetaLine items={[formatSkillSource(skill.source, t)]} />
                   </div>
                   {skill.description && (
                     <p className="text-[12.5px] leading-[1.5]" style={{ color: "var(--pi-ink-secondary)" }}>
@@ -199,10 +199,7 @@ export function SkillsSettings() {
                 />
               </div>
 
-              <div
-                className="flex items-center justify-end gap-1.5 pt-2"
-                style={{ borderTop: "0.5px solid var(--pi-hairline)" }}
-              >
+              <div className="flex items-center justify-end gap-1.5 pt-1">
                 <Button
                   variant="ghost"
                   size="sm"

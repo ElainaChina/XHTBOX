@@ -73,9 +73,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -159,9 +162,13 @@ class LocalWorkerPool(
         WorkerInspectExtras()
     },
     private val toolApprovalCenter: ToolApprovalCenter = ToolApprovalCenter(),
+    private val deviceIdProvider: () -> String = { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID },
 ) {
     val approvalCenter = QuestionCenter()
     val workers: StateFlow<List<WorkerRunRecord>> = taskStore.workers
+    val pendingWorkerToolApprovals: StateFlow<List<PendingToolApproval>> = toolApprovalCenter.pending
+        .map { list -> list.filter { !it.workerId.isNullOrBlank() || sessionToWorker.containsKey(it.sessionId) } }
+        .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
 
     private val _progressEvents = MutableSharedFlow<WorkerProgressEvent>(extraBufferCapacity = PROGRESS_BUFFER)
     val progressEvents: SharedFlow<WorkerProgressEvent> = _progressEvents.asSharedFlow()
@@ -239,12 +246,18 @@ class LocalWorkerPool(
         val nextUiId: AtomicLong = AtomicLong(100_000L),
     )
 
+    fun resolveToolApproval(
+        approvalId: String,
+        decision: io.github.whywood.superpi.runtime.ToolApprovalDecision,
+        note: String? = null,
+    ): Boolean = toolApprovalCenter.resolve(approvalId, decision, note)
+
     suspend fun initialize() = withContext(ioDispatcher) {
         if (initialized.get()) return@withContext
         initMutex.withLock {
             if (initialized.get()) return@withContext
             taskStore.ensure()
-            taskStore.recoverStaleLocalWorkers()
+            taskStore.recoverStaleLocalWorkers(currentSelfDeviceId())
             reconcileDiskAndStore()
             scope.launch {
                 approvalCenter.pending.collect { pending ->
@@ -260,10 +273,35 @@ class LocalWorkerPool(
         }
     }
 
-    fun list(botId: String? = null): List<WorkerRunRecord> =
-        taskStore.workers.value.filter { worker ->
-            !worker.isRemote && (botId == null || worker.botId == botId)
+    suspend fun reassignCaller(workerId: String, newOriginCaller: String): Boolean {
+        return poolMutex.withLock {
+            val slot = slots[workerId] ?: return@withLock false
+            slot.originCaller = newOriginCaller
+            if (pendingQueue.isNotEmpty()) {
+                val updated = ArrayList<QueuedExecution>(pendingQueue.size)
+                while (pendingQueue.isNotEmpty()) {
+                    val item = pendingQueue.removeFirst()
+                    updated += if (item.workerId == workerId) {
+                        item.copy(originCaller = newOriginCaller)
+                    } else {
+                        item
+                    }
+                }
+                updated.forEach { pendingQueue.addLast(it) }
+            }
+            true
         }
+    }
+
+    private fun currentSelfDeviceId(): String =
+        deviceIdProvider().trim().ifEmpty { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
+
+    fun list(botId: String? = null): List<WorkerRunRecord> {
+        val selfId = currentSelfDeviceId()
+        return taskStore.workers.value.filter { worker ->
+            worker.isOnDevice(selfId) && (botId == null || worker.botId == botId)
+        }
+    }
 
     fun usedSlotsForBot(botId: String): Int = list(botId).size
 
@@ -338,13 +376,14 @@ class LocalWorkerPool(
                 ?.take(60)
                 ?.takeIf { it.isNotEmpty() }
                 ?: summarizeTitle(cleanTask)
+            val selfId = currentSelfDeviceId()
             val created = WorkerRunRecord(
                 workerId = workerId,
-                botRef = SuperRuntime.localBotRef(botId),
+                botRef = SuperRuntime.canonicalBotRef(selfId, botId),
                 botId = botId,
                 botName = spec.name,
                 botAvatar = spec.avatar,
-                deviceId = null,
+                deviceId = selfId,
                 deviceName = deviceNameProvider(),
                 title = resolvedTitle,
                 status = initialStatus,
@@ -747,8 +786,9 @@ class LocalWorkerPool(
         sessionFlowFor(workerId).asStateFlow()
 
     fun workerWorkspaceDirFor(workerId: String): File? {
+        val selfId = currentSelfDeviceId()
         val botId = slots[workerId]?.botId
-            ?: taskStore.currentWorker(workerId)?.takeIf { !it.isRemote }?.botId
+            ?: taskStore.currentWorker(workerId)?.takeIf { it.isOnDevice(selfId) }?.botId
             ?: return null
         return workerWorkspaceDir(botId, workerId)
     }
@@ -2387,7 +2427,7 @@ class LocalWorkerPool(
             out += WorkerArtifactRef(
                 artifactId = artifactId,
                 workerId = workerId,
-                botRef = SuperRuntime.localBotRef(botId),
+                botRef = SuperRuntime.canonicalBotRef(currentSelfDeviceId(), botId),
                 kind = type,
                 path = effectiveFile.absolutePath,
                 name = name,
@@ -2430,7 +2470,8 @@ class LocalWorkerPool(
     }
 
     private suspend fun reconcileDiskAndStore() {
-        val dbLocalById = taskStore.workers.value.filter { !it.isRemote }.associateBy { it.workerId }
+        val selfId = currentSelfDeviceId()
+        val dbLocalById = taskStore.workers.value.filter { it.isOnDevice(selfId) }.associateBy { it.workerId }
         val loaded = LinkedHashMap<String, WorkerRunRecord>()
         val loadedSeqs = HashMap<String, Long>()
         if (workersRoot.isDirectory) {
@@ -2574,6 +2615,7 @@ class LocalWorkerPool(
             put("botId", record.botId)
             put("botName", record.botName)
             record.botAvatar?.let { put("botAvatar", it) }
+            put("deviceId", record.deviceId)
             put("deviceName", record.deviceName)
             put("title", record.title)
             put("status", record.status.name)
@@ -2603,13 +2645,16 @@ class LocalWorkerPool(
         val obj = runCatching { JSON.parseToJsonElement(file.readText()) as? JsonObject }.getOrNull() ?: return null
         val id = (obj["workerId"] as? JsonPrimitive)?.contentOrNull ?: workerId
         val bId = (obj["botId"] as? JsonPrimitive)?.contentOrNull ?: botId
+        val selfId = currentSelfDeviceId()
+        val devId = (obj["deviceId"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: selfId
+        val rawRef = (obj["botRef"] as? JsonPrimitive)?.contentOrNull ?: SuperRuntime.canonicalBotRef(devId, bId)
         val record = WorkerRunRecord(
             workerId = id,
-            botRef = (obj["botRef"] as? JsonPrimitive)?.contentOrNull ?: SuperRuntime.localBotRef(bId),
+            botRef = SuperRuntime.toCanonicalBotRef(rawRef, devId),
             botId = bId,
             botName = (obj["botName"] as? JsonPrimitive)?.contentOrNull ?: bId,
             botAvatar = (obj["botAvatar"] as? JsonPrimitive)?.contentOrNull,
-            deviceId = null,
+            deviceId = devId,
             deviceName = (obj["deviceName"] as? JsonPrimitive)?.contentOrNull ?: deviceNameProvider(),
             title = (obj["title"] as? JsonPrimitive)?.contentOrNull ?: id,
             status = (obj["status"] as? JsonPrimitive)?.contentOrNull

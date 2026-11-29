@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.whywood.superpi.R
 import io.github.whywood.superpi.ui.common.AvatarCropDialog
+import io.github.whywood.superpi.ui.common.BotAvatarPresets
+import io.github.whywood.superpi.ui.common.BotPresetAvatarGrid
 import io.github.whywood.superpi.ui.common.PiBrandMark
 import io.github.whywood.superpi.ui.common.rememberHapticFeedback
 import io.github.whywood.superpi.data.isSharedStorageGranted
@@ -92,6 +94,7 @@ fun WorkspaceCreateDialog(
         mutableStateOf(initialTargetDeviceId)
     }
     var avatar by remember { mutableStateOf<Bitmap?>(null) }
+    var selectedPresetId by rememberSaveable { mutableStateOf<String?>(null) }
     var cropSource by rememberSaveable { mutableStateOf<String?>(null) }
     var submitted by remember { mutableStateOf(false) }
     val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -170,10 +173,18 @@ fun WorkspaceCreateDialog(
                 Spacer(Modifier.height(18.dp))
                 BotAvatarField(
                     avatar = avatar,
+                    selectedPresetId = selectedPresetId,
+                    onSelectPreset = { presetId ->
+                        selectedPresetId = presetId
+                        avatar = BotAvatarPresets.loadAssetAndroidBitmap(context, presetId, colors.dark)
+                    },
                     onChoose = {
                         pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
-                    onUseDefault = { avatar = null },
+                    onUseDefault = {
+                        selectedPresetId = null
+                        avatar = null
+                    },
                 )
                 Spacer(Modifier.height(18.dp))
                 DdSectionLabel(stringResource(R.string.bot_intro))
@@ -306,6 +317,7 @@ fun WorkspaceCreateDialog(
             source = Uri.parse(raw),
             onDismiss = { cropSource = null },
             onCropped = {
+                selectedPresetId = null
                 avatar = it
                 cropSource = null
             },
@@ -318,6 +330,8 @@ fun WorkspaceCreateDialog(
 private fun BotAvatarField(
     avatar: Bitmap?,
     hasExistingAvatar: Boolean = false,
+    selectedPresetId: String? = null,
+    onSelectPreset: ((String) -> Unit)? = null,
     onChoose: () -> Unit,
     onUseDefault: () -> Unit,
 ) {
@@ -327,19 +341,28 @@ private fun BotAvatarField(
         Row(verticalAlignment = Alignment.CenterVertically) {
             val image = remember(avatar) { avatar?.asImageBitmap() }
             if (image != null) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .border(1.dp, superPiColors().hairline, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
+                if (selectedPresetId != null) {
                     Image(
                         bitmap = image,
                         contentDescription = null,
-                        modifier = Modifier.size(44.dp).clip(CircleShape),
-                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(50.dp),
+                        contentScale = ContentScale.Fit,
                     )
+                } else {
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, superPiColors().hairline, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            bitmap = image,
+                            contentDescription = null,
+                            modifier = Modifier.size(44.dp).clip(CircleShape),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
                 }
             } else {
                 PiBrandMark(size = 44.dp)
@@ -358,130 +381,14 @@ private fun BotAvatarField(
                 )
             }
         }
-    }
-}
-
-@Composable
-fun RemoteBotEditDialog(
-    initialName: String,
-    initialIntro: String?,
-    hasAvatar: Boolean,
-    existingNames: List<String>,
-    submitting: Boolean = false,
-    errorMessage: String? = null,
-    onConfirm: (String?, String?, Boolean, Bitmap?, Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = superPiColors()
-    var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
-    var intro by rememberSaveable(initialIntro) { mutableStateOf(initialIntro.orEmpty().take(MAX_INTRO_LENGTH)) }
-    var avatar by remember { mutableStateOf<Bitmap?>(null) }
-    var avatarReset by rememberSaveable { mutableStateOf(false) }
-    var cropSource by rememberSaveable { mutableStateOf<String?>(null) }
-    var submitted by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) cropSource = uri.toString()
-    }
-    val nameError = workspaceNameError(name, existingNames, preset = initialName.trim())
-    val submit: () -> Unit = {
-        if (!submitting) {
-            submitted = true
-            if (nameError == null) {
-                val trimmedName = name.trim()
-                val nextName = trimmedName.takeIf { it != initialName.trim() }
-                val trimmedIntro = intro.trim()
-                val initialTrimmedIntro = initialIntro.orEmpty().trim()
-                val clearIntro = trimmedIntro.isEmpty() && initialTrimmedIntro.isNotEmpty()
-                val nextIntro = trimmedIntro.takeIf { it.isNotEmpty() && it != initialTrimmedIntro }
-                val clearAvatar = avatarReset && avatar == null && hasAvatar
-                onConfirm(nextName, nextIntro, clearIntro, avatar, clearAvatar)
-            }
+        if (onSelectPreset != null) {
+            Spacer(Modifier.height(12.dp))
+            BotPresetAvatarGrid(
+                selectedPresetId = selectedPresetId,
+                onSelect = onSelectPreset,
+            )
         }
     }
-    DdDialog(
-        onDismissRequest = { if (!submitting) onDismiss() },
-        modifier = Modifier.testTag("remote_bot_edit_dialog"),
-        title = stringResource(R.string.workspace_edit_title),
-        content = {
-            Column {
-                WorkspaceNameField(
-                    value = name,
-                    onValueChange = { name = it },
-                    error = nameError,
-                    submitted = submitted,
-                    focusRequester = focusRequester,
-                    onDone = { submit() },
-                )
-                Spacer(Modifier.height(18.dp))
-                BotAvatarField(
-                    avatar = avatar,
-                    hasExistingAvatar = hasAvatar && !avatarReset,
-                    onChoose = {
-                        if (!submitting) {
-                            pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                    },
-                    onUseDefault = {
-                        if (!submitting) {
-                            avatar = null
-                            avatarReset = true
-                        }
-                    },
-                )
-                Spacer(Modifier.height(18.dp))
-                DdSectionLabel(stringResource(R.string.bot_intro))
-                Spacer(Modifier.height(6.dp))
-                DdTextField(
-                    value = intro,
-                    onValueChange = { value -> if (value.length <= MAX_INTRO_LENGTH) intro = value },
-                    placeholder = stringResource(R.string.bot_intro_placeholder),
-                    testTag = "remote_bot_edit_intro_input",
-                )
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage,
-                        modifier = Modifier
-                            .padding(start = 2.dp, top = 10.dp)
-                            .testTag("remote_bot_edit_error"),
-                        style = DdType.bodySmall,
-                        color = colors.danger,
-                    )
-                }
-            }
-        },
-        actions = {
-            DdTextAction(
-                text = stringResource(R.string.drawer_cancel),
-                onClick = onDismiss,
-                enabled = !submitting,
-                color = colors.inkSecondary,
-            )
-            if (submitting) {
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    DdSpinner(size = 16.dp)
-                }
-            } else {
-                DdTextAction(
-                    text = stringResource(R.string.workspace_name_confirm),
-                    onClick = { submit() },
-                    modifier = Modifier.testTag("remote_bot_edit_confirm"),
-                )
-            }
-        },
-    )
-    cropSource?.let { raw ->
-        AvatarCropDialog(
-            source = Uri.parse(raw),
-            onDismiss = { cropSource = null },
-            onCropped = {
-                avatar = it
-                avatarReset = false
-                cropSource = null
-            },
-        )
-    }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 
 @Composable
@@ -524,6 +431,8 @@ fun BotIntroDialog(
 @Composable
 fun BotAvatarSheet(
     hasCustomAvatar: Boolean,
+    currentPresetId: String? = null,
+    onSelectPreset: ((String) -> Unit)? = null,
     onChooseImage: () -> Unit,
     onUseDefault: () -> Unit,
     onDismiss: () -> Unit,
@@ -535,6 +444,16 @@ fun BotAvatarSheet(
         title = stringResource(R.string.bot_avatar),
         content = {
             Column {
+                if (onSelectPreset != null) {
+                    BotPresetAvatarGrid(
+                        selectedPresetId = currentPresetId,
+                        onSelect = { presetId ->
+                            onDismiss()
+                            onSelectPreset(presetId)
+                        },
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
                 DdListRow(
                     title = stringResource(R.string.bot_avatar_choose),
                     modifier = Modifier.testTag("bot_avatar_sheet_choose"),

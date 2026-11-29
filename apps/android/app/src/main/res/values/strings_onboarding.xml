@@ -9,8 +9,8 @@
     <string name="onboarding_skip">稍后设置</string>
     <string name="onboarding_later">稍后</string>
 
-    <string name="onboarding_welcome_title">你好，\n我是 PI。</string>
-    <string name="onboarding_welcome_lead">你的随身 AI 助手。\n从日常小事，到新的想法。</string>
+    <string name="onboarding_welcome_title">你好，\n我是 Sora。</string>
+    <string name="onboarding_welcome_lead">你的随身 AI Bot。\n从日常小事，到新的想法。</string>
     <string name="onboarding_welcome_note">可在设置中随时更改</string>
 
     <string name="onboarding_account_title">先认识一下</string>
@@ -26,10 +26,10 @@
     <string name="onboarding_language_english">English</string>
     <string name="onboarding_instruction_label">你的偏好（可选）</string>
 
-    <string name="onboarding_bot_title">给你的助手取个名字</string>
-    <string name="onboarding_bot_subtitle">为默认助手设置名称和头像，之后也可以随时更改。</string>
-    <string name="onboarding_bot_name_label">助手名称</string>
-    <string name="onboarding_bot_name_hint">PI</string>
+    <string name="onboarding_bot_title">给你的 Bot 取个名字</string>
+    <string name="onboarding_bot_subtitle">为默认 Bot 设置名称和头像，之后也可以随时更改。</string>
+    <string name="onboarding_bot_name_label">Bot 名称</string>
+    <string name="onboarding_bot_name_hint">Sora</string>
     <string name="onboarding_bot_intro_label">一句话介绍（可选）</string>
     <string name="onboarding_bot_intro_hint">例如：帮我整理日常、写代码与查资料</string>
     <string name="onboarding_bot_avatar_pick">设置头像</string>
@@ -44,10 +44,10 @@
     <string name="onboarding_mode_title">使用模式与聊天偏好</string>
     <string name="onboarding_mode_subtitle">选择日常进入时的默认模式与回复展示习惯。</string>
     <string name="onboarding_mode_section">默认进入模式</string>
-    <string name="onboarding_mode_normal_title">PI</string>
-    <string name="onboarding_mode_normal_body">直接和你的专属助手对话、处理事务与使用工具。</string>
-    <string name="onboarding_mode_super_title">Super PI</string>
-    <string name="onboarding_mode_super_body">统一调度多名助手与跨设备任务，汇总进度和结果。</string>
+    <string name="onboarding_mode_normal_title">Bot</string>
+    <string name="onboarding_mode_normal_body">直接和你的专属 Bot 对话、处理事务与使用工具。</string>
+    <string name="onboarding_mode_super_title">Orch</string>
+    <string name="onboarding_mode_super_body">统一调度多名 Bot 与跨设备任务，汇总进度和结果。</string>
     <string name="onboarding_chat_prefs_section">聊天体验</string>
 
     <string name="onboarding_overlay_section">悬浮球与系统入口</string>
@@ -82,17 +82,17 @@
     <string name="onboarding_permission_notification">通知</string>
     <string name="onboarding_permission_notification_hint">任务完成和提醒</string>
     <string name="onboarding_permission_overlay">悬浮窗</string>
-    <string name="onboarding_permission_overlay_hint">任意界面唤起 PI</string>
+    <string name="onboarding_permission_overlay_hint">任意界面唤起 Sora</string>
     <string name="onboarding_permission_assistant">系统助手</string>
     <string name="onboarding_permission_assistant_hint">作为默认助手被唤起</string>
     <string name="onboarding_permission_shortcut">桌面快捷方式</string>
     <string name="onboarding_permission_shortcut_hint">在桌面放一个入口</string>
     <string name="onboarding_permission_storage">共享存储</string>
-    <string name="onboarding_permission_storage_hint">让 PI 访问手机文件</string>
+    <string name="onboarding_permission_storage_hint">让 Sora 访问手机文件</string>
     <string name="onboarding_permission_calendar">日历</string>
-    <string name="onboarding_permission_calendar_hint">让 PI 读写日程</string>
+    <string name="onboarding_permission_calendar_hint">让 Sora 读写日程</string>
     <string name="onboarding_permission_camera">相机</string>
-    <string name="onboarding_permission_camera_hint">拍照发给 PI</string>
+    <string name="onboarding_permission_camera_hint">拍照发给 Sora</string>
     <string name="onboarding_permission_microphone">麦克风</string>
     <string name="onboarding_permission_microphone_hint">说话代替打字</string>
     <string name="onboarding_permission_battery">电池优化</string>

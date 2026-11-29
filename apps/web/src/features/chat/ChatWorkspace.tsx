@@ -14,7 +14,7 @@ import { draftComposerKey, useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useStreamStore } from "../../stores/streamStore";
 import { useWorkbenchStore } from "../../stores/workbenchStore";
-import { Button, ChatLoadingSkeleton, IconButton, NoticeBar, Popover } from "../../ui";
+import { Button, ChatLoadingSkeleton, IconButton, NoticeBar, Popover, StatusDot } from "../../ui";
 import { BotAvatar, BrandIcon, PiMascot } from "../shared/BrandAssets";
 import { Composer } from "./Composer";
 import { ContextMeter } from "./ContextMeter";
@@ -87,8 +87,6 @@ export function ChatWorkspace({
   const pendingQuestions = useSessionStore((s) => s.pendingQuestions);
   const pendingApprovals = useSessionStore((s) => s.pendingApprovals);
   const setQuotedText = useSessionStore((s) => s.setQuotedText);
-  const setComposerText = useSessionStore((s) => s.setComposerText);
-  const requestComposerFocus = useSessionStore((s) => s.requestComposerFocus);
   const loadSession = useSessionStore((s) => s.loadSession);
   const selectSession = useSessionStore((s) => s.selectSession);
   const setDraftModel = useSessionStore((s) => s.setDraftModel);
@@ -289,23 +287,6 @@ export function ChatWorkspace({
 
   const turns = useMemo(() => transcript?.turns ?? [], [transcript?.turns]);
 
-  const workspaceShortName = useMemo(() => {
-    const raw = activeBot?.cwd?.trim();
-    if (!raw) return "";
-    const clean = raw.replace(/[\\/]+$/, "");
-    const parts = clean.split(/[\\/]/);
-    return parts[parts.length - 1] || clean;
-  }, [activeBot?.cwd]);
-
-  const starterChips = useMemo(
-    () => [
-      { label: t("chat.starterExploreLabel"), prompt: t("chat.starterExplorePrompt") },
-      { label: t("chat.starterWriteLabel"), prompt: t("chat.starterWritePrompt") },
-      { label: t("chat.starterReviewLabel"), prompt: t("chat.starterReviewPrompt") },
-    ],
-    [t],
-  );
-
   if (!activeBot) {
     return null;
   }
@@ -462,17 +443,15 @@ export function ChatWorkspace({
       }}
     >
       <header
-        className="flex h-[44px] shrink-0 items-center justify-between gap-2 px-4"
-        style={{
-          borderBottom: "1px solid var(--pi-canvas-border)",
-        }}
+        data-ui-id="ChatWorkspace > Header"
+        className="pi-workspace-header flex h-[46px] shrink-0 items-center justify-between gap-2 px-5"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           <button
             type="button"
             onClick={() => onOpenBotSettings(activeBot)}
             title={t("nav.botSettings")}
-            className="flex h-7 min-w-0 items-center gap-1.5 rounded-full px-2 whitespace-nowrap transition-colors hover:bg-[var(--pi-hover)]"
+            className="flex min-h-[26px] min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 whitespace-nowrap transition-colors hover:bg-[var(--pi-hover)]"
           >
             <BotAvatar
               avatar={activeBot.avatar}
@@ -534,10 +513,10 @@ export function ChatWorkspace({
           )}
           {summary?.worktreeBranch && (
             <span
-              className="hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap md:inline-flex"
-              style={{ background: "var(--pi-accent-soft)", color: "var(--pi-accent)" }}
+              className="hidden items-center gap-1 text-[11.5px] whitespace-nowrap md:inline-flex"
+              style={{ color: "var(--pi-ink-tertiary)", fontFamily: "var(--pi-font-mono)" }}
             >
-              <BrandIcon name="system/git_branch" size={11} />
+              <BrandIcon name="system/git_branch" size={11.5} />
               <span>{summary.worktreeBranch}</span>
             </span>
           )}
@@ -546,12 +525,7 @@ export function ChatWorkspace({
               className="hidden items-center gap-1.5 text-[11.5px] whitespace-nowrap md:inline-flex"
               style={{ color: "var(--pi-ink-tertiary)" }}
             >
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{
-                  background: activeBot.online ? "var(--pi-success)" : "var(--pi-ink-tertiary)",
-                }}
-              />
+              <StatusDot tone={activeBot.online ? "success" : "neutral"} />
               <span>{activeBot.deviceName}</span>
             </span>
           )}
@@ -625,90 +599,20 @@ export function ChatWorkspace({
       )}
 
       {isHeroEmpty ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-10">
+        <div
+          data-ui-id="ChatWorkspace > Hero"
+          className="pi-hero-shell flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-10"
+        >
           <div className="flex w-full max-w-[680px] flex-col items-center">
-            <PiMascot mood="wave" size={62} dark={dark} className="mb-3" />
-            <div
-              className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-[12px]"
-              style={{
-                background: "var(--pi-chrome)",
-                border: "1px solid var(--pi-canvas-border)",
-                color: "var(--pi-ink-secondary)",
-              }}
-            >
-              <BotAvatar
-                avatar={activeBot.avatar}
-                name={activeBot.name}
-                isHome={activeBot.isHome}
-                isRemote={activeBot.isRemote}
-                dark={dark}
-                size={16}
-              />
-              <span className="truncate font-medium" style={{ color: "var(--pi-ink)" }}>
-                {activeBot.name}
-              </span>
-              {activeBot.isRemote && activeBot.deviceName ? (
-                <>
-                  <span style={{ color: "var(--pi-ink-tertiary)" }}>·</span>
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{
-                      background: activeBot.online ? "var(--pi-success)" : "var(--pi-ink-tertiary)",
-                    }}
-                  />
-                  <span className="truncate" style={{ color: "var(--pi-ink-tertiary)" }}>
-                    {activeBot.deviceName}
-                  </span>
-                </>
-              ) : (
-                workspaceShortName && (
-                  <>
-                    <span style={{ color: "var(--pi-ink-tertiary)" }}>·</span>
-                    <BrandIcon
-                      name="file/folder_closed"
-                      size={12.5}
-                      style={{ color: "var(--pi-ink-tertiary)" }}
-                    />
-                    <span className="truncate" style={{ color: "var(--pi-ink-tertiary)" }}>
-                      {workspaceShortName}
-                    </span>
-                  </>
-                )
-              )}
-            </div>
-            <h1
-              className="mb-5 text-center text-[25px] font-semibold tracking-[-0.025em]"
-              style={{ color: "var(--pi-ink)" }}
-            >
+            <PiMascot mood="wave" size={44} dark={dark} className="mb-3.5 opacity-90" />
+
+            <h1 className="pi-hero-title mb-5 text-center" style={{ color: "var(--pi-ink)" }}>
               {userNickname
                 ? t(greetingKeys.named, { name: userNickname })
                 : t(greetingKeys.plain)}
             </h1>
             {slashStatusBar}
             {composerElement("hero")}
-            {!remoteOffline && (
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                {starterChips.map((chip) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => {
-                      if (!composerKey) return;
-                      setComposerText(composerKey, chip.prompt);
-                      requestComposerFocus();
-                    }}
-                    className="rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-[background-color,border-color,color,transform] duration-150 hover:bg-[var(--pi-hover)] hover:text-[var(--pi-ink)] motion-safe:active:scale-[0.97]"
-                    style={{
-                      background: "var(--pi-chrome)",
-                      border: "1px solid var(--pi-canvas-border)",
-                      color: "var(--pi-ink-secondary)",
-                    }}
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       ) : !transcript && sessionLoadError ? (

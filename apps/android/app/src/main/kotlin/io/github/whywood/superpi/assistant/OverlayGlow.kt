@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
@@ -177,28 +178,35 @@ internal class OverlayGlow internal constructor(
             phase == OverlayRunPhase.Waiting
 }
 
-private const val GLOW_ENTRY_DELAY_MS = 180
-private const val GLOW_ENTRY_IN_MS = 260
-private const val GLOW_ENTRY_OUT_MS = 560
-private const val GLOW_PULSE_IN_MS = 180
-private const val GLOW_PULSE_OUT_MS = 500
-private const val GLOW_RISE_DELAY_MS = 80
-private const val GLOW_RISE_MS = 640
+private const val GLOW_ENTRY_DELAY_MS = 30
+private const val GLOW_ENTRY_IN_MS = 220
+private const val GLOW_ENTRY_OUT_MS = 460
+private const val GLOW_PULSE_IN_MS = 160
+private const val GLOW_PULSE_OUT_MS = 420
+private const val GLOW_RISE_DELAY_MS = 0
+private const val GLOW_RISE_MS = 460
 private const val GLOW_REPLY_IN_MS = 120
-private const val GLOW_REPLY_HOLD_MS = 350
-private const val GLOW_REPLY_OUT_MS = 400
-private const val GLOW_SWEEP_MS = 700
-private const val GLOW_ACTIVITY_MS = 260
-private const val GLOW_DONE_MS = 600
-private const val GLOW_STOP_MS = 480
+private const val GLOW_REPLY_HOLD_MS = 320
+private const val GLOW_REPLY_OUT_MS = 380
+private const val GLOW_SWEEP_MS = 640
+private const val GLOW_ACTIVITY_MS = 240
+private const val GLOW_DONE_MS = 520
+private const val GLOW_STOP_MS = 420
 private const val MAX_FRAME_STEP_NANOS = 100_000_000L
 private const val NANOS_PER_SECOND = 1_000_000_000f
 
 internal fun OverlayRunPhase.glowActivityTarget(): Float = when (this) {
-    OverlayRunPhase.Thinking -> 0.55f
-    OverlayRunPhase.Streaming -> 0.70f
-    OverlayRunPhase.Waiting -> 0.20f
+    OverlayRunPhase.Thinking -> 0.58f
+    OverlayRunPhase.Streaming -> 0.78f
+    OverlayRunPhase.Waiting -> 0.24f
     OverlayRunPhase.Idle, OverlayRunPhase.Done, OverlayRunPhase.Stopped, OverlayRunPhase.Failed -> 0f
+}
+
+internal fun OverlayRunPhase.glowOrbitSpeed(): Float = when (this) {
+    OverlayRunPhase.Streaming -> 0.92f
+    OverlayRunPhase.Thinking -> 0.58f
+    OverlayRunPhase.Waiting -> 0.30f
+    OverlayRunPhase.Idle, OverlayRunPhase.Done, OverlayRunPhase.Stopped, OverlayRunPhase.Failed -> 0.20f
 }
 
 internal fun OverlayRunPhase.glowActivityDurationMs(): Int = when (this) {
@@ -214,7 +222,7 @@ internal fun rememberOverlayGlow(
     entryStart: Boolean = true,
 ): OverlayGlow {
     val motionEnabled = LocalDdMotionEnabled.current
-    val time = rememberOverlayFrameTime(motionEnabled = motionEnabled)
+    val time = rememberOverlayFrameTime(phase = signal.phase, motionEnabled = motionEnabled)
     val entry = remember { Animatable(0f) }
     val activity = remember { Animatable(0f) }
     val startPulse = remember { Animatable(0f) }
@@ -301,8 +309,12 @@ private suspend fun motionScale(): Float =
     (coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f)
 
 @Composable
-private fun rememberOverlayFrameTime(motionEnabled: Boolean): State<Float> {
+private fun rememberOverlayFrameTime(
+    phase: OverlayRunPhase,
+    motionEnabled: Boolean,
+): State<Float> {
     val time = remember { mutableFloatStateOf(0f) }
+    val currentPhase by rememberUpdatedState(phase)
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val resumed = lifecycleState == Lifecycle.State.RESUMED
@@ -314,7 +326,7 @@ private fun rememberOverlayFrameTime(motionEnabled: Boolean): State<Float> {
             withFrameNanos { now ->
                 if (lastFrame != Long.MIN_VALUE) {
                     val deltaNanos = (now - lastFrame).coerceIn(0L, MAX_FRAME_STEP_NANOS)
-                    time.floatValue += deltaNanos / NANOS_PER_SECOND
+                    time.floatValue += (deltaNanos / NANOS_PER_SECOND) * currentPhase.glowOrbitSpeed()
                 }
                 lastFrame = now
             }

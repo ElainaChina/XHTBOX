@@ -233,22 +233,17 @@ export function AppearanceSettings() {
   const effectiveHex = customAccent ?? activePalette.accent;
 
   return (
-    <div className="space-y-8">
+    <div data-ui-id="AppearanceSettings" className="space-y-7">
       <section className="space-y-1">
-        <h3 className="pb-2 text-[12px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
+        <h3 className="pb-1.5 text-[11.5px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
           {t("settings.sectionVisualStyle")}
         </h3>
 
-        <div className="divide-y divide-[var(--pi-hairline)]">
+        <div className="space-y-2">
           {!activePreset?.fixedMode && (
-            <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                  {t("settings.appearance")}
-                </div>
-                <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                  {t("settings.appearanceModeDesc")}
-                </div>
+            <div className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center">
+              <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                {t("settings.appearance")}
               </div>
 
               <div className="flex shrink-0 items-center gap-2.5">
@@ -274,17 +269,12 @@ export function AppearanceSettings() {
             </div>
           )}
 
-          <div className="space-y-3 py-4">
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                {t("settings.themePreset")}
-              </div>
-              <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                {t("settings.themePresetDesc")}
-              </div>
+          <div className="space-y-2.5 py-3.5">
+            <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+              {t("settings.themePreset")}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {presetDefinitions.map((preset) => (
                 <ThemePresetCard
                   key={preset.id}
@@ -299,25 +289,20 @@ export function AppearanceSettings() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                {t("settings.accentColor")}
-              </div>
-              <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                {t("settings.accentColorDesc")}
-              </div>
+          <div className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center">
+            <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+              {t("settings.accentColor")}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setCustomAccent(null)}
-                className="rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors"
+                className="rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium transition-colors"
                 style={{
                   background: !customAccent ? "var(--pi-wash)" : "transparent",
                   color: !customAccent ? "var(--pi-ink)" : "var(--pi-ink-tertiary)",
-                  border: "0.5px solid var(--pi-hairline)",
+                  border: "1px solid var(--pi-canvas-border)",
                 }}
               >
                 {t("settings.accentDefault")}
@@ -346,7 +331,7 @@ export function AppearanceSettings() {
               </div>
 
               <label
-                className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[8px] px-2 text-[11.5px]"
+                className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[11.5px]"
                 style={{
                   background: "var(--pi-chrome)",
                   border: "1px solid var(--pi-canvas-border)",
@@ -375,19 +360,14 @@ export function AppearanceSettings() {
       </section>
 
       <section className="space-y-1">
-        <h3 className="pb-2 text-[12px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
+        <h3 className="pb-1.5 text-[11.5px] font-semibold" style={{ color: "var(--pi-ink-tertiary)" }}>
           {t("settings.sectionTypography")}
         </h3>
 
-        <div className="divide-y divide-[var(--pi-hairline)]">
-          <div className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                {t("settings.fontStyle")}
-              </div>
-              <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                {t("settings.fontStyleDesc")}
-              </div>
+        <div className="space-y-2">
+          <div className="flex flex-col justify-between gap-2.5 py-3 sm:flex-row sm:items-center">
+            <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+              {t("settings.fontStyle")}
             </div>
 
             <Select
@@ -399,18 +379,13 @@ export function AppearanceSettings() {
           </div>
 
           {hostSettings && (
-            <div className="space-y-3 py-4">
+            <div className="space-y-2.5 py-3">
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
-                    {t("settings.chatFontScale")}
-                  </div>
-                  <div className="mt-0.5 text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-                    {t("settings.chatFontScaleDesc")}
-                  </div>
+                <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                  {t("settings.chatFontScale")}
                 </div>
                 <span
-                  className="shrink-0 text-[13px] font-semibold tabular-nums"
+                  className="shrink-0 text-[12.5px] font-semibold tabular-nums"
                   style={{ color: "var(--pi-ink-secondary)" }}
                 >
                   {fontScaleDraft}%
@@ -437,10 +412,7 @@ export function AppearanceSettings() {
         </div>
       </section>
 
-      <div
-        className="flex justify-end pt-4"
-        style={{ borderTop: "0.5px solid var(--pi-hairline)" }}
-      >
+      <div className="flex justify-end pt-2">
         <Button
           variant="ghost"
           size="sm"

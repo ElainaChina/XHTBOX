@@ -4,6 +4,7 @@ import io.github.whywood.superpi.runtime.ImagePart
 import io.github.whywood.superpi.runtime.ModelConfig
 import io.github.whywood.superpi.runtime.SessionUsage
 import io.github.whywood.superpi.runtime.ThinkingLevel
+import io.github.whywood.superpi.runtime.ToolApprovalDecision
 import io.github.whywood.superpi.runtime.WorkerConflictException
 import io.github.whywood.superpi.runtime.WorkerNotFoundException
 import io.github.whywood.superpi.runtime.WorkerPoolFullException
@@ -59,6 +60,35 @@ internal class RemoteWorkerServer(
                 onWorkerWireEvent(event)
             }
         }
+        scope.launch {
+            var prevByWorker: Map<String, String> = emptyMap()
+            pool.pendingWorkerToolApprovals.collect { pending ->
+                val byWorker = pending.groupBy { it.workerId.orEmpty() }
+                    .filterKeys { it.isNotBlank() }
+                    .mapValues { it.value.first() }
+                val affectedIds = (prevByWorker.keys + byWorker.keys).toSet()
+                for (workerId in affectedIds) {
+                    val approval = byWorker[workerId]
+                    val prevId = prevByWorker[workerId]
+                    val nextId = approval?.id
+                    if (prevId == nextId) continue
+                    val subs = synchronized(streamLock) {
+                        routesByWorker[workerId]?.values?.toList().orEmpty()
+                    }
+                    if (subs.isNotEmpty()) {
+                        val payload = buildJsonObject {
+                            put("type", "worker_tool_approval")
+                            put("workerId", workerId)
+                            approval?.let { put("approval", SuperWireCodec.encodePendingToolApproval(it)) }
+                        }
+                        subs.forEach { sub ->
+                            send(RelayFrames.routeEvent(sub.routeId, 0L, payload))
+                        }
+                    }
+                }
+                prevByWorker = byWorker.mapValues { it.value.id }
+            }
+        }
     }
 
     fun reset() {
@@ -108,6 +138,7 @@ internal class RemoteWorkerServer(
                 "worker.steer" -> handleSteer(frame)
                 "worker.abort" -> handleAbort(frame)
                 "worker.approval" -> handleApproval(frame)
+                "worker.tool_approval" -> handleToolApproval(frame)
                 "worker.inspect" -> handleInspect(frame)
                 "worker.delete" -> handleDelete(frame)
                 "worker.compact" -> handleCompact(frame)
@@ -164,7 +195,7 @@ internal class RemoteWorkerServer(
         }
         val workerId = frame.params.optionalString("workerId")
             ?: ("wrk-" + UUID.randomUUID().toString().replace("-", "").take(12))
-        val callerDeviceId = frame.params.optionalString("callerDeviceId") ?: frame.from
+        val callerDeviceId = frame.from
         val title = frame.params.optionalString("title") ?: frame.params.optionalString("name")
         val providerId = frame.params.optionalString("providerId")
         val modelId = frame.params.optionalString("modelId")
@@ -501,17 +532,40 @@ internal class RemoteWorkerServer(
         }
         val current = pool.inspect(workerId, tail = 1)
         if (current.record.botId != botId) throw WorkerNotFoundException(workerId)
-        val updated = pool.compact(workerId)
+        pool.compact(workerId)
+        val updated = pool.inspect(workerId, tail = 1)
         val snap = pool.observeSession(workerId).value
         respondOk(
             frame.id,
             buildJsonObject {
-                put("workerId", updated.workerId)
-                put("status", updated.status.name)
-                put("worker", serializeWorkerSummary(updated, snap.usage))
+                put("workerId", updated.record.workerId)
+                put("status", updated.record.status.name)
+                put("worker", serializeWorkerSummary(updated.record, snap.usage))
                 snap.usage?.let { put("usage", encodeUsage(it)) }
             },
         )
+    }
+
+    private suspend fun handleToolApproval(frame: RelayServerFrame.Route) {
+        val approvalId = frame.params.optionalString("approvalId") ?: run {
+            reject(frame, "bad_request", "approvalId is required")
+            return
+        }
+        val decisionRaw = frame.params.optionalString("decision") ?: run {
+            reject(frame, "bad_request", "decision is required")
+            return
+        }
+        val decision = ToolApprovalDecision.parseWireOrNull(decisionRaw) ?: run {
+            reject(frame, "bad_request", "Invalid decision: $decisionRaw")
+            return
+        }
+        val note = frame.params.optionalString("note")
+        val resolved = pool.resolveToolApproval(approvalId, decision, note)
+        if (!resolved) {
+            reject(frame, "not_found", "Pending tool approval not found: $approvalId")
+            return
+        }
+        respondOk(frame.id, buildJsonObject { put("ok", true) })
     }
 
     private suspend fun handleSetModel(frame: RelayServerFrame.Route) {
@@ -774,6 +828,9 @@ internal class RemoteWorkerServer(
                     put("questions", RelayFrames.questionsArray(pq.questions))
                 },
             )
+        }
+        pool.pendingWorkerToolApprovals.value.firstOrNull { it.workerId == record.workerId }?.let { approval ->
+            put("pendingToolApproval", SuperWireCodec.encodePendingToolApproval(approval))
         }
         usage?.let { put("usage", encodeUsage(it)) }
     }

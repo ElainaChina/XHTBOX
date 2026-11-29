@@ -23,6 +23,7 @@ internal data class FakeCall(
 internal class FakeRemoteTransport(
     online: Boolean = true,
     capabilities: List<String> = DEFAULT_CAPABILITIES,
+    platform: String = "desktop",
 ) : RemoteAgentTransport {
     private val events = MutableSharedFlow<RemoteEvent>(extraBufferCapacity = 128)
     private val streamClosuresFlow = MutableSharedFlow<RemoteStreamClosed>(extraBufferCapacity = 64)
@@ -34,7 +35,7 @@ internal class FakeRemoteTransport(
                 RemoteDeviceSummary(
                     deviceId = DEVICE_ID,
                     name = "Desktop",
-                    platform = "desktop",
+                    platform = platform,
                     online = true,
                     capabilities = capabilities,
                 ),

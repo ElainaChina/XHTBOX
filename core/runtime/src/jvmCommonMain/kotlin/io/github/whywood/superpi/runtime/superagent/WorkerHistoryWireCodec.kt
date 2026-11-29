@@ -123,6 +123,17 @@ object WorkerHistoryWireCodec {
         }
     }
 
+    fun encodeSteps(steps: List<AssistantStep>): JsonArray = buildJsonArray {
+        steps.forEach { step ->
+            add(encodeStep(step, enrichToolOutput = { _, out -> out }, capFields = true, onTrimmed = {}))
+        }
+    }
+
+    fun decodeSteps(array: JsonArray?): List<AssistantStep> {
+        if (array == null || array.isEmpty()) return emptyList()
+        return array.mapNotNull { el -> runCatching { decodeStep(el.jsonObject) }.getOrNull() }
+    }
+
     private fun decodeMessage(obj: JsonObject): AssistantMessage {
         val role = enumOrNull<AssistantRole>(obj.str("role")) ?: AssistantRole.ASSISTANT
         val status = enumOrNull<MessageStatus>(obj.str("status")) ?: MessageStatus.DONE

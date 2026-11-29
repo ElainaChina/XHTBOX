@@ -14,7 +14,7 @@ val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
 val verifyPackageBoundaries = tasks.register("verifyPackageBoundaries") {
     group = "verification"
     description = "Checks package-level import rules that module boundaries cannot express."
-    val sourceRoots = listOf("app", "runtime", "runtime-api", "shell", "design").associateWith { module ->
+    val sourceRoots = listOf("app", "shell", "design").associateWith { module ->
         layout.projectDirectory.dir("$module/src/main/kotlin")
     }
     val allowlistFile = layout.projectDirectory.file("gradle/package-boundaries.allow")

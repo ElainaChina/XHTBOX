@@ -82,7 +82,6 @@ import io.github.whywood.superpi.ui.common.chat.UsageSheet
 import io.github.whywood.superpi.ui.jobs.JobsSheet
 import io.github.whywood.superpi.ui.navigation.AppDestination
 import io.github.whywood.superpi.ui.workspaces.DeleteWorkspaceDialog
-import io.github.whywood.superpi.ui.workspaces.RemoteBotEditDialog
 import io.github.whywood.superpi.ui.workspaces.RemoteHostTarget
 import io.github.whywood.superpi.ui.workspaces.WorkspaceCreateDialog
 import io.github.whywood.superpi.ui.workspaces.WorkspaceNameDialog
@@ -101,15 +100,6 @@ sealed interface ShellOverlay {
         val remoteError: String? = null,
     ) : ShellOverlay
     data class WorkspaceRename(val workspaceId: String, val initial: String, val existingNames: List<String>) : ShellOverlay
-    data class RemoteBotEdit(
-        val workspaceId: String,
-        val initialName: String,
-        val initialIntro: String?,
-        val hasAvatar: Boolean,
-        val existingNames: List<String>,
-        val submitting: Boolean = false,
-        val errorMessage: String? = null,
-    ) : ShellOverlay
     data class WorkspaceDelete(
         val workspaceId: String,
         val name: String,
@@ -131,7 +121,6 @@ data class ShellOverlayState(
     val pluginPage: PluginPageRequest? = null,
     val workspaceCreate: ShellOverlay.WorkspaceCreate? = null,
     val workspaceRename: ShellOverlay.WorkspaceRename? = null,
-    val remoteBotEdit: ShellOverlay.RemoteBotEdit? = null,
     val workspaceDelete: ShellOverlay.WorkspaceDelete? = null,
     val attachmentPreview: ShellOverlay.AttachmentPreview? = null,
     val usage: ShellOverlay.Usage? = null,
@@ -143,8 +132,6 @@ data class ShellOverlayActions(
     val onConfirmWorkspaceCreate: (String, String?, Bitmap?, String?) -> Unit, val onDismissWorkspaceCreate: () -> Unit,
     val onConfirmWorkspaceCreateRemote: (RemoteHostTarget, String, Bitmap?, String?) -> Unit = { _, _, _, _ -> },
     val onConfirmWorkspaceRename: (String) -> Unit, val onDismissWorkspaceRename: () -> Unit,
-    val onConfirmRemoteBotEdit: (String?, String?, Boolean, Bitmap?, Boolean) -> Unit = { _, _, _, _, _ -> },
-    val onDismissRemoteBotEdit: () -> Unit = {},
     val onConfirmWorkspaceDelete: () -> Unit, val onDismissWorkspaceDelete: () -> Unit,
     val onDismissAttachmentPreview: () -> Unit, val onShareAttachmentPreview: () -> Unit,
     val onExportAttachmentPreview: () -> Unit,
@@ -181,6 +168,7 @@ data class ShellDrawerState(
     val appMode: AppMode = AppMode.NORMAL,
     val superWorkers: List<WorkerRunRecord> = emptyList(),
     val superBlueprints: List<BotBlueprint> = emptyList(),
+    val superSelfDeviceId: String = io.github.whywood.superpi.runtime.SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
     val activeWorkerId: String? = null,
     val userSubtitle: String = "",
 )
@@ -197,9 +185,6 @@ data class ShellDrawerActions(
     val onOpenRemoteSession: (RuntimeWorkspace, RemoteSessionSummaryDto) -> Unit = { _, _ -> },
     val onRetryRemoteSessions: (RuntimeWorkspace) -> Unit = {},
     val onOpenRemoteFiles: (RuntimeWorkspace) -> Unit = {},
-    val onOpenRemoteInstructions: (RuntimeWorkspace) -> Unit = {},
-    val onOpenRemoteCapabilities: (RuntimeWorkspace) -> Unit = {},
-    val onEditRemoteBot: (RuntimeWorkspace) -> Unit = {},
     val onToggleRemoteShowArchived: (RuntimeWorkspace) -> Unit = {},
     val onRenameRemoteSession: (RuntimeWorkspace, RemoteSessionSummaryDto, String) -> Unit = { _, _, _ -> },
     val onSetRemoteSessionPinned: (RuntimeWorkspace, RemoteSessionSummaryDto, Boolean) -> Unit = { _, _, _ -> },
@@ -213,7 +198,6 @@ data class ShellDrawerActions(
 fun resolveOverlays(state: ShellOverlayState): List<ShellOverlay> = buildList {
     state.workspaceCreate?.let(::add)
     state.workspaceRename?.let(::add)
-    state.remoteBotEdit?.let(::add)
     state.workspaceDelete?.let(::add)
     state.attachmentPreview?.let(::add)
     state.usage?.let(::add)
@@ -255,17 +239,6 @@ internal fun OverlayHost(
                     initial = overlay.initial, existingNames = overlay.existingNames,
                     onConfirm = overlayActions.onConfirmWorkspaceRename,
                     onDismiss = overlayActions.onDismissWorkspaceRename,
-                )
-
-                is ShellOverlay.RemoteBotEdit -> RemoteBotEditDialog(
-                    initialName = overlay.initialName,
-                    initialIntro = overlay.initialIntro,
-                    hasAvatar = overlay.hasAvatar,
-                    existingNames = overlay.existingNames,
-                    submitting = overlay.submitting,
-                    errorMessage = overlay.errorMessage,
-                    onConfirm = overlayActions.onConfirmRemoteBotEdit,
-                    onDismiss = overlayActions.onDismissRemoteBotEdit,
                 )
 
                 is ShellOverlay.WorkspaceDelete -> DeleteWorkspaceDialog(
@@ -628,9 +601,6 @@ private fun ShellDrawerHost(
                 onOpenRemoteSession = actions.onOpenRemoteSession,
                 onRetryRemoteSessions = actions.onRetryRemoteSessions,
                 onOpenRemoteFiles = actions.onOpenRemoteFiles,
-                onOpenRemoteInstructions = actions.onOpenRemoteInstructions,
-                onOpenRemoteCapabilities = actions.onOpenRemoteCapabilities,
-                onEditRemoteBot = actions.onEditRemoteBot,
                 onToggleRemoteShowArchived = actions.onToggleRemoteShowArchived,
                 onRenameRemoteSession = actions.onRenameRemoteSession,
                 onSetRemoteSessionPinned = actions.onSetRemoteSessionPinned,
@@ -639,6 +609,7 @@ private fun ShellDrawerHost(
                 appMode = state.appMode,
                 superWorkers = state.superWorkers,
                 superBlueprints = state.superBlueprints,
+                superSelfDeviceId = state.superSelfDeviceId,
                 activeWorkerId = state.activeWorkerId,
                 userSubtitle = state.userSubtitle,
                 onToggleAppMode = actions.onToggleAppMode,

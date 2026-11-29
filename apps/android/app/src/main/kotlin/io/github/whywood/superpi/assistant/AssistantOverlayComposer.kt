@@ -96,6 +96,7 @@ internal fun AssistantOverlayComposer(
     focusRequester: FocusRequester? = null,
 ) {
     val colors = superPiColors()
+    val motionEnabled = LocalDdMotionEnabled.current
     val keyboard = LocalSoftwareKeyboardController.current
     val busy = state.conversation.sending
     val remoteControls = remember(state.workspaces, state.workspaceId) {
@@ -140,7 +141,7 @@ internal fun AssistantOverlayComposer(
         ComposerMetrics.CollapsedHorizontalPadding - ComposerMetrics.ExpandedHorizontalPadding
     val horizontalInset by animateDpAsState(
         targetValue = if (surface == OverlayComposerSurface.Collapsed) collapsedInset else 0.dp,
-        animationSpec = tween(DdMotion.BASE, easing = DdMotion.EaseOut),
+        animationSpec = if (motionEnabled) tween(DdMotion.BASE, easing = DdMotion.EaseOut) else snap(),
         label = "overlay-composer-inset",
     )
 
@@ -179,15 +180,21 @@ internal fun AssistantOverlayComposer(
                     targetState = recording,
                     modifier = Modifier.fillMaxWidth(),
                     transitionSpec = {
-                        (fadeIn(tween(DdMotion.FAST)) togetherWith fadeOut(tween(DdMotion.FAST)))
-                            .using(
-                                SizeTransform(
-                                    clip = false,
-                                    sizeAnimationSpec = { _, _ ->
-                                        tween(DdMotion.BASE, easing = DdMotion.EaseOut)
-                                    },
-                                ),
+                        if (motionEnabled) {
+                            (fadeIn(tween(DdMotion.FAST)) togetherWith fadeOut(tween(DdMotion.FAST)))
+                                .using(
+                                    SizeTransform(
+                                        clip = false,
+                                        sizeAnimationSpec = { _, _ ->
+                                            tween(DdMotion.BASE, easing = DdMotion.EaseOut)
+                                        },
+                                    ),
+                                )
+                        } else {
+                            (fadeIn(snap()) togetherWith fadeOut(snap())).using(
+                                SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> snap() }),
                             )
+                        }
                     },
                     label = "overlay-composer-surface",
                 ) { isRecording ->
@@ -208,17 +215,23 @@ internal fun AssistantOverlayComposer(
                         AnimatedContent(
                             targetState = expanded,
                             transitionSpec = {
-                                (
-                                    fadeIn(tween(DdMotion.FAST)) togetherWith
-                                        fadeOut(tween(DdMotion.FAST))
-                                    ).using(
-                                    SizeTransform(
-                                        clip = false,
-                                        sizeAnimationSpec = { _, _ ->
-                                            tween(DdMotion.BASE, easing = DdMotion.EaseOut)
-                                        },
-                                    ),
-                                )
+                                if (motionEnabled) {
+                                    (
+                                        fadeIn(tween(DdMotion.FAST)) togetherWith
+                                            fadeOut(tween(DdMotion.FAST))
+                                        ).using(
+                                        SizeTransform(
+                                            clip = false,
+                                            sizeAnimationSpec = { _, _ ->
+                                                tween(DdMotion.BASE, easing = DdMotion.EaseOut)
+                                            },
+                                        ),
+                                    )
+                                } else {
+                                    (fadeIn(snap()) togetherWith fadeOut(snap())).using(
+                                        SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> snap() }),
+                                    )
+                                }
                             },
                             contentAlignment = Alignment.BottomCenter,
                             label = "overlay-composer-content",

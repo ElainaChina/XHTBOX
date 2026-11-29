@@ -10,7 +10,8 @@ import {
 import { formatRelativeTime } from "../../api/mappers";
 import type { HostBotDto, HostWorkerDto, SessionSummary } from "../../api/types";
 import { useI18n } from "../../i18n";
-import type { FeatureViewKind } from "./FeatureWorkspaceView";
+import type { ManagementSectionId } from "../management/ManagementWorkspace";
+import type { MainViewId } from "./AppShell";
 import { revealInFileManager, windowToggleMaximize } from "../../platform/bridge";
 import { formatShortcut } from "../../platform/shortcuts";
 import { useBotStore } from "../../stores/botStore";
@@ -18,6 +19,7 @@ import { useConnectionStore } from "../../stores/connectionStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSuperStore } from "../../stores/superStore";
+import { useWorkbenchStore } from "../../stores/workbenchStore";
 import {
   ConfirmDialog,
   ContextMenu,
@@ -28,6 +30,7 @@ import {
   DropdownSeparator,
   IconButton,
   Input,
+  SplitHandle,
 } from "../../ui";
 import { BotAvatar, BrandIcon, DevicePlatformIcon, PiBrandMark } from "../shared/BrandAssets";
 import { ModeSwitcher } from "./ModeSwitcher";
@@ -119,31 +122,29 @@ export function Sidebar({
   hideHeader = false,
   appMode,
   activeView,
+  activeManagementSection,
   onChangeAppMode,
   onSelectChat,
   onSelectSuperMain,
-  onSelectFeature,
+  onOpenManagement,
   onToggleCollapse,
   onOpenSearch,
   onOpenCreateBot,
   onOpenBotSettings,
-  onOpenSuperTeam,
-  onOpenSettings,
 }: {
   open: boolean;
   hideHeader?: boolean;
   appMode: "pi" | "super";
-  activeView: "chat" | "super" | FeatureViewKind;
+  activeView: MainViewId;
+  activeManagementSection?: ManagementSectionId;
   onChangeAppMode: (mode: "pi" | "super") => void;
   onSelectChat: () => void;
   onSelectSuperMain: () => void;
-  onSelectFeature: (view: FeatureViewKind) => void;
+  onOpenManagement: (section: ManagementSectionId) => void;
   onToggleCollapse: () => void;
   onOpenSearch: () => void;
   onOpenCreateBot: (target?: { deviceId: string; deviceName: string }) => void;
   onOpenBotSettings: (bot: HostBotDto) => void;
-  onOpenSuperTeam: () => void;
-  onOpenSettings: () => void;
 }) {
   const { t } = useI18n();
   const client = useConnectionStore((s) => s.client);
@@ -260,16 +261,6 @@ export function Sidebar({
     });
   }, [superState?.workers]);
 
-  const activeSuperWorkers = useMemo(
-    () => superWorkers.filter((w) => isWorkerActiveStatus(w.status)),
-    [superWorkers],
-  );
-
-  const savedSuperWorkers = useMemo(
-    () => superWorkers.filter((w) => !isWorkerActiveStatus(w.status)),
-    [superWorkers],
-  );
-
   const pendingSessionIds = useMemo(() => {
     const ids = new Set(pendingQuestions.map((q) => q.sessionId));
     for (const a of pendingApprovals) {
@@ -344,7 +335,9 @@ export function Sidebar({
     const startW = sidebarWidth;
     let latestX = startX;
     let moveRaf: number | null = null;
+    let cleaned = false;
     setResizing(true);
+    useWorkbenchStore.getState().pushOverlay();
 
     const onMove = (ev: MouseEvent) => {
       latestX = ev.clientX;
@@ -358,11 +351,14 @@ export function Sidebar({
     };
 
     const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       if (moveRaf !== null) {
         cancelAnimationFrame(moveRaf);
         moveRaf = null;
       }
       setResizing(false);
+      useWorkbenchStore.getState().popOverlay();
       const finalW = Math.min(
         MAX_SIDEBAR_WIDTH,
         Math.max(MIN_SIDEBAR_WIDTH, Math.round(startW + (latestX - startX))),
@@ -371,12 +367,14 @@ export function Sidebar({
       saveStoredSidebarWidth(finalW);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", cleanup);
+      window.removeEventListener("blur", cleanup);
       dragCleanupRef.current = null;
     };
 
     dragCleanupRef.current = cleanup;
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", cleanup);
+    window.addEventListener("blur", cleanup);
   };
 
   const renderCompactRail = () => (
@@ -408,24 +406,93 @@ export function Sidebar({
           <>
             <button
               type="button"
-              title={t("super.drawerTeam")}
-              onClick={onOpenSuperTeam}
+              title={t("management.navSuper")}
+              onClick={() => onOpenManagement("super")}
               className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
-              style={{ color: "var(--pi-ink-secondary)" }}
+              style={{
+                background:
+                  activeView === "management" && activeManagementSection === "super"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "super"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
+              }}
             >
               <BrandIcon name="ai/agent" size={16} />
             </button>
             <button
               type="button"
-              title={t("auto.superTimersTitle")}
-              onClick={() => onSelectFeature("timers")}
+              title={t("settings.navAutomations")}
+              onClick={() => onOpenManagement("automations")}
               className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
               style={{
-                background: activeView === "timers" ? "var(--pi-wash)" : "transparent",
-                color: activeView === "timers" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                background:
+                  activeView === "management" && activeManagementSection === "automations"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "automations"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
               }}
             >
               <BrandIcon name="system/timer" size={15.5} />
+            </button>
+            <button
+              type="button"
+              title={t("settings.navMemory")}
+              onClick={() => onOpenManagement("memory")}
+              className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
+              style={{
+                background:
+                  activeView === "management" && activeManagementSection === "memory"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "memory"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
+              }}
+            >
+              <BrandIcon name="ai/memory" size={15.5} />
+            </button>
+            <button
+              type="button"
+              title={t("nav.skills")}
+              onClick={() => onOpenManagement("skills")}
+              className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
+              style={{
+                background:
+                  activeView === "management" && activeManagementSection === "skills"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "skills"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
+              }}
+            >
+              <BrandIcon name="ai/skills" size={15.5} />
+            </button>
+            <button
+              type="button"
+              title={t("nav.mcp")}
+              onClick={() => onOpenManagement("mcp")}
+              className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
+              style={{
+                background:
+                  activeView === "management" && activeManagementSection === "mcp"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "mcp"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
+              }}
+            >
+              <IconPlugConnected size={16} stroke={1.65} />
             </button>
 
             {superWorkers.length > 0 && (
@@ -505,11 +572,17 @@ export function Sidebar({
             <button
               type="button"
               title={t("nav.timers")}
-              onClick={() => onSelectFeature("timers")}
+              onClick={() => onOpenManagement("automations")}
               className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
               style={{
-                background: activeView === "timers" ? "var(--pi-wash)" : "transparent",
-                color: activeView === "timers" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                background:
+                  activeView === "management" && activeManagementSection === "automations"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "automations"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
               }}
             >
               <BrandIcon name="system/timer" size={15.5} />
@@ -517,11 +590,17 @@ export function Sidebar({
             <button
               type="button"
               title={t("settings.navMemory")}
-              onClick={() => onSelectFeature("memory")}
+              onClick={() => onOpenManagement("memory")}
               className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
               style={{
-                background: activeView === "memory" ? "var(--pi-wash)" : "transparent",
-                color: activeView === "memory" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                background:
+                  activeView === "management" && activeManagementSection === "memory"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "memory"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
               }}
             >
               <BrandIcon name="ai/memory" size={15.5} />
@@ -529,11 +608,17 @@ export function Sidebar({
             <button
               type="button"
               title={t("nav.skills")}
-              onClick={() => onSelectFeature("skills")}
+              onClick={() => onOpenManagement("skills")}
               className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
               style={{
-                background: activeView === "skills" ? "var(--pi-wash)" : "transparent",
-                color: activeView === "skills" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                background:
+                  activeView === "management" && activeManagementSection === "skills"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "skills"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
               }}
             >
               <BrandIcon name="ai/skills" size={15.5} />
@@ -541,11 +626,17 @@ export function Sidebar({
             <button
               type="button"
               title={t("nav.mcp")}
-              onClick={() => onSelectFeature("mcp")}
+              onClick={() => onOpenManagement("mcp")}
               className="flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors hover:bg-[var(--pi-hover)]"
               style={{
-                background: activeView === "mcp" ? "var(--pi-wash)" : "transparent",
-                color: activeView === "mcp" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                background:
+                  activeView === "management" && activeManagementSection === "mcp"
+                    ? "var(--pi-wash)"
+                    : "transparent",
+                color:
+                  activeView === "management" && activeManagementSection === "mcp"
+                    ? "var(--pi-ink)"
+                    : "var(--pi-ink-secondary)",
               }}
             >
               <IconPlugConnected size={16} stroke={1.65} />
@@ -626,9 +717,13 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="flex flex-col items-center gap-1">
-        <div className="my-0.5 h-[0.5px] w-6" style={{ background: "var(--pi-hairline)" }} />
-        <IconButton size="md" label={t("nav.settings")} onClick={onOpenSettings}>
+      <div className="flex flex-col items-center gap-1 pt-2">
+        <IconButton
+          size="md"
+          label={t("nav.settings")}
+          active={activeView === "management"}
+          onClick={() => onOpenManagement("general")}
+        >
           <BrandIcon name="system/settings" size={16} />
         </IconButton>
       </div>
@@ -1031,98 +1126,89 @@ export function Sidebar({
   };
 
   const renderWorkerRow = (w: HostWorkerDto) => {
-    const { matchedBot, matchedTeam, avatar } = resolveWorkerMeta(w);
     const active = isWorkerActiveStatus(w.status);
     const waiting = isWorkerWaiting(w);
     const selected = activeView === "super" && selectedWorkerId === w.workerId;
-    const deviceLabel = w.isRemote && w.deviceName ? w.deviceName : t("super.teamGroupLocal");
-    const slotText =
-      matchedTeam && matchedTeam.maxWorkerSlots > 0
-        ? ` · ${matchedTeam.usedWorkerSlots}/${matchedTeam.maxWorkerSlots}`
-        : "";
     const relTime = formatRelativeTime(w.updatedAt, locale);
 
     return (
       <div
         key={w.workerId}
-        className="group/worker flex items-center gap-2 rounded-[9px] px-2 py-1.5 transition-[background-color,border-color,box-shadow] duration-150 hover:bg-[var(--pi-hover)]"
+        className="group/worker flex h-[32px] items-center gap-2 rounded-[8px] px-2 transition-colors duration-150 hover:bg-[var(--pi-hover)]"
         style={{
           background: selected ? "var(--pi-canvas)" : "transparent",
-          border: selected ? "1px solid var(--pi-canvas-border)" : "1px solid transparent",
-          boxShadow: selected ? "0 1px 2px rgba(0, 0, 0, 0.04)" : "none",
+          boxShadow: selected ? "0 1px 2px rgba(15, 23, 42, 0.05)" : "none",
         }}
       >
         <button
           type="button"
+          title={`${w.title || w.botName} · ${w.botName}`}
           onClick={() => {
             onSelectSuperMain();
             setSelectedWorkerId(w.workerId);
           }}
           className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none"
         >
-          <BotAvatar
-            avatar={avatar}
-            name={w.botName}
-            isHome={matchedBot?.isHome}
-            isRemote={w.isRemote}
-            dark={dark}
-            size={20}
-          />
-          <div className="min-w-0 flex-1">
-            <div
-              className="truncate text-[12.5px]"
-              style={{
-                color: selected ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
-                fontWeight: selected || active ? 550 : 450,
-              }}
-            >
-              {w.title || w.botName}
-            </div>
-            <div className="truncate text-[11px]" style={{ color: "var(--pi-ink-tertiary)" }}>
-              {w.botName} · {deviceLabel}
-              {slotText}
-            </div>
-          </div>
+          <span className="flex w-3.5 shrink-0 items-center justify-center">
+            {active ? (
+              waiting ? (
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ background: "var(--pi-warning)" }}
+                />
+              ) : (
+                <IconLoader2
+                  size={12.5}
+                  className="animate-spin"
+                  style={{ color: "var(--pi-accent)" }}
+                />
+              )
+            ) : (
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{
+                  background: w.status === "failed" ? "var(--pi-danger)" : "var(--pi-ink-tertiary)",
+                  opacity: w.status === "failed" ? 1 : 0.4,
+                }}
+              />
+            )}
+          </span>
+          <span
+            className="min-w-0 flex-1 truncate text-[12.5px]"
+            style={{
+              color: selected ? "var(--pi-ink)" : active ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+              fontWeight: selected ? 550 : 450,
+            }}
+          >
+            {w.title || w.botName}
+          </span>
         </button>
 
-        <div className="relative flex shrink-0 items-center justify-end gap-1">
-          {active ? (
-            waiting ? (
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ background: "var(--pi-warning)" }}
-              />
-            ) : (
-              <IconLoader2
-                size={13}
-                className="animate-spin"
-                style={{ color: "var(--pi-accent)" }}
-              />
-            )
-          ) : (
-            <>
-              <span
-                className="text-[11px] tabular-nums transition-opacity group-hover/worker:opacity-0"
-                style={{
-                  color: w.status === "failed" ? "var(--pi-danger)" : "var(--pi-ink-tertiary)",
-                }}
-              >
-                {relTime}
-              </span>
-              <button
-                type="button"
-                aria-label={t("super.drawerWorkerDelete")}
-                title={t("super.drawerWorkerDelete")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setWorkerDeleteTarget(w);
-                }}
-                className="pi-hover-reveal absolute right-0 flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--pi-hover)]"
-                style={{ color: "var(--pi-ink-tertiary)" }}
-              >
-                <BrandIcon name="action/delete" size={12.5} />
-              </button>
-            </>
+        <div className="relative flex shrink-0 items-center justify-end">
+          <span
+            className={`max-w-[56px] truncate text-[11px] tabular-nums ${
+              !active ? "transition-opacity group-hover/worker:opacity-0" : ""
+            }`}
+            style={{
+              color: w.status === "failed" ? "var(--pi-danger)" : "var(--pi-ink-tertiary)",
+            }}
+          >
+            {active ? w.botName : relTime}
+          </span>
+          {!active && (
+            <button
+              type="button"
+              aria-label={t("super.drawerWorkerDelete")}
+              title={t("super.drawerWorkerDelete")}
+              onClick={(e) => {
+                e.stopPropagation();
+                setWorkerDeleteTarget(w);
+              }}
+              className="pi-hover-reveal absolute right-0 flex h-5 w-5 items-center justify-center rounded-md hover:bg-[var(--pi-hover)]"
+              style={{ color: "var(--pi-ink-tertiary)" }}
+            >
+              <BrandIcon name="action/delete" size={12.5} />
+            </button>
           )}
         </div>
       </div>
@@ -1134,7 +1220,7 @@ export function Sidebar({
       {resizing && <div className="fixed inset-0 z-40 cursor-col-resize" />}
 
       <aside
-        className={`relative flex h-full shrink-0 flex-col overflow-hidden select-none border-r border-[var(--pi-canvas-border)] sm:border-r-0 ${
+        className={`relative flex h-full shrink-0 flex-col overflow-hidden select-none ${
           resizing ? "" : "transition-[width] duration-200 ease-out"
         }`}
         style={{
@@ -1142,19 +1228,6 @@ export function Sidebar({
           background: "var(--pi-chrome)",
         }}
       >
-        {open && (
-          <div
-            onMouseDown={startResize}
-            onDoubleClick={() => {
-              setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
-              saveStoredSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
-            }}
-            role="separator"
-            aria-orientation="vertical"
-            className="absolute top-0 right-0 bottom-0 z-10 w-1 cursor-col-resize transition-colors hover:bg-[var(--pi-accent)]/35"
-          />
-        )}
-
         {!open ? (
           renderCompactRail()
         ) : (
@@ -1197,46 +1270,163 @@ export function Sidebar({
                 <div className={`space-y-0.5 px-2.5 pb-2 ${hideHeader ? "pt-1.5" : "pt-0.5"}`}>
                   <button
                     type="button"
-                    onClick={onOpenSuperTeam}
+                    onClick={() => onOpenManagement("super")}
                     className="flex h-[32px] w-full items-center gap-2 rounded-[9px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
-                    style={{ color: "var(--pi-ink-secondary)" }}
+                    style={{
+                      background:
+                        activeView === "management" && activeManagementSection === "super"
+                          ? "var(--pi-canvas)"
+                          : "transparent",
+                      border:
+                        activeView === "management" && activeManagementSection === "super"
+                          ? "1px solid var(--pi-canvas-border)"
+                          : "1px solid transparent",
+                      color:
+                        activeView === "management" && activeManagementSection === "super"
+                          ? "var(--pi-ink)"
+                          : "var(--pi-ink-secondary)",
+                    }}
                   >
                     <BrandIcon name="ai/agent" size={14.5} />
-                    <span className="min-w-0 flex-1 truncate text-left">{t("super.drawerTeam")}</span>
+                    <span className="min-w-0 flex-1 truncate text-left">{t("management.navSuper")}</span>
                     <span
-                      className="rounded-full px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums"
-                      style={{ background: "var(--pi-wash)", color: "var(--pi-ink-secondary)" }}
+                      className="text-[11px] tabular-nums"
+                      style={{ color: "var(--pi-ink-tertiary)" }}
                     >
                       {enabledSuperTeamCount}
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onSelectFeature("timers")}
-                    className="flex h-[32px] w-full items-center gap-2 rounded-[9px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
-                    style={{
-                      background: activeView === "timers" ? "var(--pi-canvas)" : "transparent",
-                      border:
-                        activeView === "timers"
-                          ? "1px solid var(--pi-canvas-border)"
-                          : "1px solid transparent",
-                      color: activeView === "timers" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
-                    }}
-                  >
-                    <BrandIcon name="system/timer" size={14.5} />
-                    <span className="min-w-0 flex-1 truncate text-left">{t("auto.superTimersTitle")}</span>
-                  </button>
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={toolsOpen}
+                      onClick={toggleToolsOpen}
+                      className="flex h-[30px] w-full items-center gap-2 rounded-[9px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+                      style={{
+                        background:
+                          !toolsOpen &&
+                          activeView === "management" &&
+                          (activeManagementSection === "automations" ||
+                            activeManagementSection === "memory" ||
+                            activeManagementSection === "skills" ||
+                            activeManagementSection === "mcp")
+                            ? "var(--pi-wash)"
+                            : "transparent",
+                        color:
+                          toolsOpen ||
+                          (activeView === "management" &&
+                            (activeManagementSection === "automations" ||
+                              activeManagementSection === "memory" ||
+                              activeManagementSection === "skills" ||
+                              activeManagementSection === "mcp"))
+                            ? "var(--pi-ink)"
+                            : "var(--pi-ink-secondary)",
+                      }}
+                    >
+                      <IconLayoutGrid size={14.5} stroke={1.65} className="shrink-0" />
+                      <span className="min-w-0 flex-1 truncate text-left">{t("nav.tools")}</span>
+                      <BrandIcon
+                        name="navigation/chevron_down"
+                        size={12}
+                        className="shrink-0 transition-transform duration-150"
+                        style={{
+                          color: "var(--pi-ink-tertiary)",
+                          transform: toolsOpen ? "rotate(0deg)" : "rotate(-90deg)",
+                        }}
+                      />
+                    </button>
+
+                    <div className="pi-collapse" data-open={toolsOpen ? "true" : "false"} aria-hidden={!toolsOpen}>
+                      <div className="pi-collapse-inner">
+                        <div className="mt-0.5 space-y-0.5 pl-2">
+                          <button
+                            type="button"
+                            tabIndex={toolsOpen ? 0 : -1}
+                            onClick={() => onOpenManagement("automations")}
+                            className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+                            style={{
+                              background:
+                                activeView === "management" && activeManagementSection === "automations"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "automations"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
+                            }}
+                          >
+                            <BrandIcon name="system/timer" size={14} />
+                            <span className="min-w-0 flex-1 truncate text-left">{t("settings.navAutomations")}</span>
+                          </button>
+                          <button
+                            type="button"
+                            tabIndex={toolsOpen ? 0 : -1}
+                            onClick={() => onOpenManagement("memory")}
+                            className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+                            style={{
+                              background:
+                                activeView === "management" && activeManagementSection === "memory"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "memory"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
+                            }}
+                          >
+                            <BrandIcon name="ai/memory" size={14} />
+                            <span className="truncate">{t("settings.navMemory")}</span>
+                          </button>
+                          <button
+                            type="button"
+                            tabIndex={toolsOpen ? 0 : -1}
+                            onClick={() => onOpenManagement("skills")}
+                            className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+                            style={{
+                              background:
+                                activeView === "management" && activeManagementSection === "skills"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "skills"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
+                            }}
+                          >
+                            <BrandIcon name="ai/skills" size={14} />
+                            <span className="truncate">{t("nav.skills")}</span>
+                          </button>
+                          <button
+                            type="button"
+                            tabIndex={toolsOpen ? 0 : -1}
+                            onClick={() => onOpenManagement("mcp")}
+                            className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+                            style={{
+                              background:
+                                activeView === "management" && activeManagementSection === "mcp"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "mcp"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
+                            }}
+                          >
+                            <IconPlugConnected size={14.5} stroke={1.65} className="shrink-0" />
+                            <span className="truncate">{t("nav.mcp")}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                <div
-                  className="pi-scroll-shadow min-h-0 flex-1"
-                  style={{ borderTop: "1px solid var(--pi-canvas-border)" }}
-                >
-                  <div className="space-y-3.5 px-2.5 py-2.5">
-                    <div className="flex items-center justify-between px-1.5">
+                <div className="pi-scroll-shadow min-h-0 flex-1">
+                  <div className="space-y-1.5 px-2.5 pt-3 pb-2">
+                    <div className="flex items-center justify-between px-2">
                       <span
-                        className="text-[11px] font-semibold tracking-wide"
+                        className="text-[11px] font-medium"
                         style={{ color: "var(--pi-ink-tertiary)" }}
                       >
                         {t("super.workersDrawerTitle")}
@@ -1256,30 +1446,7 @@ export function Sidebar({
                         {t("super.drawerWorkersEmpty")}
                       </div>
                     ) : (
-                      <>
-                        {activeSuperWorkers.length > 0 && (
-                          <div className="space-y-1">
-                            <div
-                              className="px-1.5 text-[10.5px] font-medium"
-                              style={{ color: "var(--pi-ink-tertiary)" }}
-                            >
-                              {t("super.workersActiveGroup")}
-                            </div>
-                            <div className="space-y-0.5">{activeSuperWorkers.map(renderWorkerRow)}</div>
-                          </div>
-                        )}
-                        {savedSuperWorkers.length > 0 && (
-                          <div className="space-y-1">
-                            <div
-                              className="px-1.5 text-[10.5px] font-medium"
-                              style={{ color: "var(--pi-ink-tertiary)" }}
-                            >
-                              {t("super.workersSavedGroup")}
-                            </div>
-                            <div className="space-y-0.5">{savedSuperWorkers.map(renderWorkerRow)}</div>
-                          </div>
-                        )}
-                      </>
+                      <div className="space-y-0.5">{superWorkers.map(renderWorkerRow)}</div>
                     )}
                   </div>
                 </div>
@@ -1344,18 +1511,20 @@ export function Sidebar({
                       style={{
                         background:
                           !toolsOpen &&
-                          (activeView === "timers" ||
-                            activeView === "memory" ||
-                            activeView === "skills" ||
-                            activeView === "mcp")
+                          activeView === "management" &&
+                          (activeManagementSection === "automations" ||
+                            activeManagementSection === "memory" ||
+                            activeManagementSection === "skills" ||
+                            activeManagementSection === "mcp")
                             ? "var(--pi-wash)"
                             : "transparent",
                         color:
                           toolsOpen ||
-                          activeView === "timers" ||
-                          activeView === "memory" ||
-                          activeView === "skills" ||
-                          activeView === "mcp"
+                          (activeView === "management" &&
+                            (activeManagementSection === "automations" ||
+                              activeManagementSection === "memory" ||
+                              activeManagementSection === "skills" ||
+                              activeManagementSection === "mcp"))
                             ? "var(--pi-ink)"
                             : "var(--pi-ink-secondary)",
                       }}
@@ -1379,11 +1548,17 @@ export function Sidebar({
                           <button
                             type="button"
                             tabIndex={toolsOpen ? 0 : -1}
-                            onClick={() => onSelectFeature("timers")}
+                            onClick={() => onOpenManagement("automations")}
                             className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
                             style={{
-                              background: activeView === "timers" ? "var(--pi-wash)" : "transparent",
-                              color: activeView === "timers" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                              background:
+                                activeView === "management" && activeManagementSection === "automations"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "automations"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
                             }}
                           >
                             <BrandIcon name="system/timer" size={14} />
@@ -1393,11 +1568,17 @@ export function Sidebar({
                           <button
                             type="button"
                             tabIndex={toolsOpen ? 0 : -1}
-                            onClick={() => onSelectFeature("memory")}
+                            onClick={() => onOpenManagement("memory")}
                             className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
                             style={{
-                              background: activeView === "memory" ? "var(--pi-wash)" : "transparent",
-                              color: activeView === "memory" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                              background:
+                                activeView === "management" && activeManagementSection === "memory"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "memory"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
                             }}
                           >
                             <BrandIcon name="ai/memory" size={14} />
@@ -1407,11 +1588,17 @@ export function Sidebar({
                           <button
                             type="button"
                             tabIndex={toolsOpen ? 0 : -1}
-                            onClick={() => onSelectFeature("skills")}
+                            onClick={() => onOpenManagement("skills")}
                             className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
                             style={{
-                              background: activeView === "skills" ? "var(--pi-wash)" : "transparent",
-                              color: activeView === "skills" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                              background:
+                                activeView === "management" && activeManagementSection === "skills"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "skills"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
                             }}
                           >
                             <BrandIcon name="ai/skills" size={14} />
@@ -1421,11 +1608,17 @@ export function Sidebar({
                           <button
                             type="button"
                             tabIndex={toolsOpen ? 0 : -1}
-                            onClick={() => onSelectFeature("mcp")}
+                            onClick={() => onOpenManagement("mcp")}
                             className="flex h-[29px] w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
                             style={{
-                              background: activeView === "mcp" ? "var(--pi-wash)" : "transparent",
-                              color: activeView === "mcp" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                              background:
+                                activeView === "management" && activeManagementSection === "mcp"
+                                  ? "var(--pi-wash)"
+                                  : "transparent",
+                              color:
+                                activeView === "management" && activeManagementSection === "mcp"
+                                  ? "var(--pi-ink)"
+                                  : "var(--pi-ink-secondary)",
                             }}
                           >
                             <IconPlugConnected size={14.5} stroke={1.65} className="shrink-0" />
@@ -1437,11 +1630,8 @@ export function Sidebar({
                   </div>
                 </div>
 
-                <div
-                  className="pi-scroll-shadow min-h-0 flex-1"
-                  style={{ borderTop: "1px solid var(--pi-canvas-border)" }}
-                >
-                  <div className="space-y-4 px-2.5 py-2">
+                <div className="pi-scroll-shadow min-h-0 flex-1">
+                  <div className="space-y-4 px-2.5 pt-3 pb-2">
                     <div className="space-y-1">
                       <div className="flex items-center justify-between px-1.5">
                         <span
@@ -1514,23 +1704,35 @@ export function Sidebar({
               </>
             )}
 
-            <div
-              className="shrink-0 px-2.5 py-2"
-              style={{ borderTop: "0.5px solid var(--pi-hairline)" }}
-            >
+            <div className="flex shrink-0 items-center px-2.5 py-2.5">
               <button
                 type="button"
-                onClick={onOpenSettings}
+                onClick={() => onOpenManagement("general")}
                 className="flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
-                style={{ color: "var(--pi-ink-secondary)" }}
+                style={{
+                  background: activeView === "management" ? "var(--pi-wash)" : "transparent",
+                  color: activeView === "management" ? "var(--pi-ink)" : "var(--pi-ink-secondary)",
+                }}
               >
                 <BrandIcon name="system/settings" size={15} />
-                <span>{t("nav.settings")}</span>
+                <span className="truncate">{t("nav.settings")}</span>
               </button>
             </div>
           </div>
         )}
       </aside>
+
+      {open && (
+        <SplitHandle
+          active={resizing}
+          label="Resize sidebar"
+          onMouseDown={startResize}
+          onDoubleClick={() => {
+            setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+            saveStoredSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(workerDeleteTarget)}

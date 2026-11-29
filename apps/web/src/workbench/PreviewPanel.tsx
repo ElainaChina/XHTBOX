@@ -132,8 +132,16 @@ export default function PreviewPanel({
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveConflict, setSaveConflict] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
-  const [dirtyCloseKey, setDirtyCloseKey] = useState<string | null>(null);
+  const [pendingDirtyClose, setPendingDirtyClose] = useState<
+    | { kind: "single"; key: string }
+    | { kind: "others"; keepKey: string; dirtyNames: string[] }
+    | null
+  >(null);
   const [loaded, setLoaded] = useState<LoadedContent>(() => initialLoaded("code"));
+  const [draftByKey, setDraftByKey] = useState<Record<string, string>>({});
+  const draftByKeyRef = useRef<Record<string, string>>({});
+  draftByKeyRef.current = draftByKey;
+  const [baselineByKey, setBaselineByKey] = useState<Record<string, string>>({});
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeTargetRef = useRef<OpenPreviewTarget | null>(activeTarget);
   activeTargetRef.current = activeTarget;
@@ -211,10 +219,12 @@ export default function PreviewPanel({
           if (res.isBinary) {
             setLoaded(initialLoaded("binary"));
           } else {
+            const savedDraft = draftByKeyRef.current[activeKey];
+            setBaselineByKey((prev) => ({ ...prev, [activeKey]: res.content }));
             setLoaded({
               ...initialLoaded(kind),
               text: res.content,
-              draft: res.content,
+              draft: savedDraft !== undefined ? savedDraft : res.content,
               truncated: res.truncated,
               mtimeMs: res.mtimeMs,
             });
@@ -230,10 +240,12 @@ export default function PreviewPanel({
         if (cancelled) return;
         const text = await rawBlob.text();
         if (cancelled) return;
+        const savedDraft = draftByKeyRef.current[activeKey];
+        setBaselineByKey((prev) => ({ ...prev, [activeKey]: text }));
         setLoaded({
           ...initialLoaded(kind),
           text,
-          draft: text,
+          draft: savedDraft !== undefined ? savedDraft : text,
           truncated: false,
         });
       } catch (err) {
@@ -267,24 +279,51 @@ export default function PreviewPanel({
       loaded.kind === "csv");
   const dirty = canSave && loaded.draft !== loaded.text;
 
+  const handleDraftChange = useCallback(
+    (val: string) => {
+      setLoaded((cur) => ({ ...cur, draft: val }));
+      if (!activeKey) return;
+      setDraftByKey((prev) => {
+        const base = baselineByKey[activeKey];
+        if (base !== undefined && val === base) {
+          if (!(activeKey in prev)) return prev;
+          const next = { ...prev };
+          delete next[activeKey];
+          return next;
+        }
+        return { ...prev, [activeKey]: val };
+      });
+    },
+    [activeKey, baselineByKey],
+  );
+
   const handleSave = useCallback(
     async (forceOverwrite = false) => {
       if (!client || !activeTarget || activeTarget.source !== "workspace" || !dirty || saving) return;
       setSaving(true);
       setSaveConflict(false);
+      const savedText = loaded.draft;
+      const savedKey = previewTargetKey(activeTarget);
       try {
         const res = await client.uploadBotFile(activeTarget.botId, {
           path: activeTarget.path,
-          dataBase64: utf8ToBase64(loaded.draft),
+          dataBase64: utf8ToBase64(savedText),
           overwrite: true,
           expectedMtimeMs: forceOverwrite ? undefined : loaded.mtimeMs,
         });
         setLoaded((cur) => ({
           ...cur,
-          text: cur.draft,
+          text: savedText,
           mtimeMs: res.mtimeMs ?? cur.mtimeMs,
           error: null,
         }));
+        setBaselineByKey((prev) => ({ ...prev, [savedKey]: savedText }));
+        setDraftByKey((prev) => {
+          if (!(savedKey in prev)) return prev;
+          const next = { ...prev };
+          delete next[savedKey];
+          return next;
+        });
         setSavedNotice(true);
         if (savedTimerRef.current !== null) clearTimeout(savedTimerRef.current);
         savedTimerRef.current = setTimeout(() => setSavedNotice(false), 1800);
@@ -326,28 +365,64 @@ export default function PreviewPanel({
     useSessionStore.getState().requestComposerFocus();
   };
 
+  const clearTabDraft = useCallback((key: string) => {
+    setDraftByKey((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setBaselineByKey((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
   const requestCloseTab = useCallback(
     (key: string) => {
-      if (key === activeKey && dirty) {
-        setDirtyCloseKey(key);
+      if ((key === activeKey && dirty) || key in draftByKey) {
+        setPendingDirtyClose({ kind: "single", key });
         return;
       }
+      clearTabDraft(key);
       closePreviewFile(key);
     },
-    [activeKey, closePreviewFile, dirty],
+    [activeKey, clearTabDraft, closePreviewFile, dirty, draftByKey],
   );
 
-  const closeOtherTabs = useCallback(
+  const performCloseOtherTabs = useCallback(
     (keepKey: string) => {
       for (const f of openFiles) {
         const k = previewTargetKey(f);
         if (k !== keepKey) {
+          clearTabDraft(k);
           closePreviewFile(k);
         }
       }
       setActivePreviewFile(keepKey);
     },
-    [closePreviewFile, openFiles, setActivePreviewFile],
+    [clearTabDraft, closePreviewFile, openFiles, setActivePreviewFile],
+  );
+
+  const closeOtherTabs = useCallback(
+    (keepKey: string) => {
+      const dirtyOthers = openFiles.filter((f) => {
+        const k = previewTargetKey(f);
+        return k !== keepKey && ((k === activeKey && dirty) || k in draftByKey);
+      });
+      if (dirtyOthers.length > 0) {
+        setPendingDirtyClose({
+          kind: "others",
+          keepKey,
+          dirtyNames: dirtyOthers.map((f) => f.name),
+        });
+        return;
+      }
+      performCloseOtherTabs(keepKey);
+    },
+    [activeKey, dirty, draftByKey, openFiles, performCloseOtherTabs],
   );
 
   const csvRows = useMemo(() => {
@@ -417,7 +492,7 @@ export default function PreviewPanel({
         {openFiles.map((file) => {
           const key = previewTargetKey(file);
           const isCur = key === activeKey;
-          const isTabDirty = isCur && dirty;
+          const isTabDirty = isCur ? dirty : key in draftByKey;
           const fileBot =
             file.source === "workspace" ? bots.find((b) => b.id === file.botId) : undefined;
           return (
@@ -618,6 +693,7 @@ export default function PreviewPanel({
               size="sm"
               onClick={() => {
                 setSaveConflict(false);
+                clearTabDraft(activeKey);
                 setReloadTick((n) => n + 1);
               }}
             >
@@ -708,7 +784,7 @@ export default function PreviewPanel({
               filename={activeTarget.name}
               dark={dark}
               readOnly={!canSave}
-              onChange={(val) => setLoaded((cur) => ({ ...cur, draft: val }))}
+              onChange={handleDraftChange}
               onSave={() => void handleSave()}
             />
             <iframe
@@ -732,7 +808,7 @@ export default function PreviewPanel({
               filename={activeTarget.name}
               dark={dark}
               readOnly={!canSave}
-              onChange={(val) => setLoaded((cur) => ({ ...cur, draft: val }))}
+              onChange={handleDraftChange}
               onSave={() => void handleSave()}
             />
             <div className="h-full overflow-y-auto p-4">
@@ -793,24 +869,39 @@ export default function PreviewPanel({
             filename={activeTarget.name}
             dark={dark}
             readOnly={!canSave}
-            onChange={(val) => setLoaded((cur) => ({ ...cur, draft: val }))}
+            onChange={handleDraftChange}
             onSave={() => void handleSave()}
           />
         )}
       </div>
 
       <ConfirmDialog
-        open={Boolean(dirtyCloseKey)}
+        open={Boolean(pendingDirtyClose)}
         onOpenChange={(v) => {
-          if (!v) setDirtyCloseKey(null);
+          if (!v) setPendingDirtyClose(null);
         }}
         title={t("preview.dirtyCloseConfirm")}
-        description={t("preview.dirtyCloseDesc", { name: activeTarget.name })}
-        confirmLabel={t("preview.closeTab")}
+        description={t("preview.dirtyCloseDesc", {
+          name:
+            pendingDirtyClose?.kind === "others"
+              ? pendingDirtyClose.dirtyNames.join(", ")
+              : openFiles.find((f) => previewTargetKey(f) === pendingDirtyClose?.key)?.name ??
+                activeTarget.name,
+        })}
+        confirmLabel={
+          pendingDirtyClose?.kind === "others"
+            ? t("preview.closeOthers")
+            : t("preview.closeTab")
+        }
         cancelLabel={t("common.cancel")}
         onConfirm={() => {
-          if (dirtyCloseKey) closePreviewFile(dirtyCloseKey);
-          setDirtyCloseKey(null);
+          if (pendingDirtyClose?.kind === "single") {
+            clearTabDraft(pendingDirtyClose.key);
+            closePreviewFile(pendingDirtyClose.key);
+          } else if (pendingDirtyClose?.kind === "others") {
+            performCloseOtherTabs(pendingDirtyClose.keepKey);
+          }
+          setPendingDirtyClose(null);
         }}
       />
     </div>

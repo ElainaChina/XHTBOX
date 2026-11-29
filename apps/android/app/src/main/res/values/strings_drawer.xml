@@ -59,8 +59,9 @@
     <string name="bot_avatar_crop_hint">拖动和缩放，选择头像范围</string>
     <string name="bot_avatar_crop_failed">无法读取这张图片</string>
     <string name="bot_avatar_crop_confirm">完成</string>
-    <string name="bot_avatar_choose">选择图片</string>
-    <string name="bot_avatar_change">更换图片</string>
+    <string name="bot_avatar_choose">自定义照片</string>
+    <string name="bot_avatar_change">更换照片</string>
+    <string name="bot_avatar_presets">默认头像</string>
     <string name="bot_avatar_use_default">恢复默认头像</string>
     <string name="bot_intro">简介</string>
     <string name="bot_intro_placeholder">一句话介绍它擅长什么</string>
@@ -79,6 +80,8 @@
     <string name="bot_tools">工具</string>
     <string name="bot_tools_screen">屏幕工具</string>
     <string name="bot_tools_miniapp">小程序工具</string>
+    <string name="bot_tools_browser">浏览器操控</string>
+    <string name="bot_tools_browser_not_ready">需在桌面端开启并运行内置浏览器后生效</string>
     <string name="bot_tools_screen_permission">需要在“系统访问”中开启更高级别的控制权限</string>
     <string name="bot_memory_section">个人记忆</string>
     <string name="bot_memory_scope">记忆范围</string>

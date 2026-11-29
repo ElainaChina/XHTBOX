@@ -22,6 +22,11 @@ internal fun Route.installRemoteDeviceRoutes(controller: SuperPiController) {
         } else {
             runCatching { controller.relayStore.readDevices() }.getOrDefault(emptyList())
         }
+        val superHostDeviceId = if (controller.isRelayLiveInitialized) {
+            controller.relayLive.superHost.value?.deviceId
+        } else {
+            null
+        }
         val list = devices.map { dev ->
             RelayDeviceDto(
                 deviceId = dev.deviceId,
@@ -32,6 +37,7 @@ internal fun Route.installRemoteDeviceRoutes(controller: SuperPiController) {
                 botCount = dev.bots.size,
                 capabilities = dev.capabilities,
                 isSelf = dev.deviceId == selfDeviceId,
+                isSuperHost = dev.deviceId == superHostDeviceId,
             )
         }
         call.respond(list)
@@ -83,6 +89,9 @@ internal fun Route.installRemoteDeviceRoutes(controller: SuperPiController) {
             return@delete
         }
         try {
+            if (deviceId == account.deviceId && controller.isSuperOrchestratorInitialized) {
+                runCatching { controller.superOrchestrator.prepareForSignOut() }
+            }
             controller.relayClient.revokeDevice(account, token, deviceId)
             if (deviceId == account.deviceId) {
                 controller.relayStore.clear()
@@ -102,6 +111,16 @@ internal fun Route.installRemoteDeviceRoutes(controller: SuperPiController) {
 
     put("/v1/relay/allow-remote") {
         val req = call.receive<AllowRemoteRequest>()
+        if (!req.allowRemote &&
+            controller.isSuperOrchestratorInitialized &&
+            controller.superOrchestrator.isCurrentDeviceActiveHost()
+        ) {
+            call.respond(
+                HttpStatusCode.Conflict,
+                ApiErrorResponse("当前设备正作为 Super 主设备，请先切换主设备后再关闭远程访问"),
+            )
+            return@put
+        }
         controller.relayStore.setAllowRemote(req.allowRemote)
         val account = controller.relayStore.read()
         call.respond(
@@ -112,6 +131,7 @@ internal fun Route.installRemoteDeviceRoutes(controller: SuperPiController) {
                 deviceId = account?.deviceId,
                 deviceName = account?.deviceName,
                 allowRemote = controller.relayStore.readAllowRemote(),
+                superHostDeviceId = if (controller.isRelayLiveInitialized) controller.relayLive.superHost.value?.deviceId else null,
             ),
         )
     }

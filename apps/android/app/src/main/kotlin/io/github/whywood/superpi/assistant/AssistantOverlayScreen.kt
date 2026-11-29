@@ -5,7 +5,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +63,8 @@ import io.github.whywood.superpi.data.ProcessDetail
 import io.github.whywood.superpi.design.DdMotion
 import io.github.whywood.superpi.design.DdTextAction
 import io.github.whywood.superpi.design.DdType
+import io.github.whywood.superpi.design.LocalDdMotionEnabled
+import io.github.whywood.superpi.design.LocalDdThemeVisualFamily
 import io.github.whywood.superpi.design.superPiColors
 import io.github.whywood.superpi.runtime.AssistantRole
 import io.github.whywood.superpi.runtime.MessageStatus
@@ -76,6 +81,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 
+
+private const val OVERLAY_EXIT_DURATION_MS = 175
+private const val OVERLAY_PANEL_EXIT_MS = 160
 
 internal data class AssistantOverlayConfig(
     val autoSpeak: Boolean = false,
@@ -132,6 +140,9 @@ internal fun AssistantOverlayScreen(
     actions: AssistantOverlayActions,
 ) {
     val colors = superPiColors()
+    val family = LocalDdThemeVisualFamily.current
+    val motionEnabled = LocalDdMotionEnabled.current
+    val glowPalette = remember(family, colors) { resolveOverlayGlowPalette(family, colors) }
     val context = LocalContext.current
     val density = LocalDensity.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -143,9 +154,11 @@ internal fun AssistantOverlayScreen(
     var entered by remember { mutableStateOf(false) }
     var laidOut by remember { mutableStateOf(false) }
     var slideStarted by remember { mutableStateOf(false) }
+    var panelStaggerReady by remember { mutableStateOf(false) }
     var panelSlideDone by remember { mutableStateOf(false) }
     var panelMounted by remember { mutableStateOf(false) }
     var panelLaidOut by remember { mutableStateOf(false) }
+    var dismissing by remember { mutableStateOf(false) }
     var composerHeightPx by remember { mutableIntStateOf(0) }
     var switcherOpen by remember { mutableStateOf(false) }
     var switcherLevel by remember { mutableStateOf<OverlaySwitcherLevel>(OverlaySwitcherLevel.Workspaces) }
@@ -167,7 +180,21 @@ internal fun AssistantOverlayScreen(
     )
 
     fun dismiss() {
+        if (dismissing) return
         speaker.stop()
+        keyboard?.hide()
+        focusManager.clearFocus()
+        if (!motionEnabled) {
+            dismissing = true
+            actions.onDismiss()
+        } else {
+            dismissing = true
+        }
+    }
+
+    LaunchedEffect(dismissing, motionEnabled) {
+        if (!dismissing || !motionEnabled) return@LaunchedEffect
+        delay(OVERLAY_EXIT_DURATION_MS.toLong())
         actions.onDismiss()
     }
 
@@ -271,9 +298,8 @@ internal fun AssistantOverlayScreen(
             panelLaidOut = false
         }
 
-        LaunchedEffect(laidOut, windowFocused) {
+        LaunchedEffect(laidOut) {
             if (entered || !laidOut) return@LaunchedEffect
-            delay(if (windowFocused) 90 else 500)
             entered = true
         }
         LaunchedEffect(entered, panelTarget, panelLaidOut) {
@@ -284,12 +310,33 @@ internal fun AssistantOverlayScreen(
         }
         LaunchedEffect(entered) {
             if (!entered) return@LaunchedEffect
-            delay(1600)
+            delay(420)
             if (!slideStarted) slideStarted = true
         }
+        LaunchedEffect(slideStarted, motionEnabled) {
+            if (!slideStarted) {
+                panelStaggerReady = false
+                return@LaunchedEffect
+            }
+            if (motionEnabled) delay(DdMotion.STAGGER.toLong())
+            panelStaggerReady = true
+        }
+        val scrimProgress by animateFloatAsState(
+            targetValue = if (entered && !dismissing) 1f else 0f,
+            animationSpec = when {
+                !motionEnabled -> snap()
+                dismissing -> tween(OVERLAY_EXIT_DURATION_MS, easing = DdMotion.EaseOut)
+                else -> tween(DdMotion.FAST, easing = DdMotion.EaseOut)
+            },
+            label = "overlay-scrim",
+        )
         val composerProgress by animateFloatAsState(
-            targetValue = if (slideStarted) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.95f, stiffness = 520f),
+            targetValue = if (slideStarted && !dismissing) 1f else 0f,
+            animationSpec = when {
+                !motionEnabled -> snap()
+                dismissing -> tween(OVERLAY_EXIT_DURATION_MS, easing = DdMotion.EaseOut)
+                else -> spring(dampingRatio = 0.88f, stiffness = 460f)
+            },
             label = "overlay-composer",
         )
         LaunchedEffect(entered, config.entryMode) {
@@ -302,12 +349,16 @@ internal fun AssistantOverlayScreen(
             }
         }
         val panelProgress by animateFloatAsState(
-            targetValue = if (slideStarted && panelMounted) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.95f, stiffness = 520f),
+            targetValue = if (panelStaggerReady && panelMounted && !dismissing) 1f else 0f,
+            animationSpec = when {
+                !motionEnabled -> snap()
+                dismissing -> tween(OVERLAY_PANEL_EXIT_MS, easing = DdMotion.EaseOut)
+                else -> spring(dampingRatio = 0.88f, stiffness = 440f)
+            },
             label = "overlay-panel",
         )
-        LaunchedEffect(slideStarted) {
-            if (!slideStarted) {
+        LaunchedEffect(panelStaggerReady) {
+            if (!panelStaggerReady) {
                 panelSlideDone = false
                 return@LaunchedEffect
             }
@@ -321,10 +372,14 @@ internal fun AssistantOverlayScreen(
             panelLaidOut = false
         }
 
+        val scrimMaxAlpha = if (colors.dark) 0.36f else 0.20f
+        val composerEnterOffsetPx = with(density) { (if (dismissing) 20.dp else 28.dp).toPx() }
+        val panelEnterOffsetPx = with(density) { (if (dismissing) 14.dp else 20.dp).toPx() }
+
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (colors.dark) 0.34f else 0.22f))
+                .background(glowPalette.scrimTint.copy(alpha = scrimMaxAlpha * scrimProgress))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -332,14 +387,25 @@ internal fun AssistantOverlayScreen(
                 ),
         )
         if (entered) {
-            OverlayScreenGlow(glow, Modifier.fillMaxSize())
+            OverlayScreenGlow(
+                glow = glow,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = scrimProgress },
+            )
         }
         if (panelMounted) {
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
-                        translationY = -(1f - panelProgress) * size.height
+                        val p = panelProgress.coerceIn(0f, 1f)
+                        alpha = p
+                        val s = 0.97f + 0.03f * p
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                        translationY = -(1f - p) * panelEnterOffsetPx
                     }
                     .padding(
                         top = with(density) { statusTopPx.toDp() } + 8.dp,
@@ -370,7 +436,13 @@ internal fun AssistantOverlayScreen(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .graphicsLayer {
-                        translationY = (1f - composerProgress) * size.height - extraImeTargetPx
+                        val p = composerProgress.coerceIn(0f, 1f)
+                        alpha = p
+                        val s = 0.96f + 0.04f * p
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        translationY = (1f - p) * composerEnterOffsetPx - extraImeTargetPx
                     }
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)

@@ -24,6 +24,8 @@ import io.github.whywood.superpi.runtime.SessionBinding
 import io.github.whywood.superpi.runtime.SessionHandle
 import io.github.whywood.superpi.runtime.SessionUsage
 import io.github.whywood.superpi.runtime.StorageMountInfo
+import io.github.whywood.superpi.runtime.SuperCallerContext
+import io.github.whywood.superpi.runtime.SuperRouterExport
 import io.github.whywood.superpi.runtime.SuperRuntime
 import io.github.whywood.superpi.runtime.SuperThreadState
 import io.github.whywood.superpi.runtime.ThinkingLevel
@@ -121,6 +123,9 @@ class SuperThreadEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val localDeviceLabel: String = "This phone",
     private val platformProfile: SuperPlatformProfile = SuperPlatformProfile(),
+    private val multiDeviceModeProvider: () -> Boolean = { false },
+    private val hostDeviceNameProvider: () -> String = { localDeviceLabel },
+    private val selfDeviceIdProvider: () -> String = { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID },
 ) {
     val questionCenter = QuestionCenter()
     val routerDir: File = File(superDir, "router")
@@ -134,6 +139,9 @@ class SuperThreadEngine(
 
     private val _events = MutableSharedFlow<RuntimeEvent>(extraBufferCapacity = EVENT_BUFFER_CAPACITY)
     val events: SharedFlow<RuntimeEvent> = _events.asSharedFlow()
+
+    private val _dirty = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
+    val dirty: SharedFlow<Unit> = _dirty.asSharedFlow()
 
     private val mutex = Mutex()
     private val loadMutex = Mutex()
@@ -201,25 +209,33 @@ class SuperThreadEngine(
         }
     }
 
-    suspend fun send(text: String, images: List<ImagePart> = emptyList()) {
+    suspend fun send(
+        text: String,
+        images: List<ImagePart> = emptyList(),
+        caller: SuperCallerContext? = null,
+    ) {
         val cleanText = text.trim()
         require(cleanText.isNotEmpty() || images.isNotEmpty()) { "Prompt must not be empty" }
         ensureLoaded()
         val currentHandle = mutex.withLock { handle } ?: error("Super session is unavailable")
         awaitActivePromptReady(currentHandle)
         if (currentHandle.isBusy || _state.value.busy) {
-            steer(cleanText, images)
+            steer(cleanText, images, caller)
             return
         }
         launchTurn(
-            promptText = cleanText,
+            promptText = formatCallerPrompt(cleanText, caller),
             displayUserText = cleanText,
             reminderTitle = null,
             images = images,
         )
     }
 
-    suspend fun steer(text: String, images: List<ImagePart> = emptyList()) {
+    suspend fun steer(
+        text: String,
+        images: List<ImagePart> = emptyList(),
+        caller: SuperCallerContext? = null,
+    ) {
         val cleanText = text.trim()
         require(cleanText.isNotEmpty() || images.isNotEmpty()) { "Message must not be empty" }
         ensureLoaded()
@@ -227,7 +243,7 @@ class SuperThreadEngine(
         awaitActivePromptReady(currentHandle)
         if (!currentHandle.isBusy && !_state.value.busy) {
             launchTurn(
-                promptText = cleanText,
+                promptText = formatCallerPrompt(cleanText, caller),
                 displayUserText = cleanText,
                 reminderTitle = null,
                 images = images,
@@ -249,8 +265,9 @@ class SuperThreadEngine(
             appendLiveUserMessage(cleanText, reminderTitle = null)
         }
         publishMessagesState()
+        val wirePrompt = formatCallerPrompt(cleanText, caller)
         withContext(ioDispatcher) {
-            currentHandle.prompt(cleanText, images.takeIf { it.isNotEmpty() }, QueueBehavior.Steer)
+            currentHandle.prompt(wirePrompt, images.takeIf { it.isNotEmpty() }, QueueBehavior.Steer)
         }
     }
 
@@ -311,7 +328,7 @@ class SuperThreadEngine(
         val compacted = withContext(ioDispatcher) {
             currentHandle.compact()
         }
-        val committed = runCatching { currentHandle.history() }.getOrElse { committedMessages }
+        val committed = runCatching { sanitizeHistory(currentHandle.history()) }.getOrElse { committedMessages }
         val updatedUsage = runCatching { currentHandle.usage() }.getOrNull()
         mutex.withLock {
             committedMessages = committed
@@ -326,6 +343,7 @@ class SuperThreadEngine(
                 error = null,
             )
         }
+        _dirty.tryEmit(Unit)
     }
 
     fun abort() {
@@ -395,6 +413,174 @@ class SuperThreadEngine(
         activeRunId = null
         abortedTurn = false
         openFreshOrExistingHandle()
+        _dirty.tryEmit(Unit)
+    }
+
+    suspend fun readInstructions(): String = withContext(ioDispatcher) {
+        readSuperInstructions().orEmpty()
+    }
+
+    suspend fun writeInstructions(content: String) {
+        withContext(ioDispatcher) {
+            workspaceDir.mkdirs()
+            val overrideFile = File(workspaceDir, "AGENTS.override.md")
+            val target = if (overrideFile.isFile) overrideFile else File(workspaceDir, "AGENTS.md")
+            val clean = content.trimEnd()
+            if (clean.isBlank()) {
+                if (target.exists()) target.delete()
+            } else {
+                val tmp = File(workspaceDir, "${target.name}.tmp")
+                tmp.writeText(content)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(content)
+                    tmp.delete()
+                }
+            }
+        }
+        _dirty.tryEmit(Unit)
+    }
+
+    suspend fun exportSnapshot(): SuperRouterExport = withContext(ioDispatcher) {
+        val jsonl = if (sessionFile.isFile) runCatching { sessionFile.readText(Charsets.UTF_8) }.getOrDefault("") else ""
+        val overrideFile = File(workspaceDir, "AGENTS.override.md")
+        val defaultFile = File(workspaceDir, "AGENTS.md")
+        val (instName, instContent) = when {
+            overrideFile.isFile -> "AGENTS.override.md" to runCatching { overrideFile.readText(Charsets.UTF_8) }.getOrNull()
+            defaultFile.isFile -> "AGENTS.md" to runCatching { defaultFile.readText(Charsets.UTF_8) }.getOrNull()
+            else -> "AGENTS.md" to null
+        }
+        SuperRouterExport(
+            sessionJsonl = jsonl,
+            instructionsFileName = instName,
+            instructionsContent = instContent,
+            modelPreference = readModelOverride(),
+        )
+    }
+
+    suspend fun pauseAndExport(abortIfBusy: Boolean): SuperRouterExport {
+        val isBusyNow = mutex.withLock { activeTurnJob?.isActive == true || handle?.isBusy == true }
+        if (isBusyNow && !abortIfBusy) {
+            throw IllegalStateException("super_busy")
+        }
+        val (jobToWait, currentHandle) = mutex.withLock {
+            idleDebounceJob?.cancel()
+            idleDebounceJob = null
+            abortedTurn = true
+            activeTurnJob to handle
+        }
+        currentHandle?.abort()
+        runCatching { jobToWait?.join() }
+        val closedHandle = mutex.withLock {
+            unsubscribe?.invoke()
+            unsubscribe = null
+            val prev = handle
+            handle = null
+            prev
+        }
+        if (closedHandle != null) {
+            runCatching { closedHandle.close() }
+        }
+        _state.update { it.copy(busy = false, ready = false, activeToolText = null) }
+        return exportSnapshot()
+    }
+
+    suspend fun importSnapshot(
+        export: SuperRouterExport,
+        archiveExistingLocal: Boolean,
+        configuredProviderIds: Set<String> = emptySet(),
+    ): String? {
+        return loadMutex.withLock {
+            val (jobToWait, currentHandle) = mutex.withLock {
+                idleDebounceJob?.cancel()
+                idleDebounceJob = null
+                abortedTurn = true
+                activeTurnJob to handle
+            }
+            currentHandle?.abort()
+            runCatching { jobToWait?.join() }
+            val closedHandle = mutex.withLock {
+                unsubscribe?.invoke()
+                unsubscribe = null
+                val prev = handle
+                handle = null
+                prev
+            }
+            if (closedHandle != null) {
+                runCatching { closedHandle.close() }
+            }
+
+            var fallbackNotice: String? = null
+            withContext(ioDispatcher) {
+                routerDir.mkdirs()
+                workspaceDir.mkdirs()
+                archiveDir.mkdirs()
+                if (archiveExistingLocal && sessionFile.isFile && sessionFile.length() > 0L) {
+                    val stamp = ARCHIVE_FORMAT.format(LocalDateTime.now())
+                    var backup = File(archiveDir, "standalone-$stamp.jsonl")
+                    var suffix = 1
+                    while (backup.exists()) {
+                        backup = File(archiveDir, "standalone-$stamp-${suffix++}.jsonl")
+                    }
+                    if (!sessionFile.renameTo(backup)) {
+                        sessionFile.copyTo(backup, overwrite = true)
+                        sessionFile.delete()
+                    }
+                }
+                if (export.sessionJsonl.isNotBlank()) {
+                    val tmp = File(routerDir, "session.jsonl.tmp")
+                    tmp.writeText(export.sessionJsonl, Charsets.UTF_8)
+                    if (!tmp.renameTo(sessionFile)) {
+                        sessionFile.writeText(export.sessionJsonl, Charsets.UTF_8)
+                        tmp.delete()
+                    }
+                } else if (sessionFile.exists()) {
+                    sessionFile.delete()
+                }
+
+                val overrideFile = File(workspaceDir, "AGENTS.override.md")
+                val defaultFile = File(workspaceDir, "AGENTS.md")
+                val instContent = export.instructionsContent
+                if (instContent != null && instContent.isNotBlank()) {
+                    val safeName = if (export.instructionsFileName == "AGENTS.override.md") {
+                        "AGENTS.override.md"
+                    } else {
+                        "AGENTS.md"
+                    }
+                    if (safeName == "AGENTS.md" && overrideFile.exists()) {
+                        overrideFile.delete()
+                    }
+                    val target = File(workspaceDir, safeName)
+                    target.writeText(instContent, Charsets.UTF_8)
+                } else {
+                    if (overrideFile.exists()) overrideFile.delete()
+                    if (defaultFile.exists()) defaultFile.delete()
+                }
+
+                val pref = export.modelPreference
+                if (pref != null) {
+                    val providerAvailable = configuredProviderIds.isEmpty() || pref.providerId in configuredProviderIds
+                    val sdkModel = providers.sdkModel(pref.providerId, pref.modelId)
+                    if (providerAvailable && sdkModel != null) {
+                        writeModelOverride(pref)
+                    } else {
+                        if (modelOverrideFile.exists()) modelOverrideFile.delete()
+                        fallbackNotice = "${pref.providerId}/${pref.modelId}"
+                    }
+                } else if (modelOverrideFile.exists()) {
+                    modelOverrideFile.delete()
+                }
+            }
+
+            mutex.withLock {
+                committedMessages = emptyList()
+                liveMessages.clear()
+                streamingAssistant = null
+                activeRunId = null
+                abortedTurn = false
+            }
+            openFreshOrExistingHandle()
+            fallbackNotice
+        }
     }
 
     suspend fun appendContextNote(text: String) {
@@ -423,6 +609,7 @@ class SuperThreadEngine(
             writeModelOverride(resolved)
         }
         syncModelState(currentHandle)
+        _dirty.tryEmit(Unit)
     }
 
     suspend fun changeThinking(thinkingLevel: ThinkingLevel) {
@@ -438,6 +625,7 @@ class SuperThreadEngine(
             writeModelOverride(updatedConfig)
         }
         syncModelState(currentHandle)
+        _dirty.tryEmit(Unit)
     }
 
     suspend fun syncDefaultModel(config: ModelConfig) {
@@ -489,7 +677,7 @@ class SuperThreadEngine(
                 questionCenter = questionCenter,
                 extraSectionsProvider = { buildSystemSections() },
             )
-            val loadedHistory = session.history()
+            val loadedHistory = sanitizeHistory(session.history())
             if (!hasOverride &&
                 (session.model.provider != fallbackConfig.providerId || session.model.id != fallbackConfig.modelId)
             ) {
@@ -594,7 +782,7 @@ class SuperThreadEngine(
                 promptGate.complete(Unit)
                 val finishedAt = clock()
                 val committed = try {
-                    currentHandle.history()
+                    sanitizeHistory(currentHandle.history())
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -643,6 +831,7 @@ class SuperThreadEngine(
                     scope.launch { _events.emit(terminalEvent) }
                 }
                 _events.tryEmit(RuntimeEvent.ActivityChanged(runId, null))
+                _dirty.tryEmit(Unit)
                 scheduleIdleMemoryDebounce(currentHandle)
             }
         }
@@ -663,7 +852,7 @@ class SuperThreadEngine(
             }
 
             is SessionEvent.CompactionFinished -> {
-                val committed = runCatching { session.history() }.getOrNull() ?: return
+                val committed = runCatching { sanitizeHistory(session.history()) }.getOrNull() ?: return
                 val updatedUsage = runCatching { session.usage() }.getOrNull()
                 mutex.withLock {
                     committedMessages = committed
@@ -672,6 +861,7 @@ class SuperThreadEngine(
                 if (updatedUsage != null) {
                     _state.update { it.copy(usage = updatedUsage) }
                 }
+                _dirty.tryEmit(Unit)
             }
 
             is SessionEvent.AgentEventReceived -> onAgentEvent(event.event)
@@ -968,7 +1158,12 @@ class SuperThreadEngine(
             "super_role",
             wrapPromptSection(
                 "super_role",
-                superRoleInstructions(maxSlotsProvider().coerceAtLeast(1), platformProfile),
+                superRoleInstructions(
+                    maxSlotsPerBot = maxSlotsProvider().coerceAtLeast(1),
+                    profile = platformProfile,
+                    multiDevice = multiDeviceModeProvider(),
+                    hostDeviceName = hostDeviceNameProvider(),
+                ),
             ),
         )
         put("available_bots", wrapPromptSection("available_bots", formatAvailableBots(currentBlueprints)))
@@ -1012,8 +1207,14 @@ class SuperThreadEngine(
             }.joinToString(", ")
             return "No assistants are enabled in the team yet. Handle $directList directly, or ask the user to enable team assistants."
         }
+        val selfDeviceId = selfDeviceIdProvider().trim().ifEmpty { SuperRuntime.DEFAULT_LOCAL_DEVICE_ID }
         return enabled.joinToString("\n\n") { bot ->
-            val deviceLabel = if (bot.isRemote) "${bot.deviceName} (${bot.deviceId})" else localDeviceLabel
+            val devName = bot.deviceName.ifBlank { bot.deviceId }
+            val deviceLabel = if (bot.isOnDevice(selfDeviceId)) {
+                "$devName (${bot.deviceId}, host)"
+            } else {
+                "$devName (${bot.deviceId})"
+            }
             val caps = buildList {
                 if (bot.capabilities.skills.isNotEmpty()) {
                     add("skills=${bot.capabilities.skills.take(MAX_CAP_ITEMS).joinToString(",")}")
@@ -1095,9 +1296,30 @@ class SuperThreadEngine(
             "worker",
         )
 
+        private val CALLER_HEADER_REGEX = Regex("^\\[super_caller [^\\]]+\\]\\n?")
+
+        private fun formatCallerPrompt(cleanText: String, caller: SuperCallerContext?): String {
+            if (caller == null || caller.deviceId.isBlank()) return cleanText
+            val safeName = caller.deviceName.replace("\"", "'").replace("]", ")").trim().ifEmpty { caller.deviceId }
+            val safePlatform = caller.platform.replace("\"", "'").replace("]", ")").trim().ifEmpty { "unknown" }
+            val header = """[super_caller device="$safeName" platform="$safePlatform" id="${caller.deviceId}"]"""
+            return if (cleanText.isEmpty()) header else "$header\n$cleanText"
+        }
+
+        fun sanitizeHistory(messages: List<AssistantMessage>): List<AssistantMessage> =
+            messages.map { msg ->
+                if (msg.role == AssistantRole.USER && msg.text.startsWith("[super_caller ")) {
+                    msg.copy(text = msg.text.replaceFirst(CALLER_HEADER_REGEX, ""))
+                } else {
+                    msg
+                }
+            }
+
         private fun superRoleInstructions(
             maxSlotsPerBot: Int,
             profile: SuperPlatformProfile = SuperPlatformProfile(),
+            multiDevice: Boolean = false,
+            hostDeviceName: String = "",
         ): String {
             val directCapabilities = buildList {
                 add("personal memory (search/inspect/read archive and async memory_dispatch)")
@@ -1115,8 +1337,14 @@ class SuperThreadEngine(
                 add("tasks targeting another device")
             }.joinToString(", ")
             val deviceLocation = if (profile.isDesktop) "the local computer's" else "the phone's"
+            val identityLine = if (multiDevice) {
+                val hostDesc = hostDeviceName.takeIf { it.isNotBlank() } ?: profile.deviceNoun
+                "You are Super PI, the user's single unified Personal Agent & Task Router across all connected devices (currently hosted on $hostDesc). When a user message starts with [super_caller device=\"...\" platform=\"...\" id=\"...\"], the user is currently typing from that device—treat references like 'this phone' / 'this device' / 'here' as referring to that caller device and delegate device-specific actions to a bot on that device via the worker tool."
+            } else {
+                "You are Super PI, the user's single persistent Personal Agent & Task Router on ${profile.deviceNoun}."
+            }
             return """
-            You are Super PI, the user's single persistent Personal Agent & Task Router on ${profile.deviceNoun}.
+            $identityLine
             - Respond quickly and naturally. Handle light conversation, $directCapabilities directly without delegating.
             - You also have read-only local query tools (read, ls, grep, find) with explicit absolute paths to inspect $deviceLocation files and environment before answering or delegating. Do not fabricate file edits or shell outputs—delegate $delegateCapabilities to a suitable whitelisted bot from <available_bots> using the worker tool.
             - Use worker(action=list) whenever you need to discover existing persistent worker slots and their ids after conversation resets, compaction, or between tasks.
