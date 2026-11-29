@@ -63,7 +63,7 @@ describe('relay config environment compatibility', () => {
     const config = loadConfig({})
     expect(config.host).toBe('0.0.0.0')
     expect(config.port).toBe(8443)
-    expect(config.dataDir.endsWith('/data/')).toBe(true)
+    expect(config.dataDir.replace(/\\/g, '/').endsWith('/data/')).toBe(true)
     expect(config.certPath).toBeNull()
     expect(config.keyPath).toBeNull()
   })

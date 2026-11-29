@@ -1,6 +1,7 @@
 appId: io.github.sadami3066.sora.desktop
 productName: Sora
 copyright: Copyright © 2026 Sora Contributors
+artifactName: "Sora-${version}-${arch}.${ext}"
 directories:
   output: release
 files:
