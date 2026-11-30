@@ -20,7 +20,9 @@ protocols:
     schemes:
       - sora
 linux:
+  executableName: sora
   maintainer: "Sora Contributors <sora@users.noreply.github.com>"
+  syncDesktopName: true
   icon: assets/icons/icon.png
   category: Development
   mimeTypes:
