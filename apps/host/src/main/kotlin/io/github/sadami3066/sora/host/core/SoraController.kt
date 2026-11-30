@@ -166,6 +166,9 @@ class SoraController(
     val oauthCredentialStore = OAuthCredentialStore(secretStore)
     val credentials = SdkCredentialStore(apiKeyStore, oauthCredentialStore, scope)
     private val httpClient: OkHttpClient = defaultClient()
+        .newBuilder()
+        .readTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
     internal val sharedHttpClient: OkHttpClient get() = httpClient
     val httpTransport = okHttpTransport(httpClient)
     private val cardJson = Json { ignoreUnknownKeys = true }
@@ -237,9 +240,10 @@ class SoraController(
     private val sessionMetaKvStore = JsonFileKeyValueStore(paths.sessionMetaFile)
     val sessionMetaStore = SessionMetaStore(sessionMetaKvStore)
     val sessionCatalog = SessionCatalog(paths.homeDir, sessionMetaStore)
+    private val stateDir: File = File(paths.homeDir, "state")
     val questionCenter = QuestionCenter(QuestionPersistence(paths.homeDir))
-    val toolApprovalCenter = ToolApprovalCenter()
-    val goalService = GoalService()
+    val toolApprovalCenter = ToolApprovalCenter(directory = stateDir)
+    val goalService = GoalService(directory = stateDir)
     val worktreeManager = WorktreeManager(File(paths.homeDir, "worktrees"))
     val checkpointStore = ShadowCheckpointStore(File(paths.homeDir, "checkpoints"))
     val ptySessionManager = PtySessionManager()
@@ -389,6 +393,18 @@ class SoraController(
     private val _settingsChangedBridge = MutableSharedFlow<String>(extraBufferCapacity = 32)
     val settingsChangedFlow: SharedFlow<String> = _settingsChangedBridge.asSharedFlow()
 
+    private val _botsChangedBridge = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val botsChangedFlow: SharedFlow<String> = _botsChangedBridge.asSharedFlow()
+
+    private val _superApprovalsBridge = MutableStateFlow<List<io.github.sadami3066.sora.runtime.PendingToolApproval>>(emptyList())
+    val superApprovalsFlow: StateFlow<List<io.github.sadami3066.sora.runtime.PendingToolApproval>> = _superApprovalsBridge.asStateFlow()
+
+    @Volatile
+    var activeSseSubscriberCheck: () -> Boolean = { true }
+
+    @Volatile
+    private var localSuperThreadEngine: SuperThreadEngine? = null
+
     private val _sessionUpdatedBridge = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val sessionUpdatedFlow: SharedFlow<String> = _sessionUpdatedBridge.asSharedFlow()
 
@@ -397,6 +413,10 @@ class SoraController(
 
     fun notifySettingsChanged(tag: String = "settings") {
         _settingsChangedBridge.tryEmit(tag)
+    }
+
+    fun notifyBotsChanged(tag: String = "bots") {
+        _botsChangedBridge.tryEmit(tag)
     }
 
     suspend fun emitSessionUpdated(sessionId: String) {
@@ -514,11 +534,13 @@ class SoraController(
                 toolApprovalCenter.clearSessionGrants(sessionId)
                 if (jobRegistryLazy.isInitialized()) jobRegistry.clearSession(sessionId)
                 scope.launch { goalService.clearSession(sessionId) }
+                scope.launch { worktreeManager.clearSessionId(sessionId) }
             },
             sessionArchived = { sessionId ->
                 toolApprovalCenter.cancelForSession(sessionId)
                 toolApprovalCenter.clearSessionGrants(sessionId)
                 if (jobRegistryLazy.isInitialized()) jobRegistry.clearSession(sessionId)
+                scope.launch { goalService.pauseOnStop(sessionId) }
             },
             runLedger = RunLedger(paths.tasksDir),
             keepHandleAlive = { sessionId ->
@@ -546,6 +568,14 @@ class SoraController(
             extraVisibleCwds = {
                 worktreeManager.listAll().map { it.worktreePath }
             },
+            hasRunningWakeableJobs = { sessionId ->
+                jobRegistryLazy.isInitialized() && jobRegistry.hasRunningWakeableJobs(sessionId)
+            },
+            willAutoRetryFailure = { _, message ->
+                settingsStore.current().autoRetry &&
+                    !message.isNullOrBlank() &&
+                    HostAutoRetryController.isTransientFailure(message)
+            },
         )
     }
     val runtimeHost: AgentRuntimeHost by runtimeHostLazy
@@ -561,6 +591,7 @@ class SoraController(
             wakeEnabled = { settingsStore.current().backgroundJobWake },
             runnerFactory = { cwd -> PcJobRunner(hostEnvironmentProvider, cwd) },
             maxRunningPerSession = { 6 },
+            directory = File(stateDir, "jobs"),
         )
     }
     val jobRegistry: JobRegistry by jobRegistryLazy
@@ -576,6 +607,7 @@ class SoraController(
             wakeEnabled = { settingsStore.current().superMode.workerJobWake },
             runnerFactory = { cwd -> PcJobRunner(hostEnvironmentProvider, cwd) },
             maxRunningPerSession = { 6 },
+            directory = File(stateDir, "worker-jobs"),
         )
     }
     private val workerJobRegistry: JobRegistry by workerJobRegistryLazy
@@ -594,6 +626,11 @@ class SoraController(
         AppToolContext(
             questionCenter = questionCenter,
             extraToolFactories = listOf({ _, binding -> builtInTools(binding) }),
+            jobRegistryProvider = { jobRegistry },
+            goalServiceProvider = { goalService },
+            isBaseToolEnabled = { binding, toolName ->
+                resolvePolicyForCwdSync(binding.current()?.cwd).first.isBaseToolEnabled(toolName)
+            },
         )
     }
 
@@ -630,13 +667,33 @@ class SoraController(
                     sharedStorage = { false },
                     excludedSkills = exclusions.skills,
                     excludedMcpServers = exclusions.mcpServers,
+                    excludedSkillsProvider = {
+                        val latestPolicy = resolvePolicyForCwdSync(spec.cwd.absolutePath).first
+                        exclusionsForCwd(
+                            spec.cwd.absolutePath,
+                            latestPolicy,
+                            settingsStore.current().disabledExtensions.toSet(),
+                        ).skills
+                    },
+                    excludedMcpServersProvider = {
+                        val latestPolicy = resolvePolicyForCwdSync(spec.cwd.absolutePath).first
+                        exclusionsForCwd(
+                            spec.cwd.absolutePath,
+                            latestPolicy,
+                            settingsStore.current().disabledExtensions.toSet(),
+                        ).mcpServers
+                    },
                     toolContext = toolContext,
                     supportsChatDelivery = true,
                     memory = memoryStore,
-                    memoryScope = { workerMemoryScope },
+                    memoryScope = {
+                        val latestScope = resolvePolicyForCwdSync(spec.cwd.absolutePath).first.effectiveMemoryScope()
+                        if (latestScope == MemoryAccessScope.OFF) MemoryAccessScope.OFF else MemoryAccessScope.WORK_ONLY
+                    },
                     compactionSettingsProvider = { currentWorkerCompactionSettings() },
                     promptResourceCwd = spec.cwd.absolutePath.toPath(),
                     captureMemoryOnClose = false,
+                    enableReadOnlyQueryTools = true,
                     extraSkillDirs = externalSkillDirs,
                     toolInterceptor = { tool, binding ->
                         ToolPermissionGuard.wrapTool(
@@ -682,6 +739,7 @@ class SoraController(
         )
     }
     val localWorkerPool: LocalWorkerPool by localWorkerPoolLazy
+    val isLocalWorkerPoolInitialized: Boolean get() = localWorkerPoolLazy.isInitialized()
 
     private val localSuperOrchestratorLazy: Lazy<SuperOrchestrator> = lazy {
         SuperOrchestrator(
@@ -713,6 +771,9 @@ class SoraController(
                         ),
                     )
                 }
+                if (localWorkerPoolLazy.isInitialized()) {
+                    runCatching { localWorkerPool.onSettingsChanged() }
+                }
                 if (remoteWorkerClientLazy.isInitialized()) {
                     runCatching { remoteWorkerClient.onSettingsChanged() }
                 }
@@ -741,7 +802,12 @@ class SoraController(
                         workerGateway = gateway,
                         cardExists = cardExists,
                         artifactResolver = artifactResolver,
-                        compactionSettingsProvider = { currentWorkerCompactionSettings() },
+                        compactionSettingsProvider = {
+                            CompactionSettings(
+                                enabled = true,
+                                triggerRatio = settingsStore.current().compactionTriggerPercent / 100.0,
+                            )
+                        },
                         hostEnvironment = hostEnvironmentProvider,
                         sharedStorage = { false },
                         timerFactory = { service, binding ->
@@ -789,7 +855,7 @@ class SoraController(
                         else settingsStore.current().deviceName
                     },
                     selfDeviceIdProvider = ::currentSelfDeviceId,
-                )
+                ).also { localSuperThreadEngine = it }
             },
         )
     }
@@ -877,6 +943,11 @@ class SoraController(
                     }
                 }
             }
+            scope.launch {
+                orch.pendingWorkerToolApprovals.collect { list ->
+                    _superApprovalsBridge.value = list
+                }
+            }
         }
     }
     val superOrchestrator: io.github.sadami3066.sora.remote.UnifiedSuperRuntime by superOrchestratorLazy
@@ -928,17 +999,24 @@ class SoraController(
                     miniappToolsSupported = false,
                     browserToolsSupported = true,
                     browserToolsReady = desktopBrowserBridge.isAvailable(),
+                    availableBaseTools = io.github.sadami3066.sora.runtime.BaseToolCatalog.availableFor(
+                        platform = io.github.sadami3066.sora.runtime.BaseToolPlatform.DESKTOP,
+                    ),
                 )
             },
             slashCommands = { cwd ->
-                val resolvedCwd = cwd.ifBlank { paths.defaultWorkspaceDir.absolutePath }
+                val resolvedCwd = resolveOwnerCwd(cwd) ?: paths.defaultWorkspaceDir.absolutePath
                 val disabled = settingsStore.current().disabledExtensions.toSet()
+                val (policy, _) = resolvePolicyForCwdSync(resolvedCwd)
                 val ext = extensionRegistry.snapshot(resolvedCwd)
+                val enabledSkills = policy.enabledSkills(ext.skills.map { it.name }.toSet())
                 buildList {
                     add(RemoteCommandSpec("compact", "Compact conversation", "builtin"))
-                    ext.skills.filterNot { "skill:${it.name}" in disabled }.forEach { skill ->
-                        add(RemoteCommandSpec("skill:${skill.name}", skill.description, "skill"))
-                    }
+                    ext.skills
+                        .filter { it.name in enabledSkills && "skill:${it.name}" !in disabled }
+                        .forEach { skill ->
+                            add(RemoteCommandSpec("skill:${skill.name}", skill.description, "skill"))
+                        }
                     ext.prompts.filterNot { "prompt:${it.name}" in disabled }.forEach { prompt ->
                         add(RemoteCommandSpec(prompt.name, prompt.description, "prompt"))
                     }
@@ -1053,7 +1131,11 @@ class SoraController(
                 val removed = previousLocalBots.values.filter { !it.isHome && it.id !in currentIds }
                 previousLocalBots = currentBots.associateBy { it.id }
                 for (ws in removed) {
-                    runCatching { botRegistry.policyStore.update(ws.cwd, WorkspaceToolPolicy()) }
+                    runCatching { botRegistry.policyStore.update(ws.cwd, WorkspaceToolPolicy(), emitCwdChange = false) }
+                    runCatching { worktreeManager.removeAllForBot(ws.id) }
+                    if (localWorkerPoolLazy.isInitialized()) {
+                        runCatching { localWorkerPool.removeAllForBot(ws.id) }
+                    }
                     if (superOrchestratorLazy.isInitialized()) {
                         runCatching {
                             superOrchestrator.setBotEnabledInSuper(
@@ -1064,6 +1146,7 @@ class SoraController(
                     }
                 }
                 _relayDevicesChangedBridge.tryEmit("local_bots")
+                notifyBotsChanged("local_bots")
                 if (superOrchestratorLazy.isInitialized()) {
                     runCatching { superOrchestrator.refreshBlueprints() }
                 }
@@ -1121,6 +1204,22 @@ class SoraController(
                 }
             }
         }
+        scope.launch {
+            goalService.terminalEvents.collect { evt ->
+                val summary = when {
+                    evt.completed -> "目标已完成：${evt.objective}"
+                    evt.blockedReason == GoalService.ROUND_LIMIT_REASON -> "目标已达轮次上限：${evt.objective}"
+                    !evt.blockedReason.isNullOrBlank() -> "目标等待处理（${evt.blockedReason}）：${evt.objective}"
+                    else -> evt.objective
+                }
+                inboxStore.record(
+                    source = "goal",
+                    title = if (evt.completed) "目标已完成" else "目标已暂停",
+                    summary = summary.take(240),
+                    sessionId = evt.sessionId,
+                )
+            }
+        }
         relayLive.start()
         relayMemorySync.start()
         consolidationTickerJob = scope.launch {
@@ -1135,6 +1234,18 @@ class SoraController(
         }
     }
 
+    suspend fun onSystemWake() {
+        if (relayLiveLazy.isInitialized()) {
+            runCatching { relayLive.reconnectNow(forceCycle = true) }
+        }
+        if (timerServiceLazy.isInitialized()) {
+            runCatching { timerService.onSystemWake() }
+        }
+        if (superOrchestratorLazy.isInitialized()) {
+            runCatching { superOrchestrator.refreshBlueprints() }
+        }
+    }
+
     suspend fun reloadAll() {
         settingsStore.reload()
         botRegistry.reload()
@@ -1145,13 +1256,23 @@ class SoraController(
         customProviderStore.reload()
         extensionRegistry.reload()
         providerCatalog.updateCustomProviders(customProviderStore.entries.value.map { it.toProviderConfig() })
+        val customProviders = providerCatalog.customSdkProviders()
         credentials.preloadAll()
         ensureConfiguredDefaultModel()
         val relId = relayStore.read()?.deviceId
         cachedRelayDeviceId = relId
         cachedDeviceId = relId ?: installationId.get()
         if (runtimeHostLazy.isInitialized()) {
+            runtimeHost.syncCustomProviders(customProviders)
             runtimeHost.reconfigure()
+        }
+        if (localWorkerPoolLazy.isInitialized()) {
+            localWorkerPool.syncCustomProviders(customProviders)
+            localWorkerPool.invalidateBot(null)
+        }
+        localSuperThreadEngine?.let { engine ->
+            engine.syncCustomProviders(customProviders)
+            engine.reconfigure()
         }
         if (relayLiveLazy.isInitialized()) {
             relayLive.refreshBots()
@@ -1160,6 +1281,8 @@ class SoraController(
             runCatching { superOrchestrator.refreshBlueprints() }
             runCatching { superOrchestrator.syncDefaultModel(settingsStore.read()) }
         }
+        notifySettingsChanged("reload")
+        notifyBotsChanged("reload")
     }
 
     fun configuredProviderIds(): Set<String> {
@@ -1180,11 +1303,18 @@ class SoraController(
         val space = body.indexOf(' ')
         val commandName = if (space < 0) body else body.substring(0, space)
         val args = if (space < 0) "" else body.substring(space + 1).trim()
+        val effectiveCwd = resolveOwnerCwd(cwd)?.takeIf { it.isNotBlank() }
+            ?: paths.defaultWorkspaceDir.absolutePath
+        val disabled = settingsStore.current().disabledExtensions.toSet()
         if (commandName.startsWith("skill:")) {
             val skillName = commandName.removePrefix("skill:")
-            val expansion = skillCatalog.expand(cwd.ifBlank { paths.defaultWorkspaceDir.absolutePath }, skillName, args)
+            if ("skill:$skillName" in disabled) return rawText
+            val (policy, _) = resolvePolicyForCwdSync(effectiveCwd)
+            if (skillName !in policy.enabledSkills(setOf(skillName))) return rawText
+            val expansion = skillCatalog.expand(effectiveCwd, skillName, args)
             if (expansion != null) return expansion.prompt
         }
+        if ("prompt:$commandName" in disabled) return rawText
         extensionRegistry.findPromptTemplate(commandName)?.let { template ->
             return template.render(args)
         }
@@ -1201,14 +1331,10 @@ class SoraController(
         if (relayLiveLazy.isInitialized()) runCatching { relayLive.stop() }
         if (timerServiceLazy.isInitialized()) runCatching { timerService.stop() }
         if (jobRegistryLazy.isInitialized()) {
-            runCatching {
-                jobRegistry.jobs.value.map { it.sessionId }.distinct().forEach { jobRegistry.clearSession(it) }
-            }
+            runCatching { jobRegistry.stopAllRunning() }
         }
         if (workerJobRegistryLazy.isInitialized()) {
-            runCatching {
-                workerJobRegistry.jobs.value.map { it.sessionId }.distinct().forEach { workerJobRegistry.clearSession(it) }
-            }
+            runCatching { workerJobRegistry.stopAllRunning() }
         }
         if (superOrchestratorLazy.isInitialized()) {
             runCatching { superOrchestrator.abortSuper() }
@@ -1252,13 +1378,14 @@ class SoraController(
     }
 
     private suspend fun buildLocalEngine(cwd: File): PiSessionEngine {
-        val resolved = botRegistry.resolveForCwd(cwd)
+        val ownerCwd = resolveOwnerCwd(cwd.absolutePath) ?: cwd.absolutePath
+        val resolved = botRegistry.resolveForCwd(File(ownerCwd))
         val botIdForPermission = resolved.workspace?.id
             ?: worktreeManager.listAll()
                 .firstOrNull { paths.normalizePath(it.worktreePath) == paths.normalizePath(cwd.absolutePath) }
                 ?.botId
         val disabledExt = settingsStore.current().disabledExtensions.toSet()
-        val exclusions = exclusionsForCwd(cwd.absolutePath, resolved.policy, disabledExt)
+        val exclusions = exclusionsForCwd(ownerCwd, resolved.policy, disabledExt)
         return PiSessionEngine(
             workspace = cwd,
             agentDir = paths.homeDir,
@@ -1270,10 +1397,27 @@ class SoraController(
             sharedStorage = { false },
             excludedSkills = exclusions.skills,
             excludedMcpServers = exclusions.mcpServers,
+            excludedSkillsProvider = {
+                val latestPolicy = resolvePolicyForCwdSync(ownerCwd).first
+                exclusionsForCwd(
+                    ownerCwd,
+                    latestPolicy,
+                    settingsStore.current().disabledExtensions.toSet(),
+                ).skills
+            },
+            excludedMcpServersProvider = {
+                val latestPolicy = resolvePolicyForCwdSync(ownerCwd).first
+                exclusionsForCwd(
+                    ownerCwd,
+                    latestPolicy,
+                    settingsStore.current().disabledExtensions.toSet(),
+                ).mcpServers
+            },
             toolContext = appToolContext,
             memory = memoryStore,
-            memoryScope = { resolved.policy.effectiveMemoryScope() },
+            memoryScope = { resolvePolicyForCwdSync(ownerCwd).first.effectiveMemoryScope() },
             awaitMemoryReady = { memoryAgentService.awaitHighPriority(1_500L) },
+            enableReadOnlyQueryTools = true,
             hooks = RuntimeHooks(
                 onSessionBound = {
                     memoryAgentService.launchConsolidationIfDue()
@@ -1292,6 +1436,11 @@ class SoraController(
                     workspaceRoot = cwd,
                     modeProvider = { permissionModeForBot(botIdForPermission) },
                     toolApprovalCenter = toolApprovalCenter,
+                    canPromptInteractively = { sid ->
+                        !(relayLiveLazy.isInitialized() &&
+                            relayLive.isRemoteControlledSession(sid) &&
+                            !activeSseSubscriberCheck())
+                    },
                 )
             },
         )
@@ -1302,8 +1451,29 @@ class SoraController(
     fun isDesktopBrowserReady(): Boolean = desktopBrowserBridge.isAvailable()
 
     private fun isBrowserToolAllowedForCwd(cwd: String?): Boolean {
-        val (policy, _) = botRegistry.resolvePolicySync(cwd)
+        val (policy, _) = resolvePolicyForCwdSync(cwd)
         return policy.effectiveBrowserTools(defaultEnabled = true)
+    }
+
+    fun resolveOwnerCwd(cwd: String?): String? {
+        val clean = cwd?.takeIf { it.isNotBlank() } ?: return null
+        val norm = runCatching { paths.normalizePath(clean) }.getOrDefault(clean)
+        val wt = worktreeManager.listCached()
+            .firstOrNull { runCatching { paths.normalizePath(it.worktreePath) }.getOrNull() == norm }
+        if (wt != null) {
+            return botRegistry.findCachedBotById(wt.botId)?.cwd ?: clean
+        }
+        return clean
+    }
+
+    fun resolvePolicyForCwdSync(cwd: String?): Pair<WorkspaceToolPolicy, Boolean> =
+        botRegistry.resolvePolicySync(resolveOwnerCwd(cwd))
+
+    fun cwdsForLocalBot(bot: io.github.sadami3066.sora.runtime.RuntimeWorkspace): Set<String> = buildSet {
+        add(paths.normalizePath(bot.cwd))
+        worktreeManager.listCached()
+            .filter { it.botId == bot.id }
+            .forEach { wt -> add(paths.normalizePath(wt.worktreePath)) }
     }
 
     private suspend fun isBrowserAutoApproveForCwd(cwd: String?): Boolean {
@@ -1317,24 +1487,29 @@ class SoraController(
     }
 
     private fun builtInTools(binding: SessionBinding): List<CodingTool> = buildList {
-        add(
-            presentTool(
-                miniappLookup = miniappLookup(miniappStore),
-                session = { binding.current() },
-                cardExists = { cardId -> binding.hasCardToolResult(cardId) },
-            ),
-        )
-        add(
-            todoWriteTool(
-                sessionId = { binding.current()?.sessionId },
-                post = { sid, type, payload, text ->
-                    runtimeHost.postPluginMessage(sid, type, payload, text, display = true)
-                },
-            ),
-        )
+        val (policy, _) = resolvePolicyForCwdSync(binding.current()?.cwd)
+        if (policy.isBaseToolEnabled("present")) {
+            add(
+                presentTool(
+                    miniappLookup = miniappLookup(miniappStore),
+                    session = { binding.current() },
+                    cardExists = { cardId -> binding.hasCardToolResult(cardId) },
+                ),
+            )
+        }
+        if (policy.isBaseToolEnabled("todo_write")) {
+            add(
+                todoWriteTool(
+                    sessionId = { binding.current()?.sessionId },
+                    post = { sid, type, payload, text ->
+                        runtimeHost.postPluginMessage(sid, type, payload, text, display = true)
+                    },
+                ),
+            )
+        }
         val disabled = settingsStore.current().disabledExtensions.toSet()
         if ("builtin:web" !in disabled) {
-            addAll(webTools(webProvider))
+            addAll(webTools(webProvider).filter { policy.isBaseToolEnabled(it.name) })
             addAll(
                 desktopBrowserTools(
                     bridge = desktopBrowserBridge,
@@ -1346,9 +1521,23 @@ class SoraController(
             )
         }
         if ("builtin:planning" !in disabled) {
-            addAll(goalTools(binding, goalService))
-            addAll(jobTools(binding, jobRegistry))
-            addAll(timerTools(timerService, binding, hasCalendarTool = false))
+            if (policy.isBaseToolEnabled("goal")) {
+                addAll(
+                    goalTools(
+                        binding = binding,
+                        service = goalService,
+                        runningJobsCount = { sid ->
+                            if (jobRegistryLazy.isInitialized()) jobRegistry.runningSnapshots(sid).size else 0
+                        },
+                    ),
+                )
+            }
+            if (policy.isBaseToolEnabled("job")) {
+                addAll(jobTools(binding, jobRegistry))
+            }
+            if (policy.isBaseToolEnabled("timer")) {
+                addAll(timerTools(timerService, binding, hasCalendarTool = false))
+            }
         }
         if ("builtin:memory" !in disabled) {
             addAll(
@@ -1356,11 +1545,11 @@ class SoraController(
                     store = memoryStore,
                     agentService = memoryAgentService,
                     scope = {
-                        botRegistry.resolvePolicySync(binding.current()?.cwd).first.effectiveMemoryScope()
+                        resolvePolicyForCwdSync(binding.current()?.cwd).first.effectiveMemoryScope()
                     },
                     allowDispatch = {
-                        val (policy, isHome) = botRegistry.resolvePolicySync(binding.current()?.cwd)
-                        policy.effectiveMemoryDispatch(isHome)
+                        val (p, isHome) = resolvePolicyForCwdSync(binding.current()?.cwd)
+                        p.effectiveMemoryDispatch(isHome)
                     },
                     sessionId = { binding.current()?.sessionId },
                     isSessionExcluded = ::isSessionMemoryDisabled,
@@ -1389,30 +1578,43 @@ class SoraController(
         }
         return AppToolContext(
             questionCenter = approvalCenter,
+            jobRegistryProvider = { workerJobRegistry },
+            isBaseToolEnabled = { _, toolName ->
+                resolvePolicyForCwdSync(botCwd).first.isBaseToolEnabled(toolName)
+            },
             extraToolFactories = listOf(
                 { _, binding ->
+                    val (policy, _) = resolvePolicyForCwdSync(botCwd)
                     buildList {
-                        add(
-                            presentTool(
-                                miniappLookup = miniappLookup(miniappStore),
-                                session = { binding.current() },
-                                cardExists = { cardId -> binding.hasCardToolResult(cardId) },
-                            ),
-                        )
-                        add(
-                            todoWriteTool(
-                                sessionId = { binding.current()?.sessionId },
-                                post = { sid, type, payload, text ->
-                                    localWorkerPool.postCustomMessage(sid, type, payload, text)
-                                },
-                            ),
-                        )
+                        if (policy.isBaseToolEnabled("present")) {
+                            add(
+                                presentTool(
+                                    miniappLookup = miniappLookup(miniappStore),
+                                    session = { binding.current() },
+                                    cardExists = { cardId -> binding.hasCardToolResult(cardId) },
+                                ),
+                            )
+                        }
+                        if (policy.isBaseToolEnabled("todo_write")) {
+                            add(
+                                todoWriteTool(
+                                    sessionId = { binding.current()?.sessionId },
+                                    post = { sid, type, payload, text ->
+                                        localWorkerPool.postCustomMessage(sid, type, payload, text)
+                                    },
+                                ),
+                            )
+                        }
                         if ("builtin:planning" !in disabledExtensions) {
-                            addAll(timerTools(timerService, workerTimerBinding, hasCalendarTool = false))
-                            addAll(jobTools(binding, workerJobRegistry))
+                            if (policy.isBaseToolEnabled("timer")) {
+                                addAll(timerTools(timerService, workerTimerBinding, hasCalendarTool = false))
+                            }
+                            if (policy.isBaseToolEnabled("job")) {
+                                addAll(jobTools(binding, workerJobRegistry))
+                            }
                         }
                         if ("builtin:web" !in disabledExtensions) {
-                            addAll(webTools(webProvider))
+                            addAll(webTools(webProvider).filter { policy.isBaseToolEnabled(it.name) })
                             addAll(
                                 desktopBrowserTools(
                                     bridge = desktopBrowserBridge,
@@ -1727,6 +1929,7 @@ class SoraController(
                     memoryDispatch = caps?.memoryDispatch ?: false,
                     memoryScope = caps?.memoryScope?.let { MemoryAccessScope.fromWire(it) }
                         ?: MemoryAccessScope.PERSONAL,
+                    disabledBaseTools = caps?.disabledBaseTools.orEmpty(),
                 ),
                 supportsSuperWorker = supportsWorker,
                 enabledInSuper = superTaskStore.isBotEnabled(canonicalRef, selfId),
@@ -1766,6 +1969,7 @@ class SoraController(
                         resolved.policy.effectiveBrowserTools(defaultEnabled = true),
                     memoryDispatch = resolved.policy.effectiveMemoryDispatch(ws.isHome),
                     memoryScope = resolved.policy.effectiveMemoryScope(),
+                    disabledBaseTools = resolved.policy.disabledBaseTools.sorted(),
                 ),
                 supportsSuperWorker = true,
                 enabledInSuper = superTaskStore.isBotEnabled(canonicalRef, selfId),
@@ -1856,7 +2060,46 @@ class SoraController(
         }
         if (runtimeHost.isSessionMemoryExcluded(sessionId)) return true
         val cwd = runtimeHost.sessionCwd(sessionId) ?: return false
-        return botRegistry.policyForCwd(cwd).effectiveMemoryScope() == MemoryAccessScope.OFF
+        val ownerCwd = resolveOwnerCwd(cwd) ?: cwd
+        return botRegistry.policyForCwd(ownerCwd).effectiveMemoryScope() == MemoryAccessScope.OFF
+    }
+
+    suspend fun applyPolicyChangeForCwd(changedCwd: String, emitRelaySync: Boolean = true) {
+        val normChanged = runCatching { paths.normalizePath(changedCwd) }.getOrDefault(changedCwd)
+        val bot = botRegistry.listAllBots().firstOrNull {
+            runCatching { paths.normalizePath(it.cwd) }.getOrDefault(it.cwd) == normChanged
+        }
+        val botCwds = bot?.let { cwdsForLocalBot(it) } ?: setOf(normChanged)
+        val policy = resolvePolicyForCwdSync(changedCwd).first
+        if (!policy.isBaseToolEnabled("goal")) {
+            runCatching {
+                val botSessionIds = runtimeHost.allSessions()
+                    .filter { s -> runCatching { paths.normalizePath(s.cwd) }.getOrNull() in botCwds }
+                    .map { it.id }
+                goalService.pauseSessions(botSessionIds)
+            }
+        }
+        if (runtimeHostLazy.isInitialized()) {
+            runCatching { runtimeHost.reconfigureWorkspace(botCwds) }
+        }
+        if (localWorkerPoolLazy.isInitialized() && bot != null) {
+            runCatching { localWorkerPool.invalidateBot(bot.id) }
+        }
+        if (superOrchestratorLazy.isInitialized()) {
+            runCatching { superOrchestrator.refreshBlueprints() }
+        }
+        if (relayLiveLazy.isInitialized()) {
+            relayLive.refreshBots()
+            if (emitRelaySync && bot != null) {
+                relayLive.emitSyncEvent(
+                    io.github.sadami3066.sora.data.relay.RelaySyncEvent(
+                        kind = "capabilities_changed",
+                        botId = bot.id,
+                    ),
+                )
+            }
+        }
+        notifyBotsChanged("policy:${bot?.id ?: "cwd"}")
     }
 
     private suspend fun readMemoryGuidance(): String? = withContext(Dispatchers.IO) {
@@ -1868,6 +2111,11 @@ class SoraController(
     }
 
     private fun startMemoryObservers() {
+        scope.launch {
+            botRegistry.policyStore.cwdChanges.collect { changedCwd ->
+                runCatching { applyPolicyChangeForCwd(changedCwd, emitRelaySync = false) }
+            }
+        }
         memoryEventJob = scope.launch {
             runtimeHost.events.collect { sessionEvent ->
                 when (val event = sessionEvent.event) {

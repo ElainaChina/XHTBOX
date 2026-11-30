@@ -8,12 +8,16 @@ import {
   IconTerminal2,
   IconWorld,
 } from "@tabler/icons-react";
-import { formatAttachmentSize, parseStructuredUserContent } from "../../api/mappers";
+import {
+  formatAttachmentSize,
+  formatExactTimestamp,
+  parseStructuredUserContent,
+} from "../../api/mappers";
 import type { ChatTurn, CustomCardItem, TurnBlock } from "../../api/types";
 import { useI18n } from "../../i18n";
-import { Button, ContextMenu, ContextMenuItem } from "../../ui";
+import { Button, ContextMenu, ContextMenuItem, Tooltip } from "../../ui";
 import { BrandIcon } from "../shared/BrandAssets";
-import { ActivityDisclosure } from "./ActivityDisclosure";
+import { ActivityDisclosure, CollapsibleContent } from "./ActivityDisclosure";
 import { AnsweredAskCard } from "./AskQuestionCard";
 import { MarkdownView } from "./MarkdownView";
 import { PresentCard } from "./PresentCard";
@@ -33,6 +37,7 @@ function SummaryCard({ summary }: { summary: NonNullable<ChatTurn["summary"]> })
       >
         <button
           type="button"
+          aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
           className="flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left transition-colors hover:bg-[var(--pi-hover)]"
         >
@@ -62,14 +67,16 @@ function SummaryCard({ summary }: { summary: NonNullable<ChatTurn["summary"]> })
             }}
           />
         </button>
-        {expanded && summary.text && (
-          <div
-            data-scrollable
-            className="max-h-[240px] overflow-y-auto px-3.5 py-2.5 text-[12.5px]"
-            style={{ borderTop: "0.5px solid var(--pi-hairline)" }}
-          >
-            <MarkdownView content={summary.text} />
-          </div>
+        {summary.text && (
+          <CollapsibleContent open={expanded} nested>
+            <div
+              data-scrollable
+              className="max-h-[240px] overflow-y-auto px-3.5 py-2.5 text-[12.5px]"
+              style={{ borderTop: "0.5px solid var(--pi-hairline)" }}
+            >
+              <MarkdownView content={summary.text} />
+            </div>
+          </CollapsibleContent>
         )}
       </div>
     </div>
@@ -191,6 +198,12 @@ export const TurnItem = memo(function TurnItem({
     }
     return -1;
   }, [turn.blocks]);
+
+  const exactTimestamp = useMemo(() => formatExactTimestamp(turn.timestampMs), [turn.timestampMs]);
+  const isoTimestamp = useMemo(
+    () => (turn.timestampMs && turn.timestampMs > 0 ? new Date(turn.timestampMs).toISOString() : undefined),
+    [turn.timestampMs],
+  );
 
   const structuredUser = useMemo(
     () => (turn.role === "user" ? parseStructuredUserContent(turn.rawText) : null),
@@ -439,11 +452,29 @@ export const TurnItem = memo(function TurnItem({
               </div>
             )}
 
-            {(turn.rawText || (canBranchOrRewind && onRewindTurn && userTurnIndex !== undefined)) && (
+            {(turn.rawText ||
+              turn.timestamp ||
+              (canBranchOrRewind && onRewindTurn && userTurnIndex !== undefined)) && (
               <div
                 className="pi-hover-reveal flex items-center gap-1"
                 style={{ color: "var(--pi-ink-tertiary)" }}
               >
+                {turn.timestamp && (
+                  <Tooltip
+                    content={copied ? "" : exactTimestamp}
+                    side="bottom"
+                    delayDuration={150}
+                    className="tabular-nums"
+                  >
+                    <time
+                      dateTime={isoTimestamp}
+                      tabIndex={exactTimestamp ? 0 : undefined}
+                      className="mr-1 cursor-default rounded px-0.5 text-[11.5px] tabular-nums focus-visible:outline-none"
+                    >
+                      {copied ? t("chat.copied") : turn.timestamp}
+                    </time>
+                  </Tooltip>
+                )}
                 {turn.rawText && (
                   <>
                     <button
@@ -662,7 +693,20 @@ export const TurnItem = memo(function TurnItem({
             </button>
           )}
           {turn.timestamp && (
-            <span className="ml-1.5 text-[11.5px]">{copied ? t("chat.copied") : turn.timestamp}</span>
+            <Tooltip
+              content={copied ? "" : exactTimestamp}
+              side="bottom"
+              delayDuration={150}
+              className="tabular-nums"
+            >
+              <time
+                dateTime={isoTimestamp}
+                tabIndex={exactTimestamp ? 0 : undefined}
+                className="ml-1.5 cursor-default rounded px-0.5 text-[11.5px] tabular-nums focus-visible:outline-none"
+              >
+                {copied ? t("chat.copied") : turn.timestamp}
+              </time>
+            </Tooltip>
           )}
         </div>
       )}

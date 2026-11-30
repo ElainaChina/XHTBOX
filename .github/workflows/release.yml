@@ -1,0 +1,343 @@
+name: Release · Sora (Unified Multi-Platform)
+
+# Pushed semver tags vX.Y.Z build and publish a single unified GitHub Release containing:
+#   - Android signed APK (Sora-X.Y.Z.apk — tracked by Android in-app updater)
+#   - Desktop installers for Linux (AppImage/deb/rpm/tar.gz), Windows (NSIS/Portable),
+#     and macOS (Apple Silicon & Intel dmg/zip — tracked by Desktop updater)
+#   - Standalone JVM Host CLI bundles (sora-host-X.Y.Z-<platform>.tar.gz/.zip)
+#   - Self-hosted Relay tarball + GHCR container image (ghcr.io/<owner>/sora-relay)
+#   - Unified SHA256SUMS.txt
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v0.1.0, must match app versions and release-notes/<tag>.md)
+        required: true
+        type: string
+      notes_file:
+        description: Optional custom release notes path (defaults to release-notes/<tag>.md)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  meta:
+    name: Validate Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      notes: ${{ steps.resolve.outputs.notes }}
+      owner: ${{ steps.resolve.outputs.owner }}
+    steps:
+      - name: Resolve release parameters
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_NOTES: ${{ inputs.notes_file }}
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          NOTES="${INPUT_NOTES:-release-notes/${TAG}.md}"
+          OWNER="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "notes=${NOTES}" >> "$GITHUB_OUTPUT"
+          echo "owner=${OWNER}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve.outputs.tag }}
+
+      - name: Verify version parity & release notes
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+          NOTES_FILE: ${{ steps.resolve.outputs.notes }}
+        run: |
+          grep -q "versionName = \"${VERSION}\"" apps/android/app/build.gradle.kts
+          grep -q "version = \"${VERSION}\"" apps/host/build.gradle.kts
+          node -e "
+            const fs = require('node:fs');
+            for (const p of ['package.json', 'apps/web/package.json', 'apps/desktop/package.json', 'apps/relay/package.json']) {
+              const v = JSON.parse(fs.readFileSync(p, 'utf8')).version;
+              if (v !== process.env.VERSION) {
+                console.error(p + ' version ' + v + ' !== ' + process.env.VERSION);
+                process.exit(1);
+              }
+            }
+          "
+          test -s "$NOTES_FILE"
+
+  android:
+    name: Build Android APK
+    needs: [meta]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-root-directory: .
+
+      - name: Ensure Android SDK 36
+        run: |
+          source apps/android/scripts/env.sh
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          sora_ensure_sdk_components "$SDK_ROOT"
+
+      - name: Run full Android & core checks
+        run: ./apps/android/scripts/check.sh --full
+
+      - name: Upload failure reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android-reports
+          path: |
+            apps/android/*/build/reports/tests
+            apps/android/*/build/reports/lint-results-*
+            core/*/build/reports/tests
+          if-no-files-found: ignore
+
+      - name: Stage signing config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
+            > apps/android/keystore.properties
+
+      - name: Build signed Release APK
+        run: ./scripts/gradlew-locked :apps:android:app:assembleRelease --no-daemon
+
+      - name: Stage Android release artifact
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/upload-android"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk \
+            "$RUNNER_TEMP/upload-android/Sora-${VERSION}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/upload-android/*
+          if-no-files-found: error
+
+  desktop:
+    name: Build Desktop & Host (${{ matrix.target_platform }})
+    needs: [meta]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target_platform: linux-x64
+            builder_args: "--linux AppImage deb rpm tar.gz"
+          - os: windows-latest
+            target_platform: windows-x64
+            builder_args: "--win nsis portable"
+          - os: macos-latest
+            target_platform: macos-arm64
+            builder_args: "--mac dmg zip --arm64"
+          - os: macos-15-intel
+            target_platform: macos-x64
+            builder_args: "--mac dmg zip --x64"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - name: Install Linux RPM packaging tool
+        if: matrix.target_platform == 'linux-x64'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install JS workspace & build Electron app
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @sora/web test
+          pnpm --filter @sora/desktop test
+          pnpm --filter @sora/desktop build
+
+      - name: Package self-contained Host sidecar (jlink)
+        shell: bash
+        run: ./gradlew -Psora.hostOnly=true -Psora.strictBoundaries=true -PsoraTargetPlatform=${{ matrix.target_platform }} :apps:host:packageHostDist --no-daemon
+
+      - name: Stage sidecar into Electron resources
+        shell: bash
+        env:
+          SORA_TARGET_PLATFORM: ${{ matrix.target_platform }}
+        run: pnpm --filter @sora/desktop stage:sidecar
+
+      - name: Build Electron release artifacts
+        shell: bash
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm exec electron-builder ${{ matrix.builder_args }} --publish never
+
+      - name: Collect Desktop & standalone Host artifacts
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          TARGET_PLATFORM: ${{ matrix.target_platform }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/upload-desktop"
+          shopt -s nullglob
+          for f in apps/desktop/release/*.AppImage apps/desktop/release/*.deb apps/desktop/release/*.rpm apps/desktop/release/*.tar.gz apps/desktop/release/*.exe apps/desktop/release/*.dmg apps/desktop/release/*.zip; do
+            cp "$f" "$RUNNER_TEMP/upload-desktop/"
+          done
+          for h in "apps/host/build/distributions/${TARGET_PLATFORM}"/*.tar.gz; do
+            cp "$h" "$RUNNER_TEMP/upload-desktop/sora-host-${VERSION}-${TARGET_PLATFORM}.tar.gz"
+          done
+          for h in "apps/host/build/distributions/${TARGET_PLATFORM}"/*.zip; do
+            cp "$h" "$RUNNER_TEMP/upload-desktop/sora-host-${VERSION}-${TARGET_PLATFORM}.zip"
+          done
+          ls -la "$RUNNER_TEMP/upload-desktop"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ matrix.target_platform }}
+          path: ${{ runner.temp }}/upload-desktop/*
+          if-no-files-found: error
+
+  relay:
+    name: Build Relay Package & GHCR Image
+    needs: [meta]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Verify protocol & relay
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @sora/protocol typecheck
+          pnpm --filter @sora/protocol test
+          pnpm --filter @sora/relay typecheck
+          pnpm --filter @sora/relay test
+
+      - name: Package relay tarball
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/stage/sora-relay-${VERSION}" "$RUNNER_TEMP/upload-relay"
+          STAGE="$RUNNER_TEMP/stage/sora-relay-${VERSION}"
+          cp package.json pnpm-workspace.yaml pnpm-lock.yaml LICENSE "$STAGE/"
+          mkdir -p "$STAGE/apps" "$STAGE/packages"
+          cp -r apps/relay "$STAGE/apps/relay"
+          cp -r packages/protocol "$STAGE/packages/protocol"
+          rm -rf "$STAGE/apps/relay/node_modules" "$STAGE/packages/protocol/node_modules"
+          tar -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/upload-relay/sora-relay-${VERSION}.tar.gz" "sora-relay-${VERSION}"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push container image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/relay/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ needs.meta.outputs.owner }}/sora-relay:${{ needs.meta.outputs.version }}
+            ghcr.io/${{ needs.meta.outputs.owner }}/sora-relay:latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-relay
+          path: ${{ runner.temp }}/upload-relay/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish Unified GitHub Release
+    needs: [meta, android, desktop, relay]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+
+      - name: Generate unified SHA256SUMS.txt
+        run: |
+          cd "$RUNNER_TEMP/release-assets"
+          rm -f SHA256SUMS.txt
+          LC_ALL=C sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.meta.outputs.tag }}
+          NOTES_FILE: ${{ needs.meta.outputs.notes }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$RUNNER_TEMP/release-assets/"* --clobber
+            gh release edit "$TAG_NAME" --latest --draft=false --title "Sora ${TAG_NAME}" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG_NAME" "$RUNNER_TEMP/release-assets/"* \
+              --latest \
+              --title "Sora ${TAG_NAME}" \
+              --notes-file "$NOTES_FILE"
+          fi

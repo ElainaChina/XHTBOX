@@ -117,9 +117,45 @@ class ToolPermissionGuardTest {
             assertTrue(runCatching { wrappedWrite.execute("c1", JsonObject(mapOf("path" to JsonPrimitive("a.txt"))), null, null) }.isFailure)
             assertTrue(runCatching { wrappedJob.execute("c2", JsonObject(mapOf("action" to JsonPrimitive("start"), "command" to JsonPrimitive("echo hi"))), null, null) }.isFailure)
             val listRes = wrappedJob.execute("c3", JsonObject(mapOf("action" to JsonPrimitive("list"))), null, null)
+            val killRes = wrappedJob.execute("c4", JsonObject(mapOf("action" to JsonPrimitive("kill"), "jobId" to JsonPrimitive("job-1"))), null, null)
             assertFalse(listRes.isError == true)
+            assertFalse(killRes.isError == true)
             assertEquals(0, writeCount)
-            assertEquals(1, jobCount)
+            assertEquals(2, jobCount)
+
+            // READ_ONLY blocks mutating timer/goal/browser/mcp while allowing read-only queries
+            val wrappedTimer = ToolPermissionGuard.wrapTool(
+                tool = CodingTool("timer", "t", JsonObject(emptyMap()), "timer") { _, _, _, _ -> textResult("ok") },
+                binding = binding,
+                workspaceRoot = workspace,
+                modeProvider = { mode },
+                toolApprovalCenter = ToolApprovalCenter(),
+            )
+            assertTrue(runCatching { wrappedTimer.execute("t1", JsonObject(mapOf("action" to JsonPrimitive("create"))), null, null) }.isFailure)
+            assertFalse(wrappedTimer.execute("t2", JsonObject(mapOf("action" to JsonPrimitive("list"))), null, null).isError == true)
+
+            val wrappedMcp = ToolPermissionGuard.wrapTool(
+                tool = CodingTool("mcp__github__create_issue", "m", JsonObject(emptyMap()), "m") { _, _, _, _ -> textResult("ok") },
+                binding = binding,
+                workspaceRoot = workspace,
+                modeProvider = { mode },
+                toolApprovalCenter = ToolApprovalCenter(),
+            )
+            assertTrue(runCatching { wrappedMcp.execute("m1", JsonObject(emptyMap()), null, null) }.isFailure)
+
+            // Headless remote-only fail-fast in ASK_COMMANDS
+            mode = PermissionMode.ASK_COMMANDS
+            val headlessBash = ToolPermissionGuard.wrapTool(
+                tool = CodingTool("bash", "b", JsonObject(emptyMap()), "bash") { _, _, _, _ -> textResult("ok") },
+                binding = binding,
+                workspaceRoot = workspace,
+                modeProvider = { mode },
+                toolApprovalCenter = ToolApprovalCenter(),
+                canPromptInteractively = { false },
+            )
+            val failFast = runCatching { headlessBash.execute("b1", JsonObject(mapOf("command" to JsonPrimitive("ls"))), null, null) }
+            assertTrue(failFast.isFailure)
+            assertTrue(failFast.exceptionOrNull()!!.message!!.contains("host computer"))
 
             // FULL_AUTO permits write and job start
             mode = PermissionMode.FULL_AUTO
@@ -128,7 +164,7 @@ class ToolPermissionGuardTest {
             assertFalse(allowedWrite.isError == true)
             assertFalse(allowedJob.isError == true)
             assertEquals(1, writeCount)
-            assertEquals(2, jobCount)
+            assertEquals(3, jobCount)
         } finally {
             workspace.deleteRecursively()
         }

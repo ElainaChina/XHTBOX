@@ -3,6 +3,7 @@ import type {
   AnsweredQuestionEntry,
   AttachmentChip,
   ChatTurn,
+  HostCapabilitiesDeltaDto,
   HostMessageDto,
   HostToolTraceDto,
   HostUsageDto,
@@ -58,6 +59,22 @@ export function formatClockTime(
     minute: "2-digit",
     hour12: false,
   });
+}
+
+export function formatExactTimestamp(ts?: number | null): string {
+  if (!ts || ts <= 0) return "";
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  const pad3 = (n: number) => String(n).padStart(3, "0");
+  const year = date.getFullYear();
+  const month = pad2(date.getMonth() + 1);
+  const day = pad2(date.getDate());
+  const hour = pad2(date.getHours());
+  const minute = pad2(date.getMinutes());
+  const second = pad2(date.getSeconds());
+  const ms = pad3(date.getMilliseconds());
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}.${ms}`;
 }
 
 export function formatRelativeTime(
@@ -434,6 +451,7 @@ export function mapToolDto(dto: HostToolTraceDto, fallbackId: string): ToolTrace
     rawArgs,
     argsText: argsLines,
     output: dto.error ? `${dto.output ?? ""}\n${dto.error}`.trim() : (dto.output ?? ""),
+    images: dto.images && dto.images.length > 0 ? dto.images : undefined,
     status: dto.status === "failed" ? "failed" : dto.status === "running" ? "running" : "done",
     durationMs: dto.durationMs ?? 0,
   };
@@ -451,15 +469,67 @@ function artifactBlockForTool(tool: ToolTraceItem): TurnBlock | null {
   return null;
 }
 
+function formatCapabilitiesDelta(
+  delta: HostCapabilitiesDeltaDto,
+  locale: "zh-CN" | "en",
+): string {
+  const fmtList = (items: string[]) =>
+    items.length > 4
+      ? locale === "en"
+        ? `${items.slice(0, 4).join(", ")} (+${items.length - 4})`
+        : `${items.slice(0, 4).join(", ")} 等 ${items.length} 项`
+      : items.join(", ");
+  const parts: string[] = [];
+  if (delta.toolsAdded?.length) {
+    parts.push(
+      locale === "en"
+        ? `added tools: ${fmtList(delta.toolsAdded)}`
+        : `新增工具：${fmtList(delta.toolsAdded)}`,
+    );
+  }
+  if (delta.toolsRemoved?.length) {
+    parts.push(
+      locale === "en"
+        ? `disabled tools: ${fmtList(delta.toolsRemoved)}`
+        : `停用工具：${fmtList(delta.toolsRemoved)}`,
+    );
+  }
+  if (delta.skillsAdded?.length) {
+    parts.push(
+      locale === "en"
+        ? `added skills: ${fmtList(delta.skillsAdded)}`
+        : `新增技能：${fmtList(delta.skillsAdded)}`,
+    );
+  }
+  if (delta.skillsRemoved?.length) {
+    parts.push(
+      locale === "en"
+        ? `removed skills: ${fmtList(delta.skillsRemoved)}`
+        : `停用技能：${fmtList(delta.skillsRemoved)}`,
+    );
+  }
+  if (parts.length === 0) {
+    return locale === "en" ? "Capabilities updated" : "工具能力已更新";
+  }
+  return locale === "en"
+    ? `Capabilities updated: ${parts.join("; ")}`
+    : `工具能力已更新：${parts.join("；")}`;
+}
+
 export function mapHostMessageToTurn(
   dto: HostMessageDto,
   locale: "zh-CN" | "en" = "zh-CN",
 ): ChatTurn {
   const isUser = dto.role.toLowerCase() === "user";
   const notices: string[] = [];
-  if (dto.notice && dto.notice.trim()) {
+  if (dto.capabilitiesDelta) {
+    notices.push(formatCapabilitiesDelta(dto.capabilitiesDelta, locale));
+  } else if (dto.notice && dto.notice.trim()) {
     notices.push(dto.notice.trim());
   }
+
+  const resolvedTs = dto.finishedAt ?? dto.startedAt;
+  const timestampMs = resolvedTs && resolvedTs > 0 ? resolvedTs : undefined;
 
   if (isUser) {
     const parsed = parseAttachmentBlock(dto.text);
@@ -468,7 +538,8 @@ export function mapHostMessageToTurn(
       runId: dto.runId,
       role: "user",
       rawText: parsed.text,
-      timestamp: formatClockTime(dto.finishedAt ?? dto.startedAt, locale),
+      timestamp: formatClockTime(timestampMs, locale),
+      timestampMs,
       status: "done",
       failed: false,
       notices,
@@ -504,8 +575,12 @@ export function mapHostMessageToTurn(
     } else if (st.kind === "text" && st.text && st.text.trim()) {
       flushActivity();
       blocks.push({ key: `txt-${st.id}-${blocks.length}`, kind: "text", text: st.text });
-    } else if (st.kind === "notice" && st.text && st.text.trim()) {
-      notices.push(st.text.trim());
+    } else if (st.kind === "notice") {
+      if (st.capabilitiesDelta) {
+        notices.push(formatCapabilitiesDelta(st.capabilitiesDelta, locale));
+      } else if (st.text && st.text.trim()) {
+        notices.push(st.text.trim());
+      }
     } else if (st.kind === "custom_card" && (st.payload || st.text)) {
       const cardBlock: TurnBlock = {
         key: `cc-${st.id}-${blocks.length + deferredTodoCards.length}`,
@@ -603,7 +678,8 @@ export function mapHostMessageToTurn(
     runId: dto.runId,
     role: "assistant",
     rawText: dto.text,
-    timestamp: formatClockTime(dto.finishedAt ?? dto.startedAt, locale),
+    timestamp: formatClockTime(timestampMs, locale),
+    timestampMs,
     durationMs,
     status: turnStatus,
     failed: isFailed,

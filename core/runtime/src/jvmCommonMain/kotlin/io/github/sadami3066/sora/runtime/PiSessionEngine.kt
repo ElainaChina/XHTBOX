@@ -85,7 +85,12 @@ class PiSessionEngine(
     private val clock: () -> Long = System::currentTimeMillis,
     private val extraSkillDirs: List<SkillSourceDir> = emptyList(),
     private val toolInterceptor: ((CodingTool, SessionBinding) -> CodingTool)? = null,
+    private val excludedSkillsProvider: (suspend () -> Set<String>)? = null,
+    private val excludedMcpServersProvider: (suspend () -> Set<String>)? = null,
 ) : SessionEngine {
+    private suspend fun currentExcludedSkills(): Set<String> = excludedSkillsProvider?.invoke() ?: excludedSkills
+
+    private suspend fun currentExcludedMcpServers(): Set<String> = excludedMcpServersProvider?.invoke() ?: excludedMcpServers
     val cwd: Path = workspace.absolutePath.toPath()
     val agentDirectory: Path = agentDir.absolutePath.toPath()
     val paths = AgentPaths(cwd, agentDirectory)
@@ -154,6 +159,7 @@ class PiSessionEngine(
         val pinnedMemoryScope = AtomicReference<MemoryAccessScope?>(null)
         val memoryLoaded = AtomicBoolean(false)
         val lastSeenCompactionId = AtomicReference<String?>(null)
+        val lastSeenMemoryChange = AtomicLong(-1L)
         val lastTurnEndedAtMs = AtomicLong(0L)
         fun latestCompactionId(): String? = runCatching {
             created?.sessionManager?.getBranch()?.lastOrNull { it.type == "compaction" }?.id
@@ -173,10 +179,12 @@ class PiSessionEngine(
         suspend fun refreshPinnedMemoryNow() {
             val activeScope = memoryScope()
             val compactionId = latestCompactionId()
+            val changeVersion = memory?.contextInvalidations?.value ?: -1L
             val reloaded = loadMemorySection(activeScope)
             pinnedMemory.set(reloaded)
             pinnedMemoryScope.set(activeScope)
             lastSeenCompactionId.set(compactionId)
+            lastSeenMemoryChange.set(changeVersion)
             lastTurnEndedAtMs.set(0L)
             memoryLoaded.set(true)
         }
@@ -192,17 +200,21 @@ class PiSessionEngine(
                 memoryLoaded.set(false)
                 return emptyMap()
             }
+            val currentMemoryChange = memory?.contextInvalidations?.value ?: -1L
             if (!memoryLoaded.get()) {
                 runCatching { awaitMemoryReady?.invoke() }
                     .onFailure { if (it is CancellationException) throw it }
+                val loadedVersion = memory?.contextInvalidations?.value ?: currentMemoryChange
                 val loaded = loadMemorySection(activeScope)
                 if (memoryLoaded.compareAndSet(false, true)) {
                     lastSeenCompactionId.set(latestCompactionId())
+                    lastSeenMemoryChange.set(loadedVersion)
                     pinnedMemory.set(loaded)
                     pinnedMemoryScope.set(activeScope)
                 }
             } else {
                 val scopeChanged = pinnedMemoryScope.get() != activeScope
+                val memoryChanged = currentMemoryChange >= 0L && currentMemoryChange != lastSeenMemoryChange.get()
                 val currentCompactionId = latestCompactionId()
                 val compactionChanged = currentCompactionId != null && currentCompactionId != lastSeenCompactionId.get()
                 val lastEnded = lastTurnEndedAtMs.get()
@@ -210,11 +222,12 @@ class PiSessionEngine(
                 val coldIdleExpired = lastEnded > 0L &&
                     memoryColdRefreshIdleMs > 0L &&
                     now - lastEnded >= memoryColdRefreshIdleMs
-                if (scopeChanged || compactionChanged || coldIdleExpired) {
+                if (scopeChanged || memoryChanged || compactionChanged || coldIdleExpired) {
                     val reloaded = loadMemorySection(activeScope)
                     pinnedMemory.set(reloaded)
                     pinnedMemoryScope.set(activeScope)
                     lastSeenCompactionId.set(currentCompactionId)
+                    lastSeenMemoryChange.set(memory?.contextInvalidations?.value ?: currentMemoryChange)
                     lastTurnEndedAtMs.compareAndSet(lastEnded, 0L)
                 }
             }
@@ -235,7 +248,7 @@ class PiSessionEngine(
                 cwd = promptResourceCwd ?: cwd,
                 agentDir = agentDirectory,
                 fs = fs,
-                excludedSkills = excludedSkills,
+                excludedSkillsProvider = ::currentExcludedSkills,
                 selectedTools = tools.map { it.name },
                 extraSkillDirs = extraSkillDirs,
             )
@@ -261,6 +274,21 @@ class PiSessionEngine(
             } else {
                 emptyMap()
             }
+            val activeSessionId = binding.current()?.sessionId
+            val dynamicHarnessSections = buildMap {
+                if (!activeSessionId.isNullOrBlank()) {
+                    toolContext?.goalServiceProvider
+                        ?.invoke()
+                        ?.formatActiveGoalAnchor(activeSessionId)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { put("active_goal", wrapPromptSection("active_goal", it)) }
+                    toolContext?.jobRegistryProvider
+                        ?.invoke()
+                        ?.formatRunningJobsAnchor(activeSessionId)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { put("running_jobs", wrapPromptSection("running_jobs", it)) }
+                }
+            }
             buildSessionSystemPromptSections(
                 personalization = runCatching { personalization() }.getOrDefault(Personalization()),
                 providerId = session?.model?.provider ?: providerId,
@@ -284,7 +312,7 @@ class PiSessionEngine(
                         ),
                     ),
                 ) + suppressedPromptSections + promptResources?.current().orEmpty() + deferredSection +
-                    memoryContextSections() + pluginContextSection() +
+                    dynamicHarnessSections + memoryContextSections() + pluginContextSection() +
                     extraSystemPromptSectionsProvider?.invoke().orEmpty() + extraSystemPromptSections,
             )
         }
@@ -302,7 +330,7 @@ class PiSessionEngine(
                 hooks = CodingHooks(extraSystemPromptSections = { currentSections() })
                     .withPluginHooks(hooks.promptTransform),
                 credentials = credentials,
-                excludedSkills = excludedSkills,
+                excludedSkills = currentExcludedSkills(),
                 initialSystemPromptSections = currentSections(),
                 projectTrusted = true,
                 mcp = McpOptions(
@@ -311,7 +339,7 @@ class PiSessionEngine(
                     samplingEnabled = false,
                     rootsEnabled = true,
                     autoEnableToolSearch = false,
-                    excludedServers = excludedMcpServers,
+                    excludedServers = currentExcludedMcpServers(),
                 ),
                 compactionSettingsProvider = compactionSettingsProvider,
             ),
@@ -353,19 +381,20 @@ class PiSessionEngine(
             emptyList()
         } else {
             runCatching {
+                val currentExcluded = currentExcludedSkills()
                 val base = loadPromptResources(
                     cwd = promptResourceCwd ?: cwd,
                     agentDir = agentDirectory,
                     fs = fs,
                     projectTrusted = true,
-                    excludedSkills = excludedSkills,
+                    excludedSkills = currentExcluded,
                 ).skills.map { it.name }
                 val extra = if (fs === FileSystem.SYSTEM) {
                     discoverMergedSkills(
                         cwd = (promptResourceCwd ?: cwd).toFile(),
                         agentDir = agentDirectory.toFile(),
                         extraGlobalDirs = extraSkillDirs,
-                    ).map { it.skill.name }.filterNot { it in excludedSkills }
+                    ).map { it.skill.name }.filterNot { it in currentExcluded }
                 } else {
                     emptyList()
                 }
@@ -454,23 +483,74 @@ class PiSessionEngine(
                 shellExecutor = null,
             )
             val supportsRootAccess = environmentProvider?.current()?.capabilities?.isRoot == true
+            val spillDir = File(agentDirectory.toFile(), "cache/tool-outputs")
+            val readTracker = SessionFileReadTracker()
+            val bgStarter: ((String, String, String?) -> JobStart)? = toolContext?.let { ctx ->
+                { cmd, lbl, wd ->
+                    val reg = ctx.jobRegistryProvider()
+                        ?: return@let JobStart(null, "Background jobs are unavailable in this environment.")
+                    val sid = binding.current()?.sessionId.orEmpty()
+                    reg.start(sid, cmd, lbl, wd ?: binding.current()?.cwd)
+                }
+            }
+            val bgEnabled: () -> Boolean = {
+                val ctx = toolContext
+                ctx != null && ctx.jobRegistryProvider() != null && ctx.isBaseToolEnabled(binding, "job")
+            }
+            val shellForDir: ((String) -> ShellExecutor)? = environmentProvider?.let { env ->
+                { dir -> DynamicShellExecutor { env.current().bash(dir) } }
+            }
             defaults.forEach { tool ->
                 when (tool.name) {
                     "bash" -> activeShell?.let {
-                        add(soraBashTool(it, environmentProvider?.current()?.shellToolProfile))
+                        add(
+                            soraBashTool(
+                                shellExecutor = it,
+                                profile = environmentProvider?.current()?.shellToolProfile,
+                                defaultCwd = cwd.toString(),
+                                shellExecutorForCwd = shellForDir,
+                                backgroundStarter = bgStarter,
+                                isBackgroundEnabled = bgEnabled,
+                            ),
+                        )
                     }
-                    "ls" -> if (enableReadOnlyQueryTools) add(soraLsTool(fileSystem, supportsRootAccess))
-                    "grep" -> if (enableReadOnlyQueryTools) add(soraGrepTool(fileSystem, supportsRootAccess = supportsRootAccess))
-                    "find" -> if (enableReadOnlyQueryTools) add(soraFindTool(fileSystem, supportsRootAccess))
-                    else -> add(tool.withAbsolutePaths(fileSystem))
+                    "ls" -> if (enableReadOnlyQueryTools) add(soraLsTool(fileSystem, supportsRootAccess, spillDir))
+                    "grep" -> if (enableReadOnlyQueryTools) add(soraGrepTool(fileSystem, supportsRootAccess = supportsRootAccess, spillDir = spillDir))
+                    "find" -> if (enableReadOnlyQueryTools) add(soraFindTool(fileSystem, supportsRootAccess, spillDir))
+                    else -> add(tool.withAbsolutePaths(fileSystem).withReadBeforeEditGuard(fileSystem, readTracker))
                 }
             }
             toolContext?.let { context ->
                 addAll(appTools(cwd, context, binding, session, includeDeferred))
             }
         }
-        val interceptor = toolInterceptor ?: return rawTools
-        return rawTools.map { interceptor(it, binding) }
+        val baseGuarded = toolContext?.let { ctx ->
+            rawTools.map { tool ->
+                if (!BaseToolCatalog.isConfigurable(tool.name)) {
+                    tool
+                } else {
+                    CodingTool(
+                        name = tool.name,
+                        description = tool.description,
+                        parameters = tool.parameters,
+                        label = tool.label,
+                        promptSnippet = tool.promptSnippet,
+                        promptGuidelines = tool.promptGuidelines,
+                        prepareArguments = tool.prepareArguments,
+                        execute = { callId, args, signal, update ->
+                            if (!ctx.isBaseToolEnabled(binding, tool.name)) {
+                                throw IllegalStateException(
+                                    "Tool '${tool.name}' is disabled in this assistant's base tools configuration.",
+                                )
+                            }
+                            tool.execute(callId, args, signal, update)
+                        },
+                    )
+                }
+            }
+        } ?: rawTools
+        val interceptor = toolInterceptor ?: return baseGuarded
+        return baseGuarded.map { interceptor(it, binding) }
     }
 
     private fun formatPluginContextSection(raw: String): String {
@@ -499,7 +579,8 @@ class PiSessionEngine(
     override suspend fun loadMcpServers(): Map<String, McpServerConfig> {
         val settings = SettingsManager.forPaths(paths, fs)
         val loaded = McpConfigLoader(paths, fs, settings).load()
-        return loaded.servers.filter { (name, _) -> name !in excludedMcpServers }.toMap()
+        val excluded = currentExcludedMcpServers()
+        return loaded.servers.filter { (name, _) -> name !in excluded }.toMap()
     }
 
     suspend fun listSessions(): List<ConversationSummary> = SessionManager.list(paths, fs).map { info ->

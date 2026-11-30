@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.sadami3066.sora.plugin.ride"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.3.2"
+        versionCode = 11
+        versionName = "0.1.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

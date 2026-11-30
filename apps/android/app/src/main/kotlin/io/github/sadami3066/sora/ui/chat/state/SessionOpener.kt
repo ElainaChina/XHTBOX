@@ -40,6 +40,8 @@ internal class SessionOpener(
     private val reloadBusyText: () -> String,
     private val sessionNotReadyText: () -> String,
     private val reloadFailedText: () -> String,
+    private val preferredSessionId: () -> String? = { null },
+    private val onSessionActivated: (String) -> Unit = {},
 ) {
     private val jobs = mutableMapOf<String, Job>()
     private val openMutex = Mutex()
@@ -93,10 +95,11 @@ internal class SessionOpener(
     fun switchToSummary(summary: ConversationSummary) {
         latestEpoch += 1
         val cached = store.peek(summary.id)
-        val draft = if (cached == null) null else draftFor(summary.id)
+        val draft = draftFor(summary.id)
         val current = state()
         val workspaceId = current.workspaces.firstOrNull { it.cwd == summary.cwd }?.id ?: current.currentWorkspaceId
         val title = cached?.title?.takeIf { it.isNotBlank() } ?: localizeTitle(summary.title)
+        onSessionActivated(summary.id)
         update {
             it.copy(
                 conversation = cached?.copy(
@@ -168,6 +171,7 @@ internal class SessionOpener(
                 val opened: OpenedSession = withContext(ioDispatcher) { runtime.newSession(workspaceId) }
                 val projectCwd = opened.cwd
                 val resolved = store.open(opened.sessionId)
+                onSessionActivated(opened.sessionId)
                 update {
                     it.copy(
                         conversation = resolved,
@@ -199,7 +203,8 @@ internal class SessionOpener(
         val sessions = withContext(ioDispatcher) {
             workspaces.flatMap { workspace -> runtime.sessions(workspace.id) }
         }
-        val recent = sessions.maxByOrNull { it.updatedAt }
+        val preferred = preferredSessionId()?.let { id -> sessions.firstOrNull { it.id == id } }
+        val recent = preferred ?: sessions.maxByOrNull { it.updatedAt }
         val home = workspaces.firstOrNull { it.isHome } ?: workspaces.firstOrNull()
         if (home == null) {
             update { it.copy(ready = true, conversation = it.conversation.copy(loaded = true), error = startupFailedText()) }

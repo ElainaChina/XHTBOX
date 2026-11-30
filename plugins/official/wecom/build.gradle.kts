@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.sadami3066.sora.plugin.wecom"
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "2.6.3"
+        versionCode = 17
+        versionName = "0.1.0"
     }
 
     compileOptions {

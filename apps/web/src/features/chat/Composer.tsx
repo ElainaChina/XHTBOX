@@ -116,7 +116,6 @@ export const Composer = memo(function Composer({
   sessionId,
   controlledValue,
   onControlledValueChange,
-  queuedInputs = [],
   providers,
   slashCommands = [],
   currentModel,
@@ -137,9 +136,8 @@ export const Composer = memo(function Composer({
   onModelChange,
   onOpenProvidersSettings,
   onSend,
+  onSendFollowUp,
   onStop,
-  onRemoveQueued,
-  onPromoteQueued,
   onSnapToBottom,
   attachFilesRef,
 }: {
@@ -169,6 +167,7 @@ export const Composer = memo(function Composer({
   onModelChange: (model: string, thinking: ThinkingLevel) => Promise<void> | void;
   onOpenProvidersSettings: () => void;
   onSend: (overrideText?: string, attachments?: ComposerAttachment[]) => Promise<boolean | void> | boolean | void;
+  onSendFollowUp?: (overrideText?: string, attachments?: ComposerAttachment[]) => Promise<boolean | void> | boolean | void;
   onStop: () => void;
   onRemoveQueued?: (kind: "steer" | "follow_up", text: string) => Promise<void>;
   onPromoteQueued?: (text: string) => Promise<void>;
@@ -203,20 +202,7 @@ export const Composer = memo(function Composer({
 
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [warning, setWarning] = useState<string | null>(null);
-  const [queueCollapsed, setQueueCollapsed] = useState(false);
-  const prevQueueLenRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    const prev = prevQueueLenRef.current;
-    const cur = queuedInputs.length;
-    prevQueueLenRef.current = cur;
-    if (cur === 0) {
-      setQueueCollapsed(false);
-    } else if (prev <= 3 && cur > 3) {
-      setQueueCollapsed(true);
-    }
-  }, [queuedInputs.length]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -404,7 +390,7 @@ export const Composer = memo(function Composer({
     };
   }, [attachFilesRef]);
 
-  const triggerSend = async (overrideText?: string) => {
+  const triggerSend = async (overrideText?: string, asFollowUp = false) => {
     if (sendingRef.current) return;
     const hasElementComments = !overrideText && elementComments.length > 0;
     const commentImageAttachments: ComposerAttachment[] = hasElementComments
@@ -443,7 +429,10 @@ export const Composer = memo(function Composer({
     sendingRef.current = true;
     try {
       const sendOverride = overrideText ?? (hasElementComments ? textToSend : undefined);
-      const ok = await onSend(sendOverride, files);
+      const ok =
+        asFollowUp && onSendFollowUp
+          ? await onSendFollowUp(sendOverride, files)
+          : await onSend(sendOverride, files);
       if (ok !== false && !overrideText) {
         for (const f of attachments) {
           if (f.previewUrl) pendingObjectUrlsRef.current.delete(f.previewUrl);
@@ -509,93 +498,6 @@ export const Composer = memo(function Composer({
                 </span>
               </button>
             ))}
-          </div>
-        )}
-
-        {queuedInputs.length > 0 && (
-          <div
-            className="mb-2 overflow-hidden rounded-[12px]"
-            style={{
-              background: "var(--pi-chrome)",
-              border: "1px solid var(--pi-canvas-border)",
-            }}
-          >
-            {queuedInputs.length > 1 && (
-              <button
-                type="button"
-                aria-expanded={!queueCollapsed}
-                onClick={() => setQueueCollapsed((v) => !v)}
-                className="flex h-7 w-full items-center justify-between gap-2 px-3 text-[11.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
-                style={{
-                  color: "var(--pi-ink-secondary)",
-                  borderBottom: queueCollapsed ? "none" : "1px solid var(--pi-canvas-border)",
-                }}
-              >
-                <span>{t("chat.queueTrayTitle", { count: queuedInputs.length })}</span>
-                <BrandIcon
-                  name="navigation/chevron_down"
-                  size={12}
-                  className="transition-transform duration-150"
-                  style={{
-                    color: "var(--pi-ink-tertiary)",
-                    transform: queueCollapsed ? "rotate(-90deg)" : "rotate(0deg)",
-                  }}
-                />
-              </button>
-            )}
-            {!queueCollapsed && (
-              <div className="max-h-[132px] divide-y divide-[var(--pi-hairline)] overflow-y-auto">
-                {queuedInputs.map((q, i) => (
-                  <div
-                    key={`${q.kind}-${i}-${q.text.slice(0, 12)}`}
-                    className="flex items-center gap-2 px-3 py-1.5 text-[12px]"
-                  >
-                    <span
-                      className="shrink-0 rounded-[6px] px-1.5 py-0.5 text-[10.5px] font-medium"
-                      style={{
-                        background: q.kind === "steer" ? "var(--pi-accent-soft)" : "var(--pi-wash)",
-                        color: q.kind === "steer" ? "var(--pi-accent)" : "var(--pi-ink-secondary)",
-                      }}
-                    >
-                      {q.kind === "steer" ? t("chat.steerTag") : t("chat.followUpTag")}
-                    </span>
-                    <span
-                      className="min-w-0 flex-1 truncate"
-                      style={{ color: "var(--pi-ink)" }}
-                      title={q.text}
-                    >
-                      {q.text}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      {q.kind === "follow_up" && onPromoteQueued && (
-                        <button
-                          type="button"
-                          onClick={() => void onPromoteQueued(q.text)}
-                          title={t("chat.steerQueue")}
-                          aria-label={t("chat.steerQueue")}
-                          className="flex h-5 w-5 items-center justify-center rounded-md transition-colors hover:bg-[var(--pi-hover)]"
-                          style={{ color: "var(--pi-ink-secondary)" }}
-                        >
-                          <BrandIcon name="navigation/arrow_up" size={12} />
-                        </button>
-                      )}
-                      {onRemoveQueued && (
-                        <button
-                          type="button"
-                          onClick={() => void onRemoveQueued(q.kind, q.text)}
-                          title={t("chat.cancelQueue")}
-                          aria-label={t("chat.cancelQueue")}
-                          className="flex h-5 w-5 items-center justify-center rounded-md transition-colors hover:bg-[var(--pi-hover)]"
-                          style={{ color: "var(--pi-ink-tertiary)" }}
-                        >
-                          <BrandIcon name="navigation/close" size={12} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
 
@@ -1017,6 +919,18 @@ export const Composer = memo(function Composer({
                 </>
               )}
 
+              {isStreaming && !remoteOffline && canSend && onSendFollowUp && (
+                <button
+                  type="button"
+                  onClick={() => void triggerSend(undefined, true)}
+                  aria-label={t("chat.queueButton")}
+                  title={t("chat.followUpPendingHint")}
+                  className="flex h-8 shrink-0 items-center justify-center rounded-full px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--pi-hover)]"
+                  style={{ color: "var(--pi-ink-secondary)" }}
+                >
+                  {t("chat.queueButton")}
+                </button>
+              )}
               {isStreaming && !remoteOffline && (
                 <button
                   type="button"
@@ -1036,10 +950,10 @@ export const Composer = memo(function Composer({
               {(!isStreaming || remoteOffline || canSend) && (
                 <button
                   type="button"
-                  onClick={() => triggerSend()}
+                  onClick={() => void triggerSend()}
                   disabled={!canSend}
-                  aria-label={t("chat.send")}
-                  title={t("chat.send")}
+                  aria-label={isStreaming ? t("chat.steerTag") : t("chat.send")}
+                  title={isStreaming ? t("chat.steerPendingHint") : t("chat.send")}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[opacity,transform] duration-150 hover:opacity-90 motion-safe:active:scale-[0.94] disabled:opacity-35"
                   style={{ background: "var(--pi-accent)", color: "var(--pi-on-accent)" }}
                 >

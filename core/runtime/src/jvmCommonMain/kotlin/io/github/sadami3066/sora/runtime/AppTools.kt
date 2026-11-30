@@ -9,6 +9,9 @@ data class AppToolContext(
     val pluginTools: (SessionBinding) -> List<CodingTool> = { emptyList() },
     val pluginDeferredTools: (SessionBinding) -> List<DeferredTool> = { emptyList() },
     val extraToolFactories: List<(Path, SessionBinding) -> List<CodingTool>> = emptyList(),
+    val jobRegistryProvider: () -> JobRegistry? = { null },
+    val goalServiceProvider: () -> GoalService? = { null },
+    val isBaseToolEnabled: (SessionBinding, String) -> Boolean = { _, _ -> true },
 )
 
 fun appTools(

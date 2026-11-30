@@ -28,15 +28,26 @@ describe("desktop GitHub release updater", () => {
         browser_download_url: "https://github.com/example/Sora-2.1.0-x64.dmg",
       },
       {
-        name: "Sora-2.1.0-Setup.exe",
-        browser_download_url: "https://github.com/example/Sora-2.1.0-Setup.exe",
+        name: "Sora-0.1.0-x64-portable.exe",
+        browser_download_url: "https://github.com/example/Sora-0.1.0-x64-portable.exe",
+      },
+      {
+        name: "Sora-0.1.0-x64-setup.exe",
+        browser_download_url: "https://github.com/example/Sora-0.1.0-x64-setup.exe",
       },
     ];
 
     expect(selectPlatformAsset(assets, "linux", "x64")).toContain(".AppImage");
     expect(selectPlatformAsset(assets, "darwin", "arm64")).toContain("arm64.dmg");
     expect(selectPlatformAsset(assets, "darwin", "x64")).toContain("x64.dmg");
-    expect(selectPlatformAsset(assets, "win32", "x64")).toContain(".exe");
+    expect(selectPlatformAsset(assets, "win32", "x64")).toContain("-setup.exe");
+    expect(
+      selectPlatformAsset(
+        [{ name: "Sora-0.1.0-x86_64.rpm", browser_download_url: "https://github.com/example/Sora-0.1.0-x86_64.rpm" }],
+        "linux",
+        "x64",
+      ),
+    ).toContain(".rpm");
   });
 
   it("evaluates release payload, skips drafts, and detects updates", () => {

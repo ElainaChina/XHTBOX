@@ -490,15 +490,6 @@ internal fun hotelDateAfter(checkIn: String?, nights: Int): String? {
 
 internal fun hotelMoneyText(value: Double?, currency: String?): String? = money(value, currency)
 
-internal fun hotelDistanceText(meters: Int?): String? {
-    if (meters == null) return null
-    return if (meters < 1000) {
-        "$meters 米"
-    } else {
-        String.format(Locale.ROOT, "%.1f 公里", meters / 1000.0)
-    }
-}
-
 internal val ROOM_SUFFIX = Regex("""\s*[（(][^（）()]*[)）]\s*$""")
 
 internal val ROOM_CAPTURE_SUFFIX = Regex("""\s*[（(]([^（）()]*)[)）]\s*$""")
@@ -546,7 +537,7 @@ internal fun parseHotelSearchTags(raw: String): HotelSearchTags? {
     val tags = (root["tags"] as? JsonArray).orEmpty().mapNotNull { element ->
         val item = element as? JsonObject ?: return@mapNotNull null
         val name = item.string("name", "tagName", "tag_name") ?: return@mapNotNull null
-        val category = item.string("category", "categoryName", "group") ?: "其他"
+        val category = item.string("category", "categoryName", "group").orEmpty()
         HotelSearchTag(name = name, category = category)
     }
     val categories = LinkedHashMap<String, MutableList<String>>()

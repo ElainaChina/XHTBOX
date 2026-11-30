@@ -100,6 +100,7 @@ data class BotCapabilitiesSummary(
     val browserTools: Boolean = false,
     val memoryDispatch: Boolean = false,
     val memoryScope: MemoryAccessScope = MemoryAccessScope.PERSONAL,
+    val disabledBaseTools: List<String> = emptyList(),
 )
 
 data class BotBlueprint(

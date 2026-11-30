@@ -113,6 +113,7 @@ fun RemoteBotSettingsScreen(
     var showRenameDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var showIntroDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var showAgentsDoc by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    var showBaseToolsSheet by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var capabilityKind by rememberSaveable(workspace.id) { mutableStateOf<WorkspaceCapabilityKind?>(null) }
 
     val loadFailedFallback = stringResource(R.string.remote_capabilities_load_failed)
@@ -394,14 +395,27 @@ fun RemoteBotSettingsScreen(
                         )
                     }
 
-                    if (active != null && (active.browserToolsSupported || active.screenToolsSupported || active.miniappToolsSupported)) {
+                    if (active != null && (active.availableBaseTools.isNotEmpty() || active.browserToolsSupported || active.screenToolsSupported || active.miniappToolsSupported)) {
                         val policy = active.policy
                         Spacer(Modifier.height(20.dp))
                         DdSectionLabel(stringResource(R.string.bot_tools))
                         Spacer(Modifier.height(8.dp))
                         DdGroupCard {
                             var renderedTools = 0
+                            if (active.availableBaseTools.isNotEmpty()) {
+                                DdListRow(
+                                    icon = DdIcons.ChatPreferences,
+                                    title = stringResource(R.string.bot_tools_base),
+                                    value = baseToolsSummaryValue(active.availableBaseTools, policy.disabledBaseTools, loaded = true),
+                                    enabled = !capSaving,
+                                    onClick = { showBaseToolsSheet = true },
+                                    showChevron = true,
+                                    modifier = Modifier.testTag("remote_bot_tools_base"),
+                                )
+                                renderedTools += 1
+                            }
                             if (active.browserToolsSupported) {
+                                if (renderedTools > 0) DdRowDivider(leadingInset = 50.dp)
                                 val browserChecked = policy.effectiveBrowserTools(defaultEnabled = true)
                                 DdListRow(
                                     icon = DdIcons.Globe,
@@ -562,6 +576,18 @@ fun RemoteBotSettingsScreen(
                 onDismiss = { capabilityKind = null },
             )
         }
+    }
+
+    if (showBaseToolsSheet && activeSnapshot != null && activeSnapshot.availableBaseTools.isNotEmpty()) {
+        BaseToolsSheet(
+            availableTools = activeSnapshot.availableBaseTools,
+            disabledBaseTools = activeSnapshot.policy.disabledBaseTools,
+            saving = capSaving,
+            onChangeDisabled = { next ->
+                applyPolicyUpdate(activeSnapshot.policy.copy(disabledBaseTools = next))
+            },
+            onDismiss = { showBaseToolsSheet = false },
+        )
     }
 
     cropSource?.let { raw ->

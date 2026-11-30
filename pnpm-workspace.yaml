@@ -2,6 +2,7 @@ packages:
   - apps/relay
   - apps/web
   - apps/desktop
+  - docs-site
   - packages/*
 
 allowBuilds:

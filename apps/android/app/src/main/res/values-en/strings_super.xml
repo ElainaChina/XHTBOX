@@ -149,6 +149,7 @@
     <string name="super_host_offline_banner">Host “%1$s” is offline. Viewing cached history.</string>
     <string name="super_host_retry">Retry</string>
     <string name="super_host_switch_action">Switch host</string>
+    <string name="super_host_takeover_local">Take over here</string>
     <string name="super_host_busy_title">Orch host is busy</string>
     <string name="super_host_busy_body">“%1$s” is currently replying. Switching will stop the current reply and move your conversation and settings. Continue?</string>
     <string name="super_host_offline_takeover_title">Take over from backup</string>

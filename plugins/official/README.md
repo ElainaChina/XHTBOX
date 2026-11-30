@@ -2,41 +2,40 @@
 
 English | [简体中文](README.cn.md)
 
-The official external-plugin source repository maintained by the Sora project. It brings Feishu, WeCom, Xiaomi Cloud, standard IMAP/SMTP mailboxes, DiDi Ride, RollingGo Hotels, Amap Maps, 12306 Railway and Themes into Sora, packaged as Ed25519-signed `.ddp` plugin bundles.
+The official external-plugin source repository maintained by the Sora project. It brings Feishu, WeCom, Xiaomi Cloud, standard IMAP/SMTP mailboxes, DiDi Ride, RollingGo Hotels, Amap Maps and 12306 Railway into Sora, packaged as Ed25519-signed `.ddp` plugin bundles.
 
 ## Overview
 
 Sora is a cross-platform personal AI agent ([Android workspace](../../apps/android)). Plugins implement the host contract `plugin-api` in Kotlin, load inside the App process, and extend the agent with tools, skills, prompt sections and self-drawn pages. Plugins are installed only from `.ddp` files, and every plugin is a separate Android application module.
 
-This repository contains nine market plugins plus the `mcpui-demo` development sample, published by `milous`:
+This repository contains eight market plugins plus the `mcpui-demo` development sample, published by `milous`:
 
 | Module | Plugin | Version | What it does | For |
 |---|---|---|---|---|
-| `feishu` | Feishu | 2.7.2 | Read and write messages, calendar, docs, drive, mail and tasks through the official `lark-cli` | Office users who work in Feishu every day |
-| `wecom` | WeCom | 2.6.3 | Operate messages, mail, docs, schedules and to-dos through the official `wecom-cli` | Teams that use WeCom |
-| `micloud` | Xiaomi Cloud | 2.7.5 | Sign in to a Xiaomi account and read notes, to-dos, SMS, contacts, photos and recordings | Users of Xiaomi Cloud services |
-| `mail` | Mail | 1.6.3 | Connect an IMAP/SMTP mailbox with an authorization code: inbox, conversations, composing with attachments, account management and in-chat mail cards, with agent search, reading, archiving, drafting and sending | Users of standard IMAP/SMTP mailboxes such as QQ, 163, Gmail or iCloud |
-| `ride` | DiDi Ride | 1.3.2 | Didi estimates, order creation, ride status and driver location; payment happens in Didi | Commuters and travellers who need a ride, price comparison or driver status |
-| `hotel` | RollingGo Hotels | 1.4.2 | Search RollingGo hotels, view rooms and orders, create a pending booking; payment happens on RollingGo | Anyone who wants AI help finding, checking or booking hotels |
-| `amap` | Amap Maps | 1.5.4 | Amap MCP for place search, nearby POIs, driving/transit/walking/cycling routes and weather, rendered as cards; requires an Amap key | Commuters and travellers planning routes or looking up places |
-| `rail` | 12306 Railway | 1.4.0 | Search 12306 trains, times and seat availability, then book on 12306 | Anyone travelling by rail who wants train and seat options first |
-| `themes` | Themes | 1.0.1 | Provides eight light and dark colour themes that can be switched from the host appearance settings | Users who want a different visual mood |
-| `mcpui-demo` | MCP UI Demo | 0.1.1 | Development sample that renders MCP tool results with a plugin card; not listed in the market | Plugin authors learning the card/UI pipeline |
+| `feishu` | Feishu | 0.1.0 | Read and write messages, calendar, docs, drive, mail and tasks through the official `lark-cli` | Office users who work in Feishu every day |
+| `wecom` | WeCom | 0.1.0 | Operate messages, mail, docs, schedules and to-dos through the official `wecom-cli` | Teams that use WeCom |
+| `micloud` | Xiaomi Cloud | 0.1.0 | Sign in to a Xiaomi account and read notes, to-dos, SMS, contacts, photos and recordings | Users of Xiaomi Cloud services |
+| `mail` | Mail | 0.1.0 | Connect an IMAP/SMTP mailbox with an authorization code: inbox, conversations, composing with attachments, account management and in-chat mail cards, with agent search, reading, archiving, drafting and sending | Users of standard IMAP/SMTP mailboxes such as QQ, 163, Gmail or iCloud |
+| `ride` | DiDi Ride | 0.1.0 | Didi estimates, order creation, ride status and driver location; payment happens in Didi | Commuters and travellers who need a ride, price comparison or driver status |
+| `hotel` | RollingGo Hotels | 0.1.0 | Search RollingGo hotels, view rooms and orders, create a pending booking; payment happens on RollingGo | Anyone who wants AI help finding, checking or booking hotels |
+| `amap` | Amap Maps | 0.1.0 | Amap MCP for place search, nearby POIs, driving/transit/walking/cycling routes and weather, rendered as cards; requires an Amap key | Commuters and travellers planning routes or looking up places |
+| `rail` | 12306 Railway | 0.1.0 | Search 12306 trains, times and seat availability, then book on 12306 | Anyone travelling by rail who wants train and seat options first |
+| `mcpui-demo` | MCP UI Demo | 0.1.0 | Development sample that renders MCP tool results with a plugin card; not listed in the market | Plugin authors learning the card/UI pipeline |
 
-`cli-common/` is an internal shared module (CLI update/install core plus text and JSON helpers). It is not a plugin, is not listed in manifests, and is not published to the market. Personal and campus-specific plugins (`sysu`, `wechat`, `zanao`) are maintained separately in `Sora-Purge` and `sysu-materials-sora`.
+`cli-common/` is an internal shared module (CLI update/install core plus text and JSON helpers). It is not a plugin, is not listed in manifests, and is not published to the market. Personal and campus-specific plugins (`sysu`, `wechat`, `zanao`) are maintained separately in `Sora-Personal-Plugins`.
 
-Versions follow `version` in each module's `src/main/assets/plugin.json`. All ten manifests declare `apiLevel` 7 and `minHostVersion` `2.0.0`, built against `plugin-api` 2.0.1 and `design` 1.0.0. Runtime dependencies: Feishu uses `lark-cli` 1.0.100, WeCom uses `wecom-cli` 1.3.4; Amap Maps uses the Amap MCP for places and routes with an Amap key; Trains queries 12306 directly; Hotels uses the official `rgh` CLI with OAuth (Node.js/npm required); Ride calls the Didi MCP HTTP API directly with a key configured on its plugin page; Xiaomi Cloud has no CLI and signs in through a WebView on its plugin page; the Mail plugin needs no CLI and connects to IMAP/SMTP directly over the JVM network stack (QQ, 163, 126, Tencent Exmail, Alibaba Mail, Gmail, iCloud, Fastmail, Yahoo, Zoho and custom servers).
+Versions follow `version` in each module's `src/main/assets/plugin.json`. All nine manifests declare `apiLevel` 7 and `minHostVersion` `0.1.0`, built against `plugin-api` 2.0.2 and `design` 1.1.0. Runtime dependencies: Feishu uses `lark-cli` 1.0.100, WeCom uses `wecom-cli` 1.3.4; Amap Maps uses the Amap MCP for places and routes with an Amap key; Trains queries 12306 directly; Hotels uses the official `rgh` CLI with OAuth (Node.js/npm required); Ride calls the Didi MCP HTTP API directly with a key configured on its plugin page; Xiaomi Cloud has no CLI and signs in through a WebView on its plugin page; the Mail plugin needs no CLI and connects to IMAP/SMTP directly over the JVM network stack (QQ, 163, 126, Tencent Exmail, Alibaba Mail, Gmail, iCloud, Fastmail, Yahoo, Zoho and custom servers).
 
 ## What's in the repository
 
 | Path | Description |
 |---|---|
-| `feishu/`, `wecom/`, `micloud/`, `mail/`, `themes/`, `amap/`, `rail/`, `hotel/`, `ride/`, `mcpui-demo/` | The ten plugin modules: Kotlin sources, `src/main/assets/plugin.json` manifests, icons and pages |
+| `feishu/`, `wecom/`, `micloud/`, `mail/`, `amap/`, `rail/`, `hotel/`, `ride/`, `mcpui-demo/` | The nine plugin modules: Kotlin sources, `src/main/assets/plugin.json` manifests, icons and pages |
 | `gradle/plugin-bundle.gradle.kts` | Shared packaging script providing the `assemblePlugin`, `signPlugin` and `verifyPlugin` tasks |
 | `settings.gradle.kts` | Module list and repositories; dependencies come from `io.github.sadami3066.sora:plugin-api` on `https://sadami3066.github.io/Sora-Maven` (use the latest release there; `api()` brings in the matching `design`), Google and Maven Central |
 | `gradle/wrapper/`, `gradlew` | Gradle 9.8.2 wrapper; no local Gradle installation needed |
 | `scripts/gradlew-locked` | Serialized Gradle wrapper: flock build lock, single worker by default, capped JVM memory to avoid OOM on small machines |
-| `scripts/check.sh` | Builds, signs and verifies all nine plugins |
+| `scripts/check.sh` | Builds, signs and verifies all eight plugins |
 | `keys/` | Local signing-key directory; key files are not committed (`.gitignore` ignores `keys/*.pem` and `keys/*.pub`) |
 
 All modules share the same compile settings: `compileSdk`/`targetSdk` 36, `minSdk` 29, Java 17. The repository stores only sources and packaging scripts — no private keys and no signed artifacts; `.ddp` bundles are produced at build time.
@@ -105,7 +104,7 @@ The task chain is `assemblePlugin → signPlugin → verifyPlugin`:
 
 ### Install from the plugin market
 
-Search and install from Sora's "Plugins → Market". Market entry versions match this repository, and artifacts are published in the GitHub Releases of [Sora-Market](https://github.com/Sadami3066/Sora-Market) (releases are named `plugins-YYYYMMDD`, assets look like `feishu-2.1.0.ddp`). Each entry records the official `keyId` as `publisherKeyId`.
+Search and install from Sora's "Plugins → Market". Market entry versions match this repository, and artifacts are published in the GitHub Releases of [Sora-Market](https://github.com/Sadami3066/Sora-Market) (suite releases are named after the plugin-suite version, e.g. `plugins-v0.1.0`; assets look like `feishu-0.1.0.ddp`). Each entry records the official `keyId` as `publisherKeyId`.
 
 ### Import a .ddp manually
 
@@ -146,4 +145,4 @@ The source code and documentation in this repository are licensed under [Apache-
 - The project is provided as-is and maintained on a best-effort basis, with no guarantee of service availability, response time or continued availability of third-party APIs.
 - Related docs & repositories: [Sora](https://github.com/Sadami3066/Sora) · [Plugin Developer Docs](../../docs/plugins/README.md) · [Sora-Market](https://github.com/Sadami3066/Sora-Market) · [Plugin Template](../template/)
 
-Development sample: [`mcpui-demo/`](mcpui-demo/README.md) renders MCP tool results with a plugin card. It is not in the market and requires `plugin-api 2.0.1` / host 2.0.0+.
+Development sample: [`mcpui-demo/`](mcpui-demo/README.md) renders MCP tool results with a plugin card. It is not in the market and requires `plugin-api 2.0.2` / host 0.1.0+.

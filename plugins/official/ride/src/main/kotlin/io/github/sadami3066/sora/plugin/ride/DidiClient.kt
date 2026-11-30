@@ -12,6 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 
 internal class DidiException(
     message: String,
@@ -134,7 +135,7 @@ internal class DidiClient(private val host: PluginHost) {
             put("method", method)
             if (params != null) put("params", params)
         }
-        val response = runCatching {
+        val response = try {
             host.network().request(
                 method = "POST",
                 url = url,
@@ -145,7 +146,9 @@ internal class DidiClient(private val host: PluginHost) {
                 body = request.toString(),
                 timeoutMs = timeoutMs,
             )
-        }.getOrElse {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
             throw DidiException(host.t("网络连接失败，请稍后重试", "Network unavailable. Try again."))
         }
         val body = response.body.trim()

@@ -483,7 +483,6 @@ private fun emptyResult(raw: String, guidance: String): PluginToolResult = textR
         raw.takeIf { it.isNotBlank() }?.let { put(RAW_KEY, it) }
         put(GUIDANCE_KEY, guidance)
     },
-    isError = true,
 )
 
 private fun inputError(host: PluginHost, message: String): PluginToolResult = textResult(

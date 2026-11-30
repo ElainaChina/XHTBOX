@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.sadami3066.sora.plugin.hotel"
         minSdk = 29
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.4.2"
+        versionCode = 24
+        versionName = "0.1.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

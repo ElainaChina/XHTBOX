@@ -14,12 +14,12 @@ class FloatingPreviewTest {
 
     @Test
     fun frameInsideIntervalIsRejected() {
-        assertFalse(floatingPreviewAccepted(lastAcceptedAt = 1_000L, now = 1_199L))
+        assertFalse(floatingPreviewAccepted(lastAcceptedAt = 1_000L, now = 1_000L + FLOATING_PREVIEW_FRAME_INTERVAL_MS - 1L))
     }
 
     @Test
     fun frameOnIntervalBoundaryIsAccepted() {
-        assertTrue(floatingPreviewAccepted(lastAcceptedAt = 1_000L, now = 1_200L))
+        assertTrue(floatingPreviewAccepted(lastAcceptedAt = 1_000L, now = 1_000L + FLOATING_PREVIEW_FRAME_INTERVAL_MS))
     }
 
     @Test

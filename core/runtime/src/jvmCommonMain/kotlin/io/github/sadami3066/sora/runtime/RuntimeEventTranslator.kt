@@ -17,6 +17,7 @@ internal class RuntimeEventTranslator(
     private val emitTerminal: suspend (RuntimeHandle, String, String, RunStatus, String?) -> Unit,
     private val emitUsage: suspend (RuntimeHandle, String) -> Unit,
     private val admitQueuedInput: (RuntimeHandle, String, AgentMessage) -> Unit,
+    private val onRunProgress: (RuntimeHandle, String, String, String?) -> Unit = { _, _, _, _ -> },
 ) {
     suspend fun onSessionEvent(handle: RuntimeHandle, event: SessionEvent) {
         sdkEvents.tryEmit(SessionSdkEvent(handle.session.sessionId, event))
@@ -84,11 +85,13 @@ internal class RuntimeEventTranslator(
 
             is AgentEvent.MessageUpdate -> when (val update = event.assistantMessageEvent) {
                 is TextDeltaEvent -> {
+                    handle.appendLiveText(update.delta)
                     emit(handle, RuntimeEvent.TextDelta(runId, update.delta))
                     emitActivity(handle, runId, RuntimeActivity.Thinking)
                 }
 
                 is ThinkingDeltaEvent -> {
+                    handle.appendLiveReasoning(update.delta)
                     emit(handle, RuntimeEvent.ReasoningDelta(runId, update.delta))
                     emitActivity(handle, runId, RuntimeActivity.Thinking)
                 }
@@ -96,13 +99,15 @@ internal class RuntimeEventTranslator(
                 is ToolCallStartEvent -> {
                     val call = update.partial.content.getOrNull(update.contentIndex) as? ToolCall
                     if (call != null && call.id.isNotBlank() && call.name.isNotBlank()) {
+                        val startedAt = System.currentTimeMillis()
+                        handle.recordLiveToolStart(call.id, call.name, startedAt = startedAt)
                         emit(
                             handle,
                             RuntimeEvent.ToolCallStarted(
                                 runId = runId,
                                 callId = call.id,
                                 name = call.name,
-                                startedAt = System.currentTimeMillis(),
+                                startedAt = startedAt,
                             ),
                         )
                         emitActivity(handle, runId, RuntimeActivity.RunningTool(call.name))
@@ -113,14 +118,18 @@ internal class RuntimeEventTranslator(
             }
 
             is AgentEvent.ToolExecutionStart -> {
+                val displayArgs = event.args.toDisplayArguments()
+                val startedAt = System.currentTimeMillis()
+                handle.recordLiveToolStart(event.toolCallId, event.toolName, displayArgs, startedAt, event.args)
+                onRunProgress(handle, runId, "tool", event.toolName)
                 emit(
                     handle,
                     RuntimeEvent.ToolStarted(
                         runId = runId,
                         callId = event.toolCallId,
                         name = event.toolName,
-                        arguments = event.args.toDisplayArguments(),
-                        startedAt = System.currentTimeMillis(),
+                        arguments = displayArgs,
+                        startedAt = startedAt,
                         rawArguments = event.args,
                     ),
                 )
@@ -129,17 +138,29 @@ internal class RuntimeEventTranslator(
 
             is AgentEvent.ToolExecutionEnd -> {
                 val payload = event.result.toToolResultPayload()
+                val resultText = payload.text()
+                val details = event.result.details as? JsonObject
+                handle.recordLiveToolFinish(
+                    callId = event.toolCallId,
+                    name = event.toolName,
+                    result = resultText,
+                    isError = event.isError,
+                    durationMs = event.durationMs ?: 0L,
+                    payload = payload,
+                    details = details,
+                )
+                onRunProgress(handle, runId, "thinking", event.toolName)
                 emit(
                     handle,
                     RuntimeEvent.ToolFinished(
                         runId = runId,
                         callId = event.toolCallId,
                         name = event.toolName,
-                        result = payload.text(),
+                        result = resultText,
                         isError = event.isError,
                         durationMs = event.durationMs,
                         payload = payload,
-                        details = event.result.details as? JsonObject,
+                        details = details,
                     ),
                 )
                 emitActivity(handle, runId, RuntimeActivity.Thinking)

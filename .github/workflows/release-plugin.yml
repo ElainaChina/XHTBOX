@@ -20,7 +20,6 @@ on:
           - micloud
           - rail
           - ride
-          - themes
           - wecom
       market_release_tag:
         description: Optional Sora-Market release tag to upload bundles to (when MARKET_PUSH_TOKEN secret is configured)
@@ -76,7 +75,7 @@ jobs:
             TAG="$GITHUB_REF_NAME"
           fi
           if [ "$MOD" = "all" ]; then
-            MODULES="amap feishu hotel mail mcpui-demo micloud rail ride themes wecom"
+            MODULES="amap feishu hotel mail mcpui-demo micloud rail ride wecom"
           else
             MODULES="$MOD"
           fi

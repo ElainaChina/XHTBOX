@@ -29,6 +29,7 @@ import io.github.sadami3066.sora.runtime.SuperHostMode
 import io.github.sadami3066.sora.runtime.SuperHostStatus
 import io.github.sadami3066.sora.runtime.SuperModelCatalog
 import io.github.sadami3066.sora.runtime.SuperRuntime
+import io.github.sadami3066.sora.runtime.SuperSwitchHostResult
 import io.github.sadami3066.sora.runtime.SuperThreadState
 import io.github.sadami3066.sora.runtime.ThinkingLevel
 import io.github.sadami3066.sora.runtime.ToolActivityStatus
@@ -70,6 +71,7 @@ internal data class SuperComposerDraftState(
     val attachments: List<AttachmentRef> = emptyList(),
     val importingAttachment: Boolean = false,
     val modelsOpen: Boolean = false,
+    val takingOverHost: Boolean = false,
     val localError: String? = null,
 )
 
@@ -103,6 +105,7 @@ internal class SuperChatViewModel(
     private val normalizeImage: suspend (File, String) -> NormalizedImage? = { file, mime ->
         ImageNormalizer.normalize(file, mime)
     },
+    private val switchSuperHost: (suspend (targetDeviceId: String, abortIfBusy: Boolean) -> SuperSwitchHostResult)? = null,
 ) {
     private val draftState = MutableStateFlow(SuperComposerDraftState())
     private val expandedStepIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -297,6 +300,44 @@ internal class SuperChatViewModel(
     fun retryHostConnection() {
         launchAction(strings.requestFailed) {
             superRuntime.retryHostConnection()
+        }
+    }
+
+    val canTakeOverLocally: Boolean
+        get() = switchSuperHost != null && state.value.hostStatus.selfDeviceId.isNotBlank()
+
+    fun takeOverAsLocalHost() {
+        val switcher = switchSuperHost ?: return
+        val selfDeviceId = state.value.hostStatus.selfDeviceId.takeIf { it.isNotBlank() } ?: return
+        if (draftState.value.takingOverHost) return
+        draftState.update { it.copy(takingOverHost = true, localError = null) }
+        scope.launch {
+            try {
+                when (val result = switcher(selfDeviceId, false)) {
+                    is SuperSwitchHostResult.Switched -> Unit
+                    is SuperSwitchHostResult.NeedsBusyConfirmation -> {
+                        val forced = switcher(selfDeviceId, true)
+                        if (forced is SuperSwitchHostResult.Failed) {
+                            draftState.update {
+                                it.copy(localError = forced.message.ifBlank { strings.requestFailed })
+                            }
+                        }
+                    }
+                    is SuperSwitchHostResult.Failed -> {
+                        draftState.update {
+                            it.copy(localError = result.message.ifBlank { strings.requestFailed })
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                draftState.update {
+                    it.copy(localError = error.message?.takeIf { msg -> msg.isNotBlank() } ?: strings.requestFailed)
+                }
+            } finally {
+                draftState.update { it.copy(takingOverHost = false) }
+            }
         }
     }
 

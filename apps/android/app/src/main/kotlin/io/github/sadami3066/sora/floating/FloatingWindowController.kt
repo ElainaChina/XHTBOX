@@ -873,7 +873,6 @@ class FloatingWindowController(
         if (previewJob?.isActive == true && previewController === controller) return
         stopPreview()
         previewController = controller
-        val targetWidth = px(FloatingVirtualPreviewWidth)
         previewJob = previewScope.launch {
             var lastAcceptedAt = 0L
             controller.state.collect { state ->
@@ -884,10 +883,9 @@ class FloatingWindowController(
                 val frame = state.frame ?: return@collect
                 val now = SystemClock.elapsedRealtime()
                 if (!floatingPreviewAccepted(lastAcceptedAt, now)) return@collect
-                val preview = floatingPreviewBitmap(frame, targetWidth) ?: return@collect
+                val preview = floatingPreviewBitmap(frame, frame.width) ?: return@collect
                 lastAcceptedAt = now
                 previewFrame.value = preview.asImageBitmap()
-                delay(FLOATING_PREVIEW_FRAME_INTERVAL_MS)
             }
         }
     }

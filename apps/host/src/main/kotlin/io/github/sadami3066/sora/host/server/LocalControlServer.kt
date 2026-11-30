@@ -67,6 +67,7 @@ class LocalControlServer(
     private val requestedPort: Int = 0,
     private val lockFile: File? = controller.paths.serveLockFile,
     private val onShutdownRequested: suspend () -> Unit = {},
+    private val rotateToken: Boolean = false,
 ) {
     private val json = Json {
         prettyPrint = false
@@ -76,6 +77,7 @@ class LocalControlServer(
     private val pairMutex = Mutex()
     private val lifecycleLock = Any()
     private val sseTickets = SseTicketStore()
+    val hostEpoch: Long = System.currentTimeMillis()
 
     @Volatile
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
@@ -84,11 +86,7 @@ class LocalControlServer(
     private var instanceLockChannel: FileChannel? = null
     private var instanceLock: FileLock? = null
 
-    val bearerToken: String = run {
-        val bytes = ByteArray(24)
-        SecureRandom().nextBytes(bytes)
-        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
+    val bearerToken: String = loadOrCreateBearerToken(lockFile, rotateToken)
 
     @Volatile
     var actualPort: Int = 0
@@ -101,6 +99,13 @@ class LocalControlServer(
         }
         controller.ensureAutoRetryStarted()
         val activeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sseHub = SseEventHub(
+            controller = controller,
+            json = this@LocalControlServer.json,
+            serverScope = activeScope,
+            hostEpoch = hostEpoch,
+        )
+        controller.activeSseSubscriberCheck = { sseHub.hasActiveSubscribers() }
         var created: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
         try {
             created = embeddedServer(CIO, port = requestedPort, host = "127.0.0.1") {
@@ -239,11 +244,15 @@ class LocalControlServer(
                         install(apiAuthPlugin)
 
                         route("/v1/events") {
-                            installSseEventRoute(controller, this@LocalControlServer.json, activeScope)
+                            installSseEventRoute(sseHub, activeScope)
                         }
 
                         get("/v1/health") {
                             call.respond(HealthResponse())
+                        }
+                        post("/v1/system/wake") {
+                            controller.onSystemWake()
+                            call.respond(HealthResponse(ok = true))
                         }
                         get("/v1/status") {
                             call.respond(buildStatus())
@@ -476,6 +485,58 @@ class LocalControlServer(
 
     companion object {
         private val SSE_AUTHORIZED_KEY = io.ktor.util.AttributeKey<Boolean>("sora.sseAuthorized")
+        private val VALID_TOKEN_REGEX = Regex("^[A-Za-z0-9_-]{24,128}$")
+
+        private fun loadOrCreateBearerToken(lockFile: File?, rotateToken: Boolean): String {
+            val tokenFile = lockFile?.parentFile?.let { File(it, "host-token") }
+            if (tokenFile != null && !rotateToken && tokenFile.isFile) {
+                val existing = runCatching { tokenFile.readText(Charsets.UTF_8).trim() }.getOrNull()
+                if (!existing.isNullOrBlank() && VALID_TOKEN_REGEX.matches(existing)) {
+                    return existing
+                }
+            }
+            val bytes = ByteArray(24)
+            SecureRandom().nextBytes(bytes)
+            val generated = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+            if (tokenFile != null) {
+                runCatching {
+                    val parent = tokenFile.parentFile ?: File(".")
+                    if (!parent.exists()) parent.mkdirs()
+                    val tempPath = try {
+                        Files.createTempFile(
+                            parent.toPath(),
+                            ".host-token.",
+                            ".tmp",
+                            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+                        )
+                    } catch (_: UnsupportedOperationException) {
+                        Files.createTempFile(parent.toPath(), ".host-token.", ".tmp")
+                    }
+                    runCatching {
+                        Files.setPosixFilePermissions(tempPath, PosixFilePermissions.fromString("rw-------"))
+                    }
+                    try {
+                        tempPath.toFile().writeText(generated + "\n", Charsets.UTF_8)
+                        try {
+                            Files.move(
+                                tempPath,
+                                tokenFile.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING,
+                                StandardCopyOption.ATOMIC_MOVE,
+                            )
+                        } catch (_: AtomicMoveNotSupportedException) {
+                            Files.move(tempPath, tokenFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        }
+                    } finally {
+                        runCatching { Files.deleteIfExists(tempPath) }
+                    }
+                    runCatching {
+                        Files.setPosixFilePermissions(tokenFile.toPath(), PosixFilePermissions.fromString("rw-------"))
+                    }
+                }
+            }
+            return generated
+        }
 
         private val ALLOWED_ORIGIN_REGEX = Regex(
             pattern = """^(https?://(127\.0\.0\.1|localhost)(:\d{1,5})?|sora://app)$""",

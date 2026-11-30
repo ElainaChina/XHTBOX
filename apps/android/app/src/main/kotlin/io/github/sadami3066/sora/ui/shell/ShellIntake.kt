@@ -250,6 +250,8 @@ internal fun rememberShellChatViewModel(dependencies: AppDependencies, uiStrings
                     skillExpander = dependencies.skillCatalog,
                     dismissInterruptedQuestions = dependencies.questionCenter::dismissInterrupted,
                     dismissInterruptedRun = dependencies.host::dismissInterruptedRun,
+                    resumeInterruptedRun = dependencies.host::resumeInterruptedRun,
+                    draftsDir = dependencies.draftsDir,
                     onLocalModelPersisted = { workspaceId, sessionId, model ->
                         dependencies.remoteTransport.emitSyncEvent(
                             kind = "model_changed",

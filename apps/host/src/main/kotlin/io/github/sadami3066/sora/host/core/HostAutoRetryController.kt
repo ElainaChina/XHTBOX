@@ -71,7 +71,9 @@ class HostAutoRetryController(
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 emitRetrying(sessionId, runId.ifBlank { "retry-$nextAttempt" }, nextAttempt)
-                delay(baseDelayMs * nextAttempt)
+                val expDelay = baseDelayMs * (1L shl (nextAttempt - 1).coerceAtMost(4))
+                val jitter = 0.8 + kotlin.random.Random.nextDouble() * 0.4
+                delay((expDelay * jitter).toLong().coerceAtLeast(1L))
                 if (!isEnabled()) {
                     attemptsBySession.remove(sessionId)
                     return@launch

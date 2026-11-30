@@ -53,6 +53,15 @@ export function draftComposerKey(botId: string): string {
 }
 
 const ACTIVE_SESSION_STORAGE_KEY = "sora:activeSessionId";
+const COMPOSER_DRAFTS_STORAGE_KEY = "sora:composerDrafts";
+const DRAFT_BOT_STORAGE_KEY = "sora:draftBotId";
+const DRAFT_MODELS_STORAGE_KEY = "sora:draftModelByBot";
+const MAX_STORED_DRAFTS = 50;
+const MAX_DRAFT_CHARS = 32_768;
+
+let draftPersistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingDraftsToFlush: Record<string, string> | null = null;
+let draftFlushHookInstalled = false;
 
 function loadStoredSessionId(): string {
   if (typeof window === "undefined") return "";
@@ -67,6 +76,130 @@ function saveStoredSessionId(sessionId: string): void {
   if (typeof window === "undefined") return;
   try {
     if (sessionId) window.localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionId);
+  } catch {
+    return;
+  }
+}
+
+function loadStoredComposerDrafts(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === "string" && v.length > 0 && v.length <= MAX_DRAFT_CHARS) {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeComposerDraftsNow(drafts: Record<string, string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const entries = Object.entries(drafts)
+      .filter(([, v]) => typeof v === "string" && v.length > 0)
+      .slice(-MAX_STORED_DRAFTS)
+      .map(([k, v]) => [k, v.length > MAX_DRAFT_CHARS ? v.slice(0, MAX_DRAFT_CHARS) : v] as const);
+    window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    return;
+  }
+}
+
+function flushPendingComposerDrafts(): void {
+  if (draftPersistTimer !== null) {
+    clearTimeout(draftPersistTimer);
+    draftPersistTimer = null;
+  }
+  if (pendingDraftsToFlush !== null) {
+    const snapshot = pendingDraftsToFlush;
+    pendingDraftsToFlush = null;
+    writeComposerDraftsNow(snapshot);
+  }
+}
+
+function ensureDraftFlushHook(): void {
+  if (draftFlushHookInstalled || typeof window === "undefined") return;
+  draftFlushHookInstalled = true;
+  window.addEventListener("pagehide", flushPendingComposerDrafts);
+  window.addEventListener("beforeunload", flushPendingComposerDrafts);
+}
+
+function schedulePersistComposerDrafts(drafts: Record<string, string>, immediate = false): void {
+  if (typeof window === "undefined") return;
+  ensureDraftFlushHook();
+  if (draftPersistTimer !== null) {
+    clearTimeout(draftPersistTimer);
+    draftPersistTimer = null;
+  }
+  if (immediate) {
+    pendingDraftsToFlush = null;
+    writeComposerDraftsNow(drafts);
+    return;
+  }
+  pendingDraftsToFlush = drafts;
+  draftPersistTimer = setTimeout(() => {
+    draftPersistTimer = null;
+    const snapshot = pendingDraftsToFlush;
+    pendingDraftsToFlush = null;
+    if (snapshot) writeComposerDraftsNow(snapshot);
+  }, 250);
+}
+
+function loadStoredDraftBotId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const val = window.localStorage.getItem(DRAFT_BOT_STORAGE_KEY)?.trim();
+    return val || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredDraftBotId(botId: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (botId) window.localStorage.setItem(DRAFT_BOT_STORAGE_KEY, botId);
+    else window.localStorage.removeItem(DRAFT_BOT_STORAGE_KEY);
+  } catch {
+    return;
+  }
+}
+
+function loadStoredDraftModels(): Record<string, { model: string; thinking: ThinkingLevel }> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(DRAFT_MODELS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, { model: string; thinking: ThinkingLevel }> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (v && typeof v === "object" && typeof (v as { model?: unknown }).model === "string") {
+        const rec = v as { model: string; thinking?: unknown };
+        out[k] = {
+          model: rec.model,
+          thinking: normalizeThinkingLevel(typeof rec.thinking === "string" ? rec.thinking : "off"),
+        };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredDraftModels(models: Record<string, { model: string; thinking: ThinkingLevel }>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DRAFT_MODELS_STORAGE_KEY, JSON.stringify(models));
   } catch {
     return;
   }
@@ -323,6 +456,7 @@ export interface SessionStoreState {
     locale: "zh-CN" | "en",
   ) => Promise<{ ok: boolean; message?: string | null }>;
   setQueueForSession: (sessionId: string, queue: HostQueuedInputDto[]) => void;
+  admitOptimisticUserInput: (sessionId: string, text: string, locale: "zh-CN" | "en") => void;
   removeQueuedInput: (
     client: HostClient,
     sessionId: string,
@@ -355,6 +489,12 @@ export interface SessionStoreState {
     decision: ToolApprovalDecision,
     note?: string,
   ) => Promise<void>;
+  resumeInterruptedRun: (
+    client: HostClient,
+    sessionId: string,
+    locale: "zh-CN" | "en",
+  ) => Promise<void>;
+  dismissInterruptedRun: (client: HostClient, sessionId: string) => Promise<void>;
   setComposerText: (sessionId: string, value: string) => void;
   setQuotedText: (sessionId: string, value: string | null) => void;
   addElementComment: (sessionId: string, item: BrowserElementComment) => void;
@@ -476,8 +616,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   pendingQuestions: [],
   pendingApprovals: [],
   activeSessionId: loadStoredSessionId(),
-  draftBotId: null,
-  draftModelByBot: {},
+  draftBotId: loadStoredDraftBotId(),
+  draftModelByBot: loadStoredDraftModels(),
   unreadSessionIds: {},
   loadingSessionIds: {},
   sessionLoadErrors: {},
@@ -486,7 +626,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   pendingDeletes: [],
   composerFocusTick: 0,
   actionError: null,
-  composerTextBySession: {},
+  composerTextBySession: loadStoredComposerDrafts(),
   quotedTextBySession: {},
   elementCommentsBySession: {},
   slashStatusBySession: {},
@@ -509,6 +649,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
   startDraftSession: (botId) => {
     useBotStore.getState().setBotCollapsed(botId, false);
+    saveStoredDraftBotId(botId);
     set((s) => ({
       activeSessionId: "",
       draftBotId: botId,
@@ -518,12 +659,14 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
   },
 
   setDraftModel: (botId, model, thinking) => {
-    set((s) => ({
-      draftModelByBot: {
+    set((s) => {
+      const next = {
         ...s.draftModelByBot,
         [botId]: { model, thinking },
-      },
-    }));
+      };
+      saveStoredDraftModels(next);
+      return { draftModelByBot: next };
+    });
   },
 
   hydrateSessionLists: async (client, bots, locale) => {
@@ -679,7 +822,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         const preserveOptimistic =
           !reconcileRunId &&
           Boolean(
-            liveNow?.streaming ||
+            (detail.busy && liveNow?.streaming) ||
               liveNow?.runId.startsWith("pending-") ||
               inFlightSends.has(sessionId),
           );
@@ -704,6 +847,8 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           queuedInputs: detail.queuedInputs ?? [],
           pendingQuestion: detail.pendingQuestion ?? null,
           pendingApprovals: detail.pendingApprovals ?? [],
+          interruptedRun: detail.interruptedRun ?? null,
+          interruptedApprovals: detail.interruptedApprovals ?? [],
           totalMessages: Math.max(detail.totalMessages ?? 0, turns.length),
           hasMore: Boolean(detail.hasMore),
           nextBefore: detail.nextBefore ?? null,
@@ -717,7 +862,7 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           const keepOptimistic =
             !reconcileRunId &&
             Boolean(
-              curLive?.streaming ||
+              (detail.busy && curLive?.streaming) ||
                 curLive?.runId.startsWith("pending-") ||
                 inFlightSends.has(sessionId),
             );
@@ -765,9 +910,11 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
           useStreamStore.getState().clearRun(sessionId, reconcileRunId);
         } else if (!detail.busy) {
           const live = useStreamStore.getState().activeBySession[sessionId];
-          if (live && !live.streaming && !live.runId.startsWith("pending-")) {
+          if (live && !live.runId.startsWith("pending-") && !inFlightSends.has(sessionId)) {
             useStreamStore.getState().clearRun(sessionId);
           }
+        } else if (detail.busy && detail.activeRunSnapshot) {
+          useStreamStore.getState().hydrateFromSnapshot(sessionId, detail.activeRunSnapshot);
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Failed to load session";
@@ -1392,10 +1539,47 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     });
   },
 
+  admitOptimisticUserInput: (sessionId, text, locale) => {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    set((s) => {
+      const tr = s.transcriptsById[sessionId];
+      if (!tr) return s;
+      const last = tr.turns[tr.turns.length - 1];
+      if (last && last.role === "user" && last.rawText.trim() === cleanText) return s;
+      localSeq += 1;
+      const admittedTurn: ChatTurn = {
+        id: `u-admitted-${Date.now()}-${localSeq}`,
+        runId: "",
+        role: "user",
+        rawText: cleanText,
+        timestamp: formatClockTime(Date.now(), locale),
+        status: "done",
+        failed: false,
+        notices: [],
+        attachments: [],
+        blocks: [],
+      };
+      return {
+        transcriptsById: {
+          ...s.transcriptsById,
+          [sessionId]: {
+            ...tr,
+            turns: [...tr.turns, admittedTurn],
+            queuedInputs: tr.queuedInputs.filter((q) => q.text.trim() !== cleanText),
+          },
+        },
+      };
+    });
+  },
+
   removeQueuedInput: async (client, sessionId, kind, text) => {
     try {
       const queue = await client.removeQueuedInput(sessionId, kind, text);
       get().setQueueForSession(sessionId, queue);
+      const currentDraft = (get().composerTextBySession[sessionId] ?? "").trim();
+      const restored = currentDraft ? `${text}\n${currentDraft}` : text;
+      get().setComposerText(sessionId, restored);
     } catch (err) {
       set({ actionError: err instanceof Error ? err.message : "Failed to remove queued message" });
     }
@@ -1451,6 +1635,16 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
 
       const goalMatch = attachments.length === 0 ? raw.match(/^\/goal(?:\s+([\s\S]*))?$/i) : null;
       if (goalMatch) {
+        const currentBot = useBotStore.getState().bots.find((b) => b.id === botId);
+        if (currentBot?.isRemote) {
+          state.setComposerText(composerKey, "");
+          setSlashStatus(composerKey, {
+            kind: "goal",
+            phase: "error",
+            message: translate(locale, "slash.goalRemoteUnsupported"),
+          });
+          return false;
+        }
         const arg = (goalMatch[1] ?? "").trim();
         const lowerArg = arg.toLowerCase();
         state.setComposerText(composerKey, "");
@@ -1702,6 +1896,12 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
         Boolean(liveRun?.streaming) || Boolean(get().summariesById[sessionId]?.busy);
 
       if (isCurrentlyRunning) {
+        const queuedKind: "steer" | "follow_up" =
+          sendWhileRunning === "queue" ? "follow_up" : "steer";
+        const optimisticItem: HostQueuedInputDto = { kind: queuedKind, text: userContent };
+        const prevQueue = get().transcriptsById[sessionId]?.queuedInputs ?? [];
+        get().setQueueForSession(sessionId, [...prevQueue, optimisticItem]);
+        clearDraftOnSuccess();
         try {
           if (sendWhileRunning === "queue") {
             await c.followUpSession(sessionId, userContent, inlineImages);
@@ -1712,9 +1912,23 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
               images: inlineImages,
             });
           }
-          clearDraftOnSuccess();
           return true;
         } catch (err) {
+          const curQueue = get().transcriptsById[sessionId]?.queuedInputs ?? [];
+          let removed = false;
+          get().setQueueForSession(
+            sessionId,
+            curQueue.filter((item) => {
+              if (!removed && item.kind === queuedKind && item.text === userContent) {
+                removed = true;
+                return false;
+              }
+              return true;
+            }),
+          );
+          if (overrideText === undefined && !(get().composerTextBySession[composerKey] ?? "").trim()) {
+            get().setComposerText(composerKey, baseText);
+          }
           set({ actionError: err instanceof Error ? err.message : "Request failed" });
           return false;
         }
@@ -1875,13 +2089,17 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
       if (activeId) {
         set((s) => {
           const tr = s.transcriptsById[activeId];
-          if (!tr?.pendingApprovals?.some((a) => a.id === approvalId)) return s;
+          const inPending = Boolean(tr?.pendingApprovals?.some((a) => a.id === approvalId));
+          const inInterrupted = Boolean(tr?.interruptedApprovals?.some((a) => a.id === approvalId));
+          if (!tr || (!inPending && !inInterrupted)) return s;
           return {
             transcriptsById: {
               ...s.transcriptsById,
               [activeId]: {
                 ...tr,
-                pendingApprovals: tr.pendingApprovals.filter((a) => a.id !== approvalId),
+                pendingApprovals: (tr.pendingApprovals ?? []).filter((a) => a.id !== approvalId),
+                interruptedApprovals: (tr.interruptedApprovals ?? []).filter((a) => a.id !== approvalId),
+                ...(inInterrupted && decision !== "deny" ? { interruptedRun: null } : {}),
               },
             },
           };
@@ -1892,10 +2110,63 @@ export const useSessionStore = create<SessionStoreState>((set, get) => {
     }
   },
 
+  resumeInterruptedRun: async (client, sessionId, locale) => {
+    set({ actionError: null });
+    try {
+      await client.resumeInterruptedRun(sessionId);
+      set((s) => {
+        const tr = s.transcriptsById[sessionId];
+        if (!tr) return s;
+        return {
+          transcriptsById: {
+            ...s.transcriptsById,
+            [sessionId]: {
+              ...tr,
+              interruptedRun: null,
+              interruptedApprovals: [],
+            },
+          },
+        };
+      });
+      await get().loadSession(client, sessionId, locale);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to resume task";
+      set({ actionError: msg });
+      throw err;
+    }
+  },
+
+  dismissInterruptedRun: async (client, sessionId) => {
+    set({ actionError: null });
+    try {
+      await client.dismissInterruptedRun(sessionId);
+      set((s) => {
+        const tr = s.transcriptsById[sessionId];
+        if (!tr) return s;
+        return {
+          transcriptsById: {
+            ...s.transcriptsById,
+            [sessionId]: {
+              ...tr,
+              interruptedRun: null,
+              interruptedApprovals: [],
+            },
+          },
+        };
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to dismiss notice";
+      set({ actionError: msg });
+      throw err;
+    }
+  },
+
   setComposerText: (sessionId, value) => {
-    set((s) => ({
-      composerTextBySession: { ...s.composerTextBySession, [sessionId]: value },
-    }));
+    set((s) => {
+      const next = { ...s.composerTextBySession, [sessionId]: value };
+      schedulePersistComposerDrafts(next, value.length === 0);
+      return { composerTextBySession: next };
+    });
   },
 
   setQuotedText: (sessionId, value) => {

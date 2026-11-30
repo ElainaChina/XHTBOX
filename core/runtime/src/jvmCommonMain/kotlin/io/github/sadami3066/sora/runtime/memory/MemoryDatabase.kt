@@ -102,6 +102,7 @@ internal class MemoryDatabase(
         val conn = driver.open(dbFile.absolutePath)
         try {
             conn.execSQL("PRAGMA journal_mode=WAL")
+            conn.execSQL("PRAGMA synchronous=NORMAL")
             conn.execSQL("PRAGMA foreign_keys=ON")
             conn.execSQL("PRAGMA busy_timeout=5000")
             return conn
@@ -112,14 +113,25 @@ internal class MemoryDatabase(
     }
 
     private fun <T> inTransaction(conn: SQLiteConnection, block: (SQLiteConnection) -> T): T {
-        conn.execSQL("BEGIN IMMEDIATE TRANSACTION")
-        return try {
-            val result = block(conn)
-            conn.execSQL("COMMIT")
-            result
-        } catch (error: Throwable) {
-            runCatching { conn.execSQL("ROLLBACK") }
-            throw error
+        var attempt = 0
+        while (true) {
+            try {
+                conn.execSQL("BEGIN IMMEDIATE TRANSACTION")
+                return try {
+                    val result = block(conn)
+                    conn.execSQL("COMMIT")
+                    result
+                } catch (error: Throwable) {
+                    runCatching { conn.execSQL("ROLLBACK") }
+                    throw error
+                }
+            } catch (error: Throwable) {
+                val msg = error.message.orEmpty().lowercase()
+                val isBusy = "busy" in msg || "locked" in msg
+                if (!isBusy || attempt >= TX_RETRY_DELAYS_MS.size) throw error
+                val sleepMs = TX_RETRY_DELAYS_MS[attempt++]
+                runCatching { Thread.sleep(sleepMs) }
+            }
         }
     }
 
@@ -171,6 +183,7 @@ internal class MemoryDatabase(
         )
         private val LEGACY_DIRS = listOf("daily", "pending")
         private val CORRUPT_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+        private val TX_RETRY_DELAYS_MS = longArrayOf(50L, 150L, 300L)
 
         private data class BuiltinBlockSeed(
             val slug: String,

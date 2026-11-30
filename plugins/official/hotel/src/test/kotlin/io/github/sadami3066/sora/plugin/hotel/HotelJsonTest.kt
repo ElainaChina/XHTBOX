@@ -1,5 +1,6 @@
 package io.github.sadami3066.sora.plugin.hotel
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
@@ -51,7 +52,7 @@ class HotelJsonTest {
         assertEquals("https://image-cdn.rollinggo.cn/hotel.jpg", hotel.imageUrl)
         assertEquals("富春街道金桥北路61号", hotel.address)
         assertEquals(1200, hotel.distanceMeters)
-        assertEquals("1.2 公里", hotelDistanceText(hotel.distanceMeters))
+        assertEquals("1.2 公里", hotelDistanceText(hotel.distanceMeters, zh))
         assertEquals(listOf("五星酒店", "免费WiFi", "免费停车场"), hotel.tags)
         assertEquals("https://rollinggo.cn/example", hotel.bookingUrl)
         assertEquals(1090005L, hotel.hotelId)
@@ -533,6 +534,77 @@ class HotelJsonTest {
         assertEquals("¥1508", group.lowestPriceText)
         assertEquals("不可免费取消", group.cheapestCancellation)
         assertEquals(listOf("rp-a", "rp-b"), group.plans.map { it.ratePlanId })
+    }
+
+    @Test
+    fun formatsDistanceAndSynthesizedCancellationInBothLanguages() {
+        val en: HotelTranslate = { _, text -> text }
+        assertEquals("999 米", hotelDistanceText(999, zh))
+        assertEquals("999 m", hotelDistanceText(999, en))
+        assertEquals("1.2 公里", hotelDistanceText(1200, zh))
+        assertEquals("1.2 km", hotelDistanceText(1200, en))
+        assertEquals("1.0 公里", hotelDistanceText(1000, zh))
+        assertEquals("0 米", hotelDistanceText(0, zh))
+        assertNull(hotelDistanceText(null, zh))
+        assertEquals("不可取消", hotelCancellationText("不可取消", zh))
+        assertEquals("Non-refundable", hotelCancellationText("不可取消", en))
+        assertEquals("Free cancellation", hotelCancellationText("可免费取消", en))
+        assertEquals(
+            "Cancellation fee ¥352 from 2026-06-19",
+            hotelCancellationText("2026-06-19 起取消扣 ¥352", en),
+        )
+        assertEquals("Cancellation fee 20%", hotelCancellationText("取消扣 20%", en))
+        assertEquals("11月15日前免费取消", hotelCancellationText("11月15日前免费取消", en))
+        assertNull(hotelCancellationText("  ", zh))
+    }
+
+    @Test
+    fun extractsJsonObjectsFromNoisyCliOutput() {
+        val raw = """
+            npm notice update available
+            telling you about a newer version
+            {"hotelInformationList":[{"name":"杭州西湖国宾馆"}]}
+            some trailing log line
+            {"message":"done","orderNo":"H-1"}
+        """.trimIndent()
+
+        val elements = extractJsonElements(raw).filterIsInstance<JsonObject>()
+
+        assertEquals(2, elements.size)
+        assertTrue(elements[0]["hotelInformationList"] != null)
+        assertEquals("H-1", elements[1]["orderNo"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(extractJsonElements("no json here").isEmpty())
+        assertTrue(extractJsonElements(null).isEmpty())
+    }
+
+    @Test
+    fun missingTagCategoryGroupsUnderEmptyLabel() {
+        val tags = requireNotNull(parseHotelSearchTags("""{"success":true,"tags":[{"name":"近地铁"}]}"""))
+
+        assertEquals(1, tags.count)
+        assertEquals("", tags.categories.single().category)
+        assertEquals(listOf("近地铁"), tags.categories.single().names)
+    }
+
+    @Test
+    fun cancelResultGuidanceUsesPunctuationMatchingTheLanguage() {
+        val en: HotelTranslate = { _, text -> text }
+        val result = HotelCancelResult(
+            orderNo = "H1",
+            cancelled = true,
+            message = "refund queued",
+            fetchedAt = 0L,
+        )
+
+        val english = hotelCancelResultGuidance(result, en)
+        assertTrue(english.contains("cancelled: refund queued"))
+        assertFalse(english.contains("："))
+
+        val chinese = hotelCancelResultGuidance(result, zh)
+        assertTrue(chinese.contains("已取消：refund queued"))
+
+        val failed = result.copy(cancelled = false)
+        assertTrue(hotelCancelResultGuidance(failed, en).contains("did not succeed: refund queued"))
     }
 
     @Test

@@ -157,7 +157,9 @@ class AppGraph(context: Context) : AppDependencies {
     override suspend fun reloadCustomProviders() {
         dataGraph.reloadCustomProviders()
         reconcileModelSelection()
-        host.syncCustomProviders(dataGraph.providerCatalog.customSdkProviders())
+        val customProviders = dataGraph.providerCatalog.customSdkProviders()
+        host.syncCustomProviders(customProviders)
+        runtimeGraph.syncCustomProviders(customProviders)
     }
     override val providerOAuthService: ProviderOAuthService get() = dataGraph.providerOAuthService
     override val mcpConfigStore: McpConfigStore get() = dataGraph.mcpConfigStore
@@ -190,7 +192,7 @@ class AppGraph(context: Context) : AppDependencies {
         )
     }
 
-    override val relayLive: io.github.sadami3066.sora.data.relay.RelayLive by lazy {
+    private val relayLiveLazy = lazy {
         io.github.sadami3066.sora.data.relay.RelayLive(
             scope = scope,
             accounts = dataGraph.relayStore,
@@ -225,6 +227,10 @@ class AppGraph(context: Context) : AppDependencies {
                     miniappToolsSupported = true,
                     browserToolsSupported = false,
                     browserToolsReady = false,
+                    availableBaseTools = io.github.sadami3066.sora.runtime.BaseToolCatalog.availableFor(
+                        platform = io.github.sadami3066.sora.runtime.BaseToolPlatform.ANDROID,
+                        hasSystemShell = platformGraph.hostEnvironmentProvider.current().system != null,
+                    ),
                 )
             },
             slashCommands = { cwd ->
@@ -301,45 +307,10 @@ class AppGraph(context: Context) : AppDependencies {
                     }
                 }
             }
-            scope.launch {
-                dataGraph.workspaceStore.workspaces.drop(1).collect {
-                    live.refreshBots()
-                    runCatching { superRuntime.refreshBlueprints() }
-                }
-            }
-            @OptIn(kotlinx.coroutines.FlowPreview::class)
-            scope.launch {
-                merge(
-                    dataGraph.workspaceToolPolicies.changes.drop(1).map { Unit },
-                    dataGraph.skillRepository.changes.drop(1).map { Unit },
-                    dataGraph.mcpConfigStore.changes.drop(1).map { Unit },
-                    pluginManager.state
-                        .map { state -> state.plugins.filter { it.enabled }.map { it.id to it.name } }
-                        .distinctUntilChanged()
-                        .drop(1)
-                        .map { Unit },
-                    hostAccess.state
-                        .map { it.effective }
-                        .distinctUntilChanged()
-                        .drop(1)
-                        .map { Unit },
-                ).debounce(350).collect {
-                    live.refreshBots()
-                    host.workspaces()
-                        .filter { it.remote == null }
-                        .forEach { ws ->
-                            live.emitSyncEvent(
-                                io.github.sadami3066.sora.data.relay.RelaySyncEvent(
-                                    kind = "capabilities_changed",
-                                    botId = ws.id,
-                                ),
-                            )
-                        }
-                    runCatching { superRuntime.refreshBlueprints() }
-                }
-            }
         }
     }
+
+    override val relayLive: io.github.sadami3066.sora.data.relay.RelayLive by relayLiveLazy
 
     private val remoteWorkspaceRoot: File
         get() = io.github.sadami3066.sora.data.relay.RemoteWorkspaces.remoteRoot(appContext.filesDir)
@@ -647,11 +618,131 @@ class AppGraph(context: Context) : AppDependencies {
             }
         }
         scope.launch {
+            var seenInitial = false
+            var previousLocalBots: Map<String, io.github.sadami3066.sora.runtime.RuntimeWorkspace> = emptyMap()
+            dataGraph.workspaceStore.workspaces.collect { workspaces ->
+                val localBots = workspaces.filter { it.remote == null }
+                val currentById = localBots.associateBy { it.id }
+                if (!seenInitial) {
+                    seenInitial = true
+                    previousLocalBots = currentById
+                    return@collect
+                }
+                val removed = previousLocalBots.values.filter { !it.isHome && it.id !in currentById }
+                previousLocalBots = currentById
+                for (ws in removed) {
+                    runCatching {
+                        dataGraph.workspaceToolPolicies.update(
+                            ws.cwd,
+                            io.github.sadami3066.sora.data.WorkspaceToolPolicy(),
+                            emitCwdChange = false,
+                        )
+                    }
+                    runCatching { runtimeGraph.removeWorkersForBot(ws.id) }
+                }
+                if (relayLiveLazy.isInitialized()) {
+                    relayLive.refreshBots()
+                }
+                if (unifiedSuperRuntimeLazy.isInitialized() || runtimeGraph.isSuperRuntimeInitialized) {
+                    runCatching { superRuntime.refreshBlueprints() }
+                }
+            }
+        }
+        scope.launch {
+            dataGraph.workspaceToolPolicies.cwdChanges.collect { changedCwd ->
+                val normChanged = runCatching { File(changedCwd).canonicalPath }.getOrDefault(File(changedCwd).absolutePath)
+                val workspaces = runCatching { host.workspaces() }.getOrDefault(emptyList())
+                val bot = workspaces.firstOrNull { ws ->
+                    ws.remote == null &&
+                        runCatching { File(ws.cwd).canonicalPath }.getOrDefault(File(ws.cwd).absolutePath) == normChanged
+                }
+                val policy = dataGraph.workspaceToolPolicies.policyForCwd(changedCwd)
+                if (!policy.isBaseToolEnabled("goal")) {
+                    runCatching {
+                        val sessions = if (bot != null) {
+                            host.sessions(bot.id)
+                        } else {
+                            emptyList()
+                        }
+                        dataGraph.goalService.pauseSessions(sessions.map { it.id })
+                    }
+                }
+                runCatching { host.reconfigureWorkspace(setOf(normChanged)) }
+                if (bot != null) {
+                    runCatching { runtimeGraph.invalidateWorkerBot(bot.id) }
+                }
+                if (unifiedSuperRuntimeLazy.isInitialized() || runtimeGraph.isSuperRuntimeInitialized) {
+                    runCatching { superRuntime.refreshBlueprints() }
+                }
+                if (relayLiveLazy.isInitialized()) {
+                    relayLive.refreshBots()
+                    if (bot != null) {
+                        relayLive.emitSyncEvent(
+                            io.github.sadami3066.sora.data.relay.RelaySyncEvent(
+                                kind = "capabilities_changed",
+                                botId = bot.id,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        scope.launch {
+            dataGraph.mcpConfigStore.changes.drop(1).debounce(300).collect {
+                runCatching { host.reloadMcp() }
+                runCatching { runtimeGraph.invalidateWorkerBot(null) }
+                if (unifiedSuperRuntimeLazy.isInitialized() || runtimeGraph.isSuperRuntimeInitialized) {
+                    runCatching { superRuntime.refreshBlueprints() }
+                }
+                if (relayLiveLazy.isInitialized()) {
+                    relayLive.refreshBots()
+                    runCatching { host.workspaces() }.getOrDefault(emptyList())
+                        .filter { it.remote == null }
+                        .forEach { ws ->
+                            relayLive.emitSyncEvent(
+                                io.github.sadami3066.sora.data.relay.RelaySyncEvent(
+                                    kind = "capabilities_changed",
+                                    botId = ws.id,
+                                ),
+                            )
+                        }
+                }
+            }
+        }
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        scope.launch {
             merge(
-                dataGraph.workspaceToolPolicies.changes.drop(1),
-                dataGraph.skillRepository.changes.drop(1),
-            ).debounce(300).collect {
+                dataGraph.skillRepository.changes.drop(1).map { Unit },
+                pluginManager.state
+                    .map { state -> state.plugins.filter { it.enabled }.map { it.id to it.name } }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .map { Unit },
+                hostAccess.state
+                    .map { it.effective }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .map { Unit },
+            ).debounce(350).collect {
                 runCatching { host.reconfigure() }
+                runCatching { runtimeGraph.invalidateWorkerBot(null) }
+                if (unifiedSuperRuntimeLazy.isInitialized() || runtimeGraph.isSuperRuntimeInitialized) {
+                    runCatching { superRuntime.refreshBlueprints() }
+                }
+                if (relayLiveLazy.isInitialized()) {
+                    relayLive.refreshBots()
+                    runCatching { host.workspaces() }.getOrDefault(emptyList())
+                        .filter { it.remote == null }
+                        .forEach { ws ->
+                            relayLive.emitSyncEvent(
+                                io.github.sadami3066.sora.data.relay.RelaySyncEvent(
+                                    kind = "capabilities_changed",
+                                    botId = ws.id,
+                                ),
+                            )
+                        }
+                }
             }
         }
         scope.launch {
@@ -806,6 +897,7 @@ class AppGraph(context: Context) : AppDependencies {
                 browserTools = c.browserTools,
                 memoryDispatch = c.memoryDispatch ?: false,
                 memoryScope = MemoryAccessScope.fromWire(c.memoryScope),
+                disabledBaseTools = c.disabledBaseTools,
             )
         } ?: BotCapabilitiesSummary()
         BotBlueprint(
@@ -831,6 +923,7 @@ class AppGraph(context: Context) : AppDependencies {
         conversationStore = { conversationStore },
         superRuntime = { superRuntime },
         questionCenter = dataGraph.questionCenter,
+        goalTerminalEvents = dataGraph.goalService.terminalEvents,
         timerStore = dataGraph.timerStore,
         pluginManager = { pluginManager },
         skillRepository = dataGraph.skillRepository,
@@ -886,7 +979,10 @@ class AppGraph(context: Context) : AppDependencies {
     override suspend fun prepare() {
         prepareMutex.withLock {
             if (!questionRecoveryLoaded) {
-                withContext(Dispatchers.IO) { questionCenter.loadPersisted() }
+                withContext(Dispatchers.IO) {
+                    runCatching { linuxEnvironment.reapOrphanProcesses() }
+                    questionCenter.loadPersisted()
+                }
                 host.start()
                 notificationCenter.notifyInterruptedWork(questionCenter.interrupted.value, host.interruptedRuns.value)
                 questionRecoveryLoaded = true

@@ -47,7 +47,7 @@ class ToolTextPolicyTest {
     @Test
     fun runtimeToolTextStaysTaskOriented() {
         val allowedSnippets = setOf(
-            "present", "todo_write", "memory_search", "memory_inspect_entity",
+            "present", "todo_write", "goal", "job", "memory_search", "memory_inspect_entity",
             "memory_read_archive", "memory_dispatch", "tool_search", "tool_execute",
         )
         tools().forEach { tool ->

@@ -194,8 +194,7 @@ object SessionJsonlHistoryOps {
         if (!sourceFile.isFile) return false
         val sourceLines = sourceFile.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
         val kept = sliceLinesForFork(sourceLines, upToUserTurn, newSessionId, cwd)
-        targetFile.parentFile?.mkdirs()
-        targetFile.writeText(kept.joinToString("\n") + "\n", Charsets.UTF_8)
+        AtomicFileIo.writeTextAtomicallySync(targetFile, kept.joinToString("\n") + "\n")
         return true
     }
 }

@@ -81,6 +81,8 @@ class ChatViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val dismissInterruptedQuestions: suspend (String) -> Unit = {},
     private val dismissInterruptedRun: suspend (String) -> Unit = {},
+    private val resumeInterruptedRun: suspend (String) -> Boolean = { false },
+    private val draftsDir: File? = null,
     private val normalizeImage: suspend (File, String) -> NormalizedImage? = { file, mime ->
         ImageNormalizer.normalize(file, mime)
     },
@@ -96,6 +98,7 @@ class ChatViewModel(
         state = { mutableState.value },
         strings = { uiStrings },
         updateState = { transform -> mutableState.update(transform) },
+        storageDir = draftsDir,
     )
     private val retryController: AutoRetryController = AutoRetryController(
         scope = viewModelScope,
@@ -160,6 +163,8 @@ class ChatViewModel(
         reloadBusyText = { uiStrings.reloadBusy },
         sessionNotReadyText = { uiStrings.sessionNotReady },
         reloadFailedText = { uiStrings.reloadFailed },
+        preferredSessionId = sessionDrafts::persistedActiveSessionId,
+        onSessionActivated = sessionDrafts::rememberActiveSession,
     )
     private val workspaceController: WorkspaceController = WorkspaceController(
         runtime = runtime,
@@ -178,6 +183,7 @@ class ChatViewModel(
     private var remoteOpenJob: Job? = null
     private var expanding = false
     private val busyPinned = mutableSetOf<String>()
+    private val resumingInterruptedSessions = mutableSetOf<String>()
 
     init {
         store.setRetryGate(retryController::isRetrying)
@@ -362,7 +368,11 @@ class ChatViewModel(
 
     fun removeQueuedInput(input: QueuedInput) {
         val sessionId = mutableState.value.conversationId ?: return
-        runCatching { store.removeQueuedInput(sessionId, input.kind, input.text) }
+        val removed = runCatching { store.removeQueuedInput(sessionId, input.kind, input.text) }.getOrDefault(false)
+        if (!removed) return
+        mutableState.update { state ->
+            state.copy(input = sessionDrafts.mergeDroppedInput(state.input, listOf(input.text)))
+        }
     }
 
     fun sendQueuedNow(input: QueuedInput) {
@@ -411,6 +421,7 @@ class ChatViewModel(
         mutableState.update {
             it.copy(input = "", quote = null, attachments = emptyList(), error = null)
         }
+        sessionDrafts.clearDraft(sessionId)
         viewModelScope.launch {
             try {
                 val images = sessionDrafts.normalizeImages(sessionId, imageRefs, root)
@@ -469,6 +480,41 @@ class ChatViewModel(
         mutableState.update { it.copy(conversation = reduced, error = error ?: it.error) }
     }
 
+    fun dismissInterruptedCurrentSession() {
+        val sessionId = mutableState.value.conversationId ?: return
+        dismissInterruptedNotice(sessionId)
+    }
+
+    fun resumeInterruptedCurrentSession() {
+        val current = mutableState.value
+        val sessionId = current.conversationId ?: return
+        if (current.sending || current.switchingConversation || sessionId in resumingInterruptedSessions) return
+        resumingInterruptedSessions += sessionId
+        store.updateIfPresent(sessionId) { state ->
+            state.copy(messages = state.messages.filterNot { message -> message.notice.isInterruptedNotice() })
+        }
+        mutableState.update { it.copy(error = null) }
+        viewModelScope.launch {
+            try {
+                ignoreFailure { dismissInterruptedQuestions(sessionId) }
+                val started = withContext(ioDispatcher) { resumeInterruptedRun(sessionId) }
+                if (!started) {
+                    ignoreFailure { dismissInterruptedRun(sessionId) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (mutableState.value.conversationId == sessionId) {
+                    mutableState.update {
+                        it.copy(error = chatError(uiStrings, error.message ?: uiStrings.requestFailed))
+                    }
+                }
+            } finally {
+                resumingInterruptedSessions -= sessionId
+            }
+        }
+    }
+
     private fun dismissInterruptedNotice(sessionId: String) {
         store.updateIfPresent(sessionId) { state ->
             state.copy(messages = state.messages.filterNot { message -> message.notice.isInterruptedNotice() })
@@ -524,6 +570,7 @@ class ChatViewModel(
                 error = null,
             )
         }
+        sessionDrafts.clearDraft(sessionId)
     }
 
     private fun expandAndSend(name: String, args: String) {
@@ -1138,6 +1185,8 @@ class ChatViewModel(
     }
 
     override fun onCleared() {
+        rememberDraft()
+        sessionDrafts.flushNow()
         cancelRemoteSessionSync()
         observationJob?.cancel()
         observedSessionId?.takeIf { it !in busyPinned }?.let(store::unpin)

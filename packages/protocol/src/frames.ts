@@ -137,8 +137,10 @@ export interface BotCapabilitiesSummary {
   mcpServers: string[]
   screenTools?: boolean
   miniappTools?: boolean
+  browserTools?: boolean
   memoryScope?: MemoryAccessScopeWire
   memoryDispatch?: boolean
+  disabledBaseTools?: string[]
 }
 
 export interface BotInfo {
@@ -904,6 +906,11 @@ function normalizeBotCapabilities(raw: unknown, tolerant: boolean): BotCapabilit
   } else if (raw.miniappTools !== undefined && raw.miniappTools !== null && !tolerant) {
     throw new ProtocolError('bot.capabilities.miniappTools must be a boolean')
   }
+  if (typeof raw.browserTools === 'boolean') {
+    summary.browserTools = raw.browserTools
+  } else if (raw.browserTools !== undefined && raw.browserTools !== null && !tolerant) {
+    throw new ProtocolError('bot.capabilities.browserTools must be a boolean')
+  }
   if (typeof raw.memoryScope === 'string') {
     const scope = raw.memoryScope.trim().toUpperCase()
     if ((MEMORY_ACCESS_SCOPES as readonly string[]).includes(scope)) {
@@ -918,6 +925,12 @@ function normalizeBotCapabilities(raw: unknown, tolerant: boolean): BotCapabilit
     summary.memoryDispatch = raw.memoryDispatch
   } else if (raw.memoryDispatch !== undefined && raw.memoryDispatch !== null && !tolerant) {
     throw new ProtocolError('bot.capabilities.memoryDispatch must be a boolean')
+  }
+  if (raw.disabledBaseTools !== undefined && raw.disabledBaseTools !== null) {
+    const disabled = normalizeCapabilityList(raw.disabledBaseTools, 'disabledBaseTools', tolerant)
+    if (disabled.length > 0) {
+      summary.disabledBaseTools = disabled
+    }
   }
   return summary
 }
@@ -1524,7 +1537,7 @@ function validateBotCapabilitiesSetParams(
   if (policy.allCapabilities !== undefined && typeof policy.allCapabilities !== 'boolean') {
     throw new RouteValidationError(routeId, 'policy.allCapabilities must be a boolean')
   }
-  for (const field of ['skills', 'plugins', 'mcpServers'] as const) {
+  for (const field of ['skills', 'plugins', 'mcpServers', 'disabledBaseTools'] as const) {
     const arr = policy[field]
     if (arr !== undefined) {
       if (!isStringArray(arr) || arr.length > 500 || arr.some((entry) => entry.length > 256)) {
@@ -1537,6 +1550,9 @@ function validateBotCapabilitiesSetParams(
   }
   if (policy.miniappTools !== undefined && typeof policy.miniappTools !== 'boolean') {
     throw new RouteValidationError(routeId, 'policy.miniappTools must be a boolean')
+  }
+  if (policy.browserTools !== undefined && policy.browserTools !== null && typeof policy.browserTools !== 'boolean') {
+    throw new RouteValidationError(routeId, 'policy.browserTools must be a boolean')
   }
   if (policy.memoryScope !== undefined && policy.memoryScope !== null) {
     if (

@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 class AgentRuntimeHost internal constructor(
     private val homeDir: File,
@@ -43,6 +45,8 @@ class AgentRuntimeHost internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
     private val sessionMemoryExclusionChanged: ((String, Boolean) -> Unit)? = null,
     private val extraVisibleCwds: suspend () -> List<String> = { emptyList() },
+    private val hasRunningWakeableJobs: (String) -> Boolean = { false },
+    private val willAutoRetryFailure: (String, String?) -> Boolean = { _, _ -> false },
 ) : AgentRuntime {
     constructor(
         homeDir: File,
@@ -63,12 +67,14 @@ class AgentRuntimeHost internal constructor(
         remoteWorkspaces: suspend () -> List<RuntimeWorkspace> = { emptyList() },
         sessionMemoryExclusionChanged: ((String, Boolean) -> Unit)? = null,
         extraVisibleCwds: suspend () -> List<String> = { emptyList() },
+        hasRunningWakeableJobs: (String) -> Boolean = { false },
+        willAutoRetryFailure: (String, String?) -> Boolean = { _, _ -> false },
     ) : this(
         homeDir, workspacesDir, { cwd -> engineFactory(cwd) }, modelConfigStore,
         CatalogSessionDirectory(catalog),
         MergedWorkspaceDirectory(WorkspaceStoreDirectory(workspaceStore), remoteWorkspaces),
         providers, backgroundScope, goalDriver, titleNamer, sessionCleaner, sessionArchived, runLedger, keepHandleAlive,
-        clock, sessionMemoryExclusionChanged, extraVisibleCwds,
+        clock, sessionMemoryExclusionChanged, extraVisibleCwds, hasRunningWakeableJobs, willAutoRetryFailure,
     )
 
     private val eventsBuffer = MutableSharedFlow<SessionRuntimeEvent>(
@@ -97,6 +103,7 @@ class AgentRuntimeHost internal constructor(
     private val mutex = Mutex()
     private val commands = SessionCommandPlane()
     private val handles = ConcurrentHashMap<String, RuntimeHandle>()
+    private val pendingInputsStore = PendingInputsStore(File(homeDir, "state"))
     private val mcp = RuntimeMcp(mutex, handles)
     private val runs: RuntimeRuns = RuntimeRuns(
         mutex = mutex,
@@ -114,6 +121,9 @@ class AgentRuntimeHost internal constructor(
         isCurrentHandle = ::isCurrentHandle,
         sweepIdleHandles = ::sweepIdleHandles,
         reconfigureSession = ::reconfigureSession,
+        pendingInputsStore = pendingInputsStore,
+        hasRunningWakeableJobs = hasRunningWakeableJobs,
+        willAutoRetryFailure = willAutoRetryFailure,
     )
     private val translator: RuntimeEventTranslator = RuntimeEventTranslator(
         sdkEvents = sdkEventsBuffer,
@@ -122,6 +132,7 @@ class AgentRuntimeHost internal constructor(
         emitTerminal = runs::emitTerminal,
         emitUsage = runs::emitUsage,
         admitQueuedInput = runs::admitQueuedInput,
+        onRunProgress = runs::recordRunProgress,
     )
     private val pool: RuntimePool = RuntimePool(
         mutex = mutex,
@@ -143,6 +154,7 @@ class AgentRuntimeHost internal constructor(
         },
         clock = clock,
         resolveDefaultModel = { cwd -> workspaceAdmin.defaultModelForCwd(cwd, modelSettings.read()) },
+        pendingInputsStore = pendingInputsStore,
     )
     init {
         backgroundScope.launch {
@@ -154,6 +166,25 @@ class AgentRuntimeHost internal constructor(
                     throw cancelled
                 } catch (error: Exception) {
                     logWarn(TAG, "idle handle sweep failed", error)
+                }
+            }
+        }
+        goalDriver?.terminalEvents?.let { terminalFlow ->
+            backgroundScope.launch {
+                terminalFlow.collect { evt ->
+                    eventsBuffer.tryEmit(
+                        SessionRuntimeEvent(
+                            sessionId = evt.sessionId,
+                            event = NoticeEvent(
+                                runId = runs.activeRunId(evt.sessionId).orEmpty(),
+                                notice = TurnNotice.GoalFinished(
+                                    completed = evt.completed,
+                                    objective = evt.objective,
+                                    reason = evt.blockedReason,
+                                ),
+                            ),
+                        ),
+                    )
                 }
             }
         }
@@ -208,10 +239,49 @@ class AgentRuntimeHost internal constructor(
             }
         }
         started = true
+        scheduleArmedGoalRecovery()
     }
 
     override suspend fun dismissInterruptedRun(sessionId: String) {
         runLedger.dismiss(sessionId)
+        pendingInputsStore.clear(sessionId)
+    }
+
+    override suspend fun resumeInterruptedRun(sessionId: String): Boolean =
+        runs.resumeInterruptedRun(sessionId)
+
+    fun liveRunSnapshot(sessionId: String): ActiveRunSnapshot? =
+        runs.liveRunSnapshot(sessionId)
+
+    suspend fun resumeArmedGoal(sessionId: String): Boolean = runs.resumeArmedGoal(sessionId)
+
+    suspend fun resumeGoalAndRun(sessionId: String, extraRounds: Int? = null): GoalView? =
+        runs.resumeGoalAndRun(sessionId, extraRounds)
+
+    private fun scheduleArmedGoalRecovery() {
+        val driver = goalDriver ?: return
+        backgroundScope.launch {
+            delay(1_500L)
+            val sessionIds = runCatching { driver.armedActiveSessionIds() }.getOrDefault(emptyList())
+            if (sessionIds.isEmpty()) return@launch
+            val gate = Semaphore(ARMED_GOAL_RECOVERY_CONCURRENCY)
+            for (sessionId in sessionIds) {
+                if (!isActive) break
+                launch {
+                    gate.withPermit {
+                        if (!isActive || busySessionIds.value.contains(sessionId)) return@withPermit
+                        runCatching {
+                            val resumed = runs.resumeArmedGoal(sessionId)
+                            if (resumed) {
+                                runLedger.dismiss(sessionId)
+                            }
+                        }.onFailure { error ->
+                            logWarn(TAG, "armed goal recovery failed session=$sessionId", error)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override suspend fun ensureStarted() {
@@ -271,7 +341,13 @@ class AgentRuntimeHost internal constructor(
 
     override suspend fun reloadSession(sessionId: String): String = pool.reload(sessionId)
 
-    suspend fun reloadMcp() = mcp.reload()
+    suspend fun reloadMcp() {
+        val needsReconfigure = mcp.reload()
+        for (sessionId in needsReconfigure) {
+            runCatching { pool.reconfigureSession(sessionId) }
+                .onFailure { logWarn(TAG, "mcp reconfigure upgrade failed session=$sessionId", it) }
+        }
+    }
 
     suspend fun reconnectMcp(server: String) = mcp.reconnect(server)
 
@@ -384,6 +460,8 @@ class AgentRuntimeHost internal constructor(
 
     suspend fun reconfigure() = pool.reconfigureAll()
 
+    suspend fun reconfigureWorkspace(cwds: Set<String>) = pool.reconfigureWorkspace(cwds)
+
     suspend fun syncCustomProviders(providers: List<Provider>) = pool.syncCustomProviders(providers)
 
     suspend fun postPluginMessage(
@@ -413,6 +491,7 @@ class AgentRuntimeHost internal constructor(
     companion object {
         const val HOME_ID = "home"
         const val HOME_NAME = "Sora"
+        private const val ARMED_GOAL_RECOVERY_CONCURRENCY = 3
     }
 }
 

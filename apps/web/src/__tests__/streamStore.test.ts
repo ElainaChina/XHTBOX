@@ -58,4 +58,22 @@ describe("streamStore", () => {
       }
     }
   });
+
+  it("preserves read-tool image previews on finishTool", () => {
+    const store = useStreamStore.getState();
+    store.beginRun("sess-img", "run-9");
+    store.upsertToolStart("sess-img", "run-9", "c-img", "read", { path: "photo.png" });
+    store.finishTool("sess-img", "run-9", "c-img", "read", "Read image file", false, 18, [
+      { mimeType: "image/png", dataUrl: "data:image/png;base64,AAAA" },
+    ]);
+
+    const run = useStreamStore.getState().activeBySession["sess-img"];
+    const act = run?.blocks[0];
+    expect(act?.kind).toBe("activity");
+    if (act?.kind === "activity" && act.steps[0]?.kind === "tool") {
+      expect(act.steps[0].tool.images).toEqual([
+        { mimeType: "image/png", dataUrl: "data:image/png;base64,AAAA" },
+      ]);
+    }
+  });
 });

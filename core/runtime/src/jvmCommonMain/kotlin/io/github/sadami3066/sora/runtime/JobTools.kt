@@ -16,7 +16,6 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 private val JOB_ACTION_VALUES = buildJsonArray {
-    add(JsonPrimitive("start"))
     add(JsonPrimitive("output"))
     add(JsonPrimitive("list"))
     add(JsonPrimitive("kill"))
@@ -28,27 +27,23 @@ private val jobParameters: JsonObject = buildJsonObject {
         putJsonObject("action") {
             put("type", "string")
             put("enum", JOB_ACTION_VALUES)
-            put("description", "start, output, list or kill")
-        }
-        putJsonObject("command") {
-            put("type", "string")
-            put("description", "Shell command to run in the background, required for start")
-        }
-        putJsonObject("label") {
-            put("type", "string")
-            put("description", "Short label shown in the jobs list (defaults to the command)")
+            put("description", "output, list or kill (use bash with run_in_background=true to start new background commands)")
         }
         putJsonObject("jobId") {
             put("type", "string")
-            put("description", "Background job id from start or list; required for output and kill")
+            put("description", "Background job id returned by bash(run_in_background=true) or job(action=list); required for output and kill")
         }
         putJsonObject("wait") {
             put("type", "boolean")
-            put("description", "For output: wait for new output or job completion instead of returning immediately")
+            put("description", "For output: wait for new output or completion instead of returning immediately")
+        }
+        putJsonObject("waitForExit") {
+            put("type", "boolean")
+            put("description", "For output with wait=true: block until the job exits (or timeoutMs expires) instead of returning on the first burst of output")
         }
         putJsonObject("timeoutMs") {
             put("type", "integer")
-            put("description", "For output with wait: maximum wait in milliseconds (default 30000, clamped to 1..600000)")
+            put("description", "For output with wait=true: maximum wait in milliseconds (default 30000, clamped to 1..600000)")
         }
         putJsonObject("reason") {
             put("type", "string")
@@ -58,69 +53,60 @@ private val jobParameters: JsonObject = buildJsonObject {
     put("required", buildJsonArray { add(JsonPrimitive("action")) })
 }
 
+private val JOB_TOOL_GUIDELINES = listOf(
+    "Start long-running shell tasks with bash(run_in_background=true), then inspect or cancel them with job(action=output|list|kill).",
+    "Prefer wait=true with waitForExit=true when waiting for a build/test job to finish instead of polling repeatedly.",
+    "When a job exposes a logPath, you can inspect older output with read or grep.",
+)
+
 fun jobTools(binding: SessionBinding, registry: JobRegistry): List<CodingTool> =
     listOf(jobTool(binding, registry))
 
 private fun jobTool(binding: SessionBinding, registry: JobRegistry): CodingTool = CodingTool(
     name = "job",
-    description = "Start, read, list or cancel background shell jobs in the current conversation. action=start returns a job id; action=output returns output since the previous read plus a status line; action=list shows this conversation's jobs; action=kill requests cancellation.",
+    description = "Inspect, list or cancel background shell jobs started via bash(run_in_background=true) in the current conversation. action=output returns incremental output plus status and log path; action=list lists this conversation's jobs; action=kill cancels a running job.",
     parameters = jobParameters,
     label = "job",
+    promptSnippet = "Read, list, or stop background shell jobs",
+    promptGuidelines = JOB_TOOL_GUIDELINES,
     execute = { _, args, signal, _ ->
         signal?.throwIfAborted()
         jobToolResult {
             when (val action = args.requiredJobString("action").lowercase()) {
-                "start" -> jobStart(binding, registry, args)
+                "start" -> textResult(
+                    "job(action=start) has been merged into bash. Call bash with run_in_background=true (and optional label/workdir) to start a background shell job.",
+                    isError = true,
+                )
                 "output" -> jobOutput(binding, registry, args)
                 "list" -> jobList(binding, registry, args)
                 "kill" -> jobKill(binding, registry, args)
-                else -> textResult("action must be start, output, list or kill.", isError = true)
+                else -> textResult("action must be output, list or kill.", isError = true)
             }
         }
     },
 )
-
-private suspend fun jobStart(binding: SessionBinding, registry: JobRegistry, args: JsonObject): AgentToolResult {
-    validateActionArgs(
-        label = "job(action=start)",
-        args = args,
-        parameters = jobParameters,
-        allowedFields = setOf("action", "command", "label"),
-        requiredFields = setOf("command"),
-    )
-    val session = activeJobSession(binding)
-    val command = args.requiredJobString("command")
-    val label = args.jobStringOrNull("label").orEmpty()
-    val start = registry.start(session.sessionId, command, label, session.cwd)
-    val jobId = start.id
-    return if (jobId == null) {
-        textResult(start.error ?: "failed to start job", isError = true)
-    } else {
-        textResult(
-            "Started background job $jobId.\n\n" +
-                "Use job with action=output and jobId=$jobId to read output, or action=kill to stop it.",
-        )
-    }
-}
 
 private suspend fun jobOutput(binding: SessionBinding, registry: JobRegistry, args: JsonObject): AgentToolResult {
     validateActionArgs(
         label = "job(action=output)",
         args = args,
         parameters = jobParameters,
-        allowedFields = setOf("action", "jobId", "wait", "timeoutMs"),
+        allowedFields = setOf("action", "jobId", "wait", "waitForExit", "timeoutMs"),
         requiredFields = setOf("jobId"),
     )
     val session = activeJobSession(binding)
-    val jobId = args.requiredJobString("jobId", "job_id")
+    val jobId = args.requiredJobString("jobId")
     requireJobOwner(registry, session.sessionId, jobId)
     val wait = args.jobBoolOrNull("wait") ?: false
-    require(wait || !args.containsKey("timeoutMs")) { "timeoutMs requires wait=true" }
-    val timeout = args.jobLongOrNull("timeoutMs", "timeout_ms")
+    val waitForExit = args.jobBoolOrNull("waitForExit") ?: false
+    require(wait || (!args.hasNonNull("timeoutMs") && !waitForExit)) {
+        "timeoutMs and waitForExit require wait=true"
+    }
+    val timeout = args.jobLongOrNull("timeoutMs")
     val read = when {
         !wait -> registry.readIncremental(jobId)
-        timeout == null -> registry.awaitRead(jobId, true)
-        else -> registry.awaitRead(jobId, true, timeout)
+        timeout == null -> registry.awaitRead(jobId, wait = true, waitForExit = waitForExit)
+        else -> registry.awaitRead(jobId, wait = true, timeoutMs = timeout, waitForExit = waitForExit)
     }
     val status = "[status: ${jobStatusText(read.status, read.exitCode)}]"
     val trimmed = read.output.trimEnd('\n')
@@ -132,6 +118,7 @@ private suspend fun jobOutput(binding: SessionBinding, registry: JobRegistry, ar
             val bytes = tail.text.encodeToByteArray().size
             add("[output truncated to the last $lines lines (${formatSize(bytes)})]")
         }
+        read.logPath?.let { add("[full log: $it]") }
     }
     val prefix = if (prefixes.isEmpty()) "" else prefixes.joinToString("\n") + "\n"
     val text = prefix + if (tail.text.isEmpty()) status else tail.text + "\n" + status
@@ -143,7 +130,10 @@ private fun jobList(binding: SessionBinding, registry: JobRegistry, args: JsonOb
     val session = activeJobSession(binding)
     val lines = registry.jobs.value
         .filter { it.sessionId == session.sessionId }
-        .map { "${it.id} ${it.status.name.lowercase()} — ${it.label}" }
+        .map { snap ->
+            val logSuffix = snap.logPath?.let { " [log: $it]" }.orEmpty()
+            "${snap.id} ${snap.status.name.lowercase()} — ${snap.label}$logSuffix"
+        }
     return textResult(if (lines.isEmpty()) "no background jobs" else lines.joinToString("\n"))
 }
 
@@ -156,7 +146,7 @@ private suspend fun jobKill(binding: SessionBinding, registry: JobRegistry, args
         requiredFields = setOf("jobId"),
     )
     val session = activeJobSession(binding)
-    val jobId = args.requiredJobString("jobId", "job_id")
+    val jobId = args.requiredJobString("jobId")
     requireJobOwner(registry, session.sessionId, jobId)
     val reason = args.jobStringOrNull("reason")
     val requested = registry.kill(jobId, reason)
@@ -181,20 +171,19 @@ private suspend fun jobToolResult(block: suspend () -> AgentToolResult): AgentTo
         textResult(error.message ?: "background job operation failed", isError = true)
     }
 
-private fun JsonObject.jobStringOrNull(name: String): String? =
-    (this[name] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+private fun JsonObject.hasNonNull(name: String): Boolean {
+    val value = this[name] ?: return false
+    return value !is kotlinx.serialization.json.JsonNull
+}
 
-private fun JsonObject.requiredJobString(vararg names: String): String =
-    names.firstNotNullOfOrNull { name -> jobStringOrNull(name) }
-        ?: throw IllegalArgumentException("Missing required argument: ${names.first()}")
+private fun JsonObject.jobStringOrNull(name: String): String? =
+    (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
+private fun JsonObject.requiredJobString(name: String): String =
+    jobStringOrNull(name) ?: throw IllegalArgumentException("Missing required argument: $name")
 
 private fun JsonObject.jobBoolOrNull(name: String): Boolean? =
     (this[name] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
 
-private fun JsonObject.jobLongOrNull(vararg names: String): Long? {
-    names.forEach { name ->
-        val raw = (this[name] as? JsonPrimitive)?.contentOrNull ?: return@forEach
-        return raw.toDoubleOrNull()?.toLong()
-    }
-    return null
-}
+private fun JsonObject.jobLongOrNull(name: String): Long? =
+    (this[name] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()

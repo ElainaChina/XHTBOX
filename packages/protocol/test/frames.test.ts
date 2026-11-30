@@ -1129,4 +1129,96 @@ describe('protocol validation', () => {
     })
     expect(patchRoute).toMatchObject({ type: 'route', method: 'super.settings.set' })
   })
+
+  it('preserves browserTools and disabledBaseTools in BotInfo capabilities and bot.capabilities.set', () => {
+    const hello = parseClientFrame({
+      ...(readVector('client-hello.json') as Record<string, unknown>),
+      bots: [
+        {
+          id: 'desktop-bot',
+          name: 'Desktop Bot',
+          capabilities: {
+            skills: ['git'],
+            plugins: [],
+            mcpServers: ['github'],
+            screenTools: false,
+            miniappTools: false,
+            browserTools: true,
+            memoryScope: 'personal',
+            memoryDispatch: true,
+            disabledBaseTools: ['bash', 'job', 'web_fetch'],
+          },
+        },
+      ],
+    })
+    expect(hello).toMatchObject({
+      type: 'hello',
+      bots: [
+        {
+          id: 'desktop-bot',
+          capabilities: {
+            browserTools: true,
+            disabledBaseTools: ['bash', 'job', 'web_fetch'],
+          },
+        },
+      ],
+    })
+    expect(decodeFrameLine('client', encodeFrame(hello).trimEnd())).toEqual(hello)
+
+    const capSet = parseClientFrame({
+      type: 'route',
+      id: 'rt-cap-set-1',
+      to: 'dev-desktop-1',
+      method: 'bot.capabilities.set',
+      params: {
+        botId: 'desktop-bot',
+        policy: {
+          allCapabilities: true,
+          browserTools: false,
+          disabledBaseTools: ['goal', 'timer'],
+        },
+      },
+    })
+    expect(capSet).toMatchObject({
+      type: 'route',
+      method: 'bot.capabilities.set',
+      params: {
+        botId: 'desktop-bot',
+        policy: {
+          browserTools: false,
+          disabledBaseTools: ['goal', 'timer'],
+        },
+      },
+    })
+
+    expect(() =>
+      parseClientFrame({
+        type: 'route',
+        id: 'rt-cap-set-bad',
+        to: 'dev-desktop-1',
+        method: 'bot.capabilities.set',
+        params: {
+          botId: 'desktop-bot',
+          policy: {
+            disabledBaseTools: 'bash',
+          },
+        },
+      }),
+    ).toThrow(RouteValidationError)
+
+    expect(() =>
+      parseClientFrame({
+        type: 'route',
+        id: 'rt-cap-set-bad-browser',
+        to: 'dev-desktop-1',
+        method: 'bot.capabilities.set',
+        params: {
+          botId: 'desktop-bot',
+          policy: {
+            browserTools: 'yes',
+          },
+        },
+      }),
+    ).toThrow(RouteValidationError)
+  })
 })

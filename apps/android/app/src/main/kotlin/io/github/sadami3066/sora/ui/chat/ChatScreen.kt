@@ -6,6 +6,7 @@ import io.github.sadami3066.sora.ui.common.chat.commandQuery
 import io.github.sadami3066.sora.ui.common.chat.ChatErrorNoticeBar
 import io.github.sadami3066.sora.ui.common.chat.ChatTurn
 import io.github.sadami3066.sora.ui.common.chat.LoadEarlierPill
+import io.github.sadami3066.sora.ui.common.chat.QueuedUserBubble
 import io.github.sadami3066.sora.ui.common.chat.expandVisibleMessages
 import io.github.sadami3066.sora.ui.common.chat.resolveVisibleMessages
 
@@ -64,6 +65,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -198,6 +200,7 @@ data class ChatScreenActions(
     val onPickCommand: (CommandItem) -> Unit,
     val onPauseGoal: () -> Unit,
     val onResumeGoal: () -> Unit,
+    val onExtendGoal: () -> Unit = {},
     val onOpenJobs: () -> Unit,
     val onModelsOpenChange: (Boolean) -> Unit,
     val onOpenUsage: () -> Unit,
@@ -219,6 +222,9 @@ data class ChatScreenActions(
     val onRetryLoad: () -> Unit = {},
     val onRewindMessage: ((Long) -> Unit)? = null,
     val onForkMessage: ((Long) -> Unit)? = null,
+    val onResumeInterruptedRun: (() -> Unit)? = null,
+    val onDismissInterruptedRun: (() -> Unit)? = null,
+    val onFollowUp: (() -> Unit)? = null,
 )
 
 data class ChatScreenOverlay(
@@ -262,7 +268,7 @@ fun ChatScreen(
         onModelChange, onProviderChange, onThinkingLevelChange, onToggleStep,
         onQuoteMessage, onClearQuote, onPickAttachment, onRemoveAttachment,
         onOpenAttachment, onOpenFile, onOpenTimers, onRetry, onPickCommand,
-        onPauseGoal, onResumeGoal, onOpenJobs, onModelsOpenChange, onOpenUsage,
+        onPauseGoal, onResumeGoal, onExtendGoal, onOpenJobs, onModelsOpenChange, onOpenUsage,
         onAnswerQuestion, onOpenForeignQuestion, onOpenPresentFile, onSharePresentFile,
         onOpenMiniapp, onOpenPluginPage, onOpenFiles, onExportSession, onRemoveQueued, onSendQueued, onScrollAnchorChange,
         onOpenBotSettings, onEndGoal,
@@ -495,6 +501,13 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(queuedInputs.size) {
+        if (queuedInputs.isNotEmpty()) {
+            delay(40)
+            controller.jumpToBottom(animate = motionEnabled)
+        }
+    }
+
 
     SoraAtmosphereSurface(modifier = modifier.fillMaxSize()) {
     Column(
@@ -576,7 +589,7 @@ fun ChatScreen(
                         strokeWidth = 2.dp,
                     )
                 }
-            } else if (messages.isEmpty()) {
+            } else if (messages.isEmpty() && queuedInputs.isEmpty()) {
                 EmptyState(
                     loaded = state.historyLoaded,
                     sessionKey = (state.conversationId ?: "") to (activeBot?.id ?: AgentRuntimeHost.HOME_ID),
@@ -665,6 +678,26 @@ fun ChatScreen(
                                         },
                                         onRewind = actions.onRewindMessage?.takeIf { localHistoryActionsAllowed },
                                         onFork = actions.onForkMessage?.takeIf { localHistoryActionsAllowed },
+                                        onResumeInterruptedRun = actions.onResumeInterruptedRun?.takeIf { localHistoryActionsAllowed },
+                                        onDismissInterruptedRun = actions.onDismissInterruptedRun?.takeIf { localHistoryActionsAllowed },
+                                    )
+                                }
+                            }
+                        }
+                        itemsIndexed(
+                            items = queuedInputs,
+                            key = { index, item -> "queued-${item.kind.name}-$index-${item.text.hashCode()}" },
+                            contentType = { _, _ -> "queued-input" },
+                        ) { _, queued ->
+                            Box(
+                                Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                Box(Modifier.widthIn(max = 780.dp).fillMaxWidth()) {
+                                    QueuedUserBubble(
+                                        input = queued,
+                                        onRemove = onRemoveQueued,
+                                        onPromote = onSendQueued,
                                     )
                                 }
                             }
@@ -776,6 +809,7 @@ fun ChatScreen(
                         view = view,
                         onPause = onPauseGoal,
                         onResume = onResumeGoal,
+                        onExtendResume = actions.onExtendGoal,
                         onEnd = onEndGoal,
                         modifier = Modifier.padding(horizontal = DdSpacing.Md),
                     )
@@ -864,6 +898,7 @@ fun ChatScreen(
                         onSendQueued = onSendQueued,
                         onModelsOpenChange = onModelsOpenChange,
                         onOpenPluginPage = onOpenPluginPage,
+                        onSendFollowUp = actions.onFollowUp,
                     ),
                     voiceLanguage = voiceLanguage,
                     modifier = Modifier.padding(top = 6.dp, bottom = DdSpacing.Sm),

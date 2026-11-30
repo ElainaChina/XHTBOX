@@ -27,11 +27,20 @@ internal class MacosShellBackend(
         val shell = resolveShellPath()
             ?: throw ShellExecutionException("Shell unavailable: no zsh, bash, or sh executable found")
         val enrichedPath = enrichedMacosPath()
-        ShellCommandPlan(
-            argv = listOf(shell, "-c", command),
-            ownProcessGroup = false,
-            envOverrides = if (enrichedPath != null) mapOf("PATH" to enrichedPath) else emptyMap(),
-        )
+        val hasPerl = File("/usr/bin/perl").let { it.isFile && it.canExecute() }
+        if (hasPerl) {
+            ShellCommandPlan(
+                argv = listOf("/usr/bin/perl", "-e", "setpgrp(0,0); exec @ARGV", shell, "-c", command),
+                ownProcessGroup = true,
+                envOverrides = if (enrichedPath != null) mapOf("PATH" to enrichedPath) else emptyMap(),
+            )
+        } else {
+            ShellCommandPlan(
+                argv = listOf(shell, "-c", command),
+                ownProcessGroup = false,
+                envOverrides = if (enrichedPath != null) mapOf("PATH" to enrichedPath) else emptyMap(),
+            )
+        }
     }
 
     fun resolveShellPath(): String? {
@@ -157,7 +166,8 @@ internal object MacosServiceManager : HostServiceManager {
     ): String {
         val args = execPrefix +
             listOf("--home", paths.homeDir.absolutePath, "serve") +
-            if (port > 0) listOf("--port", port.toString()) else emptyList()
+            (if (port > 0) listOf("--port", port.toString()) else emptyList()) +
+            listOf("--attach-or-serve")
         val logFile = HostServiceManagers.defaultLogFile(paths).absolutePath
         val argsXml = args.joinToString("\n") { arg ->
             "      <string>${HostServiceManagers.renderXmlText(arg)}</string>"

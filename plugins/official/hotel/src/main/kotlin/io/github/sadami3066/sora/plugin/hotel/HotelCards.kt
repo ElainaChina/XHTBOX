@@ -383,8 +383,9 @@ private fun SearchBudgetStrip(host: PluginHost, details: HotelSearchDetails) {
 @Composable
 private fun SearchHero(host: PluginHost, hotel: HotelSummary, details: HotelSearchDetails, expanded: Boolean) {
     val colors = soraColors()
+    val translate: HotelTranslate = { zh, en -> host.t(zh, en) }
     val star = hotel.starRating?.takeIf { it.isNotBlank() }?.let { host.t("$it 星", "$it-star") }
-    val distance = hotelDistanceText(hotel.distanceMeters) ?: hotel.distance
+    val distance = hotelDistanceText(hotel.distanceMeters, translate) ?: hotel.distance
     val meta = listOfNotNull(star, distance).joinToString(" · ")
     val overBudget = hotelIsOverBudget(hotel, details.maxPrice)
     val tags = hotelVisibleLabels(hotel.tags, expanded)
@@ -503,10 +504,11 @@ private fun CompactHotelRow(
     maxPrice: Double?,
 ) {
     val colors = soraColors()
+    val translate: HotelTranslate = { zh, en -> host.t(zh, en) }
     val star = hotel.starRating?.takeIf { it.isNotBlank() }?.let { host.t("$it 星", "$it-star") }
     val meta = listOfNotNull(
         star,
-        hotelDistanceText(hotel.distanceMeters) ?: hotel.distance,
+        hotelDistanceText(hotel.distanceMeters, translate) ?: hotel.distance,
     ).joinToString(" · ")
     val overBudget = hotelIsOverBudget(hotel, maxPrice)
     val tags = hotelVisibleLabels(hotel.tags, expanded)
@@ -824,10 +826,11 @@ private fun RoomGroupBlock(
     onToggle: () -> Unit,
 ) {
     val colors = soraColors()
+    val translate: HotelTranslate = { zh, en -> host.t(zh, en) }
     val cheapest = group.plans.firstOrNull()
     val nightly = cheapest?.avgPriceText
     val total = cheapest?.priceText
-    val cancellation = group.cheapestCancellation
+    val cancellation = hotelCancellationText(group.cheapestCancellation, translate)
     val cancellationTone = cancellationToneOf(cancellation)
     val roomFacts = listOfNotNull(
         group.bed?.takeIf { it.isNotBlank() },
@@ -967,7 +970,8 @@ private fun PlanDetailRow(host: PluginHost, variant: HotelPlanVariant, nights: I
         plan.mealAmount != null -> host.t("早餐 ${plan.mealAmount} 份", "${plan.mealAmount} breakfast(s)")
         else -> null
     }
-    val policies = variant.policies
+    val translate: HotelTranslate = { zh, en -> host.t(zh, en) }
+    val policies = variant.policies.mapNotNull { hotelCancellationText(it, translate) }
     val facts = listOfNotNull(
         plan.avgPriceText?.let { host.t("每晚 $it", "$it/night") },
         plan.priceText?.let {
@@ -1413,7 +1417,10 @@ internal fun HotelOrderDetailCard(host: PluginHost, state: ToolResultState) {
                 details.roomCount?.let { host.t("$it 间", "$it room(s)") },
             ).joinToString(" · ")
             OrderDetailLine(host.t("房型", "Room"), room)
-            OrderDetailLine(host.t("入住人", "Guests"), details.guestNames.joinToString("、").takeIf { it.isNotBlank() })
+            OrderDetailLine(
+                host.t("入住人", "Guests"),
+                details.guestNames.joinToString(host.t("、", ", ")).takeIf { it.isNotBlank() },
+            )
             val contact = listOfNotNull(
                 details.contactName?.takeIf { it.isNotBlank() },
                 details.contactPhone?.takeIf { it.isNotBlank() },
@@ -1563,6 +1570,7 @@ internal fun HotelBookCard(host: PluginHost, state: ToolResultState) {
         return
     }
     val colors = soraColors()
+    val translate: HotelTranslate = { zh, en -> host.t(zh, en) }
     val appear = rememberHotelAppear()
     val nights = hotelNights(details.checkIn, details.checkOut)
     HotelCard(Modifier.graphicsLayer { alpha = appear }) {
@@ -1614,7 +1622,7 @@ internal fun HotelBookCard(host: PluginHost, state: ToolResultState) {
                 )
             }
             val guestText = details.guestNames.takeIf { it.isNotEmpty() }
-                ?.joinToString("、")?.let { host.t("住客：$it", "Guests: $it") }
+                ?.joinToString(host.t("、", ", "))?.let { host.t("住客：$it", "Guests: $it") }
             val requestText = details.customerRequest?.takeIf { it.isNotBlank() }
                 ?.let { host.t("要求：$it", "Request: $it") }
             listOfNotNull(guestText, requestText).forEach { line ->
@@ -1695,7 +1703,7 @@ internal fun HotelBookCard(host: PluginHost, state: ToolResultState) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            details.cancellation?.takeIf { it.isNotBlank() }?.let { cancellation ->
+            hotelCancellationText(details.cancellation, translate)?.let { cancellation ->
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(5.dp).clip(CircleShape).background(cancellationTone(cancellation).color(colors)))
@@ -2225,7 +2233,7 @@ internal fun HotelTagsCard(host: PluginHost, state: ToolResultState) {
             categories.forEach { category ->
                 Spacer(Modifier.height(9.dp))
                 DdText(
-                    text = category.category,
+                    text = category.category.ifEmpty { host.t("其他", "Other") },
                     style = DdType.chip.copy(fontSize = 10.sp, lineHeight = 14.sp),
                     color = colors.inkTertiary,
                 )

@@ -109,7 +109,7 @@ object VirtualScreenCommands {
     const val DEFAULT_WIDTH = 720
     const val DEFAULT_HEIGHT = 1280
     const val DEFAULT_DPI = 320
-    const val STREAM_WIDTH = 360
+    const val STREAM_WIDTH = 720
 }
 
 internal fun JsonObject.stringField(name: String): String? =

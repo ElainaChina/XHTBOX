@@ -390,6 +390,9 @@ class RidePayloadsTest {
         assertEquals("订单已结束（8）", rideStatusLabel("8", "未知状态", zh))
         assertEquals("订单已创建", rideStatusLabel("created", null, zh))
         assertEquals("上游状态名", rideStatusLabel("3", "上游状态名", zh, includeCode = false))
+        val en: RideTranslate = { _, text -> text }
+        assertEquals("driver accepted (1)", rideStatusLabel("1", null, en))
+        assertEquals("order created", rideStatusLabel("created", null, en))
     }
 
     @Test

@@ -43,9 +43,12 @@ internal class RuntimeRuns(
     private val isCurrentHandle: (String, RuntimeHandle) -> Boolean,
     private val sweepIdleHandles: suspend () -> Unit,
     private val reconfigureSession: suspend (String) -> Unit,
+    private val pendingInputsStore: PendingInputsStore? = null,
+    private val hasRunningWakeableJobs: (String) -> Boolean = { false },
+    private val willAutoRetryFailure: (String, String?) -> Boolean = { _, _ -> false },
 ) {
     suspend fun send(sessionId: String, text: String, images: List<ImagePart>) {
-        val turn = beginTurn(sessionId, TurnSource.USER) ?: error("Agent session is busy")
+        val turn = beginTurn(sessionId, TurnSource.USER, promptPreview = text) ?: error("Agent session is busy")
         runTurn(turn.handle, turn.start.runId, text, images)
     }
 
@@ -58,19 +61,30 @@ internal class RuntimeRuns(
     }
 
     fun queuedInputs(sessionId: String): List<QueuedInput> {
-        val handle = handles[sessionId] ?: return emptyList()
-        val snapshot = handle.pending.snapshot()
+        val snapshot = handles[sessionId]?.pending?.snapshot()
+            ?: pendingInputsStore?.get(sessionId)
+            ?: return emptyList()
         return snapshot.steering.map { QueuedInput(InputQueueKind.STEER, it) } +
             snapshot.followUp.map { QueuedInput(InputQueueKind.FOLLOW_UP, it) }
     }
 
     fun clearQueuedInputs(sessionId: String): List<String> {
-        val handle = handles[sessionId] ?: return emptyList()
-        return clearQueuedInputs(handle)
+        val handle = handles[sessionId]
+        if (handle != null) return clearQueuedInputs(handle)
+        val restored = pendingInputsStore?.consume(sessionId) ?: return emptyList()
+        return restored.steering + restored.followUp
     }
 
     fun removeQueuedInput(sessionId: String, kind: InputQueueKind, text: String): Boolean {
-        val handle = handles[sessionId] ?: return false
+        val handle = handles[sessionId]
+        if (handle == null) {
+            val restored = pendingInputsStore?.get(sessionId) ?: return false
+            val nextSteering = if (kind == InputQueueKind.STEER) restored.steering.filterNot { it == text } else restored.steering
+            val nextFollowUp = if (kind == InputQueueKind.FOLLOW_UP) restored.followUp.filterNot { it == text } else restored.followUp
+            val changed = nextSteering.size != restored.steering.size || nextFollowUp.size != restored.followUp.size
+            if (changed) pendingInputsStore.save(sessionId, PendingInputs.Snapshot(nextSteering, nextFollowUp))
+            return changed
+        }
         val behavior = when (kind) {
             InputQueueKind.STEER -> QueueBehavior.Steer
             InputQueueKind.FOLLOW_UP -> QueueBehavior.FollowUp
@@ -79,6 +93,72 @@ internal class RuntimeRuns(
         val discarded = handle.pending.discard(kind, text)
         if (removed || discarded) emitQueueChanged(handle, handle.state.runId.orEmpty())
         return removed || discarded
+    }
+
+    fun liveRunSnapshot(sessionId: String): ActiveRunSnapshot? {
+        val handle = handles[sessionId] ?: return null
+        val snapshot = commands.snapshot(sessionId) ?: return null
+        val runId = snapshot.runId ?: return null
+        return handle.snapshotLiveRun(runId, snapshot.runStartedAt)
+    }
+
+    fun recordRunProgress(handle: RuntimeHandle, runId: String, phase: String, toolName: String?) {
+        if (runId.isBlank()) return
+        backgroundScope.launch {
+            runCatching { runLedger.updateProgress(runId, phase, toolName) }
+        }
+    }
+
+    suspend fun resumeInterruptedRun(sessionId: String): Boolean {
+        val interrupted = runLedger.interruptedRuns.value.lastOrNull { it.sessionId == sessionId }
+        val restoredQueue = pendingInputsStore?.consume(sessionId)
+        if (interrupted == null && restoredQueue == null) return false
+        runLedger.dismiss(sessionId)
+        val prompt = buildInterruptedResumePrompt(interrupted, restoredQueue)
+        send(sessionId, prompt, emptyList())
+        return true
+    }
+
+    suspend fun resumeArmedGoal(sessionId: String): Boolean {
+        val driver = goalDriver ?: return false
+        val handle = runCatching { handleFor(sessionId) }.getOrNull() ?: return false
+        val round = driver.nextRound(sessionId, TurnSource.GOAL, succeeded = true) ?: return false
+        val start = commands.begin(sessionId, TurnSource.GOAL) ?: return false
+        afterBegin(handle, TurnSource.GOAL, promptPreview = round.objective)
+        val committed = try {
+            driver.commitRound(sessionId, round.goalId, round.revision)
+        } catch (cancelled: CancellationException) {
+            release(handle, start.runId)
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (committed == null || handle.state.stopRequested) {
+            release(handle, start.runId)
+            return false
+        }
+        emit(
+            handle,
+            BackgroundTurnStarted(
+                start.runId,
+                TurnNotice.GoalRound(committed.round, committed.maxRounds, committed.objective),
+            ),
+        )
+        runTurn(handle, start.runId, committed.prompt, setTitle = false)
+        return true
+    }
+
+    suspend fun resumeGoalAndRun(sessionId: String, extraRounds: Int? = null): GoalView? {
+        val driver = goalDriver ?: return null
+        val view = driver.resumeGoal(sessionId, extraRounds) ?: return null
+        val isBusy = commands.snapshot(sessionId)?.busy == true
+        if (!isBusy) {
+            backgroundScope.launch {
+                runCatching { resumeArmedGoal(sessionId) }
+                    .onFailure { logWarn(TAG, "resumeGoalAndRun launch failed session=$sessionId", it) }
+            }
+        }
+        return view
     }
 
     suspend fun retryLastTurn(sessionId: String) {
@@ -90,13 +170,18 @@ internal class RuntimeRuns(
             error("Nothing to retry")
         }
         try {
+            publishCapabilityChanges(handle, start.runId)
             emit(handle, RuntimeEvent.RunStarted(start.runId, System.currentTimeMillis()))
             emitActivity(handle, start.runId, RuntimeActivity.Thinking)
             logInfo(TAG, "retry session=${handle.session.sessionId} run=${start.runId}")
             handle.session.retryLastAssistant()
             if (!handle.state.stopRequested) {
-                val status = if (handle.state.terminalEmitted) RunStatus.FAILED else finishRun(handle, start.runId)
-                maybeContinueGoal(handle, status)
+                val (status, errorMessage) = if (handle.state.terminalEmitted) {
+                    RunStatus.FAILED to handle.lastTerminalError
+                } else {
+                    finishRun(handle, start.runId)
+                }
+                maybeContinueGoal(handle, status, errorMessage)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -109,7 +194,7 @@ internal class RuntimeRuns(
                     status = RunStatus.FAILED,
                     message = error.message,
                 )
-                maybeContinueGoal(handle, RunStatus.FAILED)
+                maybeContinueGoal(handle, RunStatus.FAILED, error.message)
             }
         } finally {
             release(handle, start.runId)
@@ -212,23 +297,30 @@ internal class RuntimeRuns(
         if (activeRunState.value[sessionId] == null) null else commands.snapshot(sessionId)?.turnSource
 
     fun stop(sessionId: String): List<String> {
-        val handle = handles[sessionId] ?: return emptyList()
-        val droppedInputs = clearQueuedInputs(handle)
-        val stopped = commands.stop(sessionId) { stop ->
-            val text = runCatching { handle.session.lastAssistantText().orEmpty() }.getOrDefault("")
-            emit(
-                handle,
-                RuntimeEvent.RunFinished(
-                    runId = stop.runId,
-                    text = text,
-                    status = RunStatus.STOPPED,
-                    finishedAt = System.currentTimeMillis(),
-                ),
-            )
-        } ?: return droppedInputs
-        forgetRunRecord(stopped.runId)
-        handle.session.abort()
+        val handle = handles[sessionId]
+        val droppedInputs = if (handle != null) clearQueuedInputs(handle) else emptyList()
+        val stopped = if (handle != null) {
+            commands.stop(sessionId) { stop ->
+                val text = runCatching { handle.session.lastAssistantText().orEmpty() }.getOrDefault("")
+                emit(
+                    handle,
+                    RuntimeEvent.RunFinished(
+                        runId = stop.runId,
+                        text = text,
+                        status = RunStatus.STOPPED,
+                        finishedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        } else {
+            null
+        }
+        // Always pause any armed goal even if stop() landed during the inter-round delay
+        // when no active run was yet registered in SessionCommandPlane.
         goalDriver?.let { driver -> backgroundScope.launch { driver.pauseOnStop(sessionId) } }
+        if (stopped == null) return droppedInputs
+        forgetRunRecord(stopped.runId)
+        handle?.session?.abort()
         return droppedInputs
     }
 
@@ -268,7 +360,7 @@ internal class RuntimeRuns(
             if (runId == null) {
                 current - sessionId
             } else {
-                current + (sessionId to ActiveRunSnapshot(runId, snapshot.runStartedAt))
+                current + (sessionId to handle.snapshotLiveRun(runId, snapshot.runStartedAt))
             }
         }
     }
@@ -327,7 +419,11 @@ internal class RuntimeRuns(
         }
     }
 
-    private suspend fun beginTurn(sessionId: String, source: TurnSource): TurnStart? {
+    private suspend fun beginTurn(
+        sessionId: String,
+        source: TurnSource,
+        promptPreview: String? = null,
+    ): TurnStart? {
         while (true) {
             val handle = handleFor(sessionId)
             val start = commands.begin(sessionId, source)
@@ -346,25 +442,34 @@ internal class RuntimeRuns(
                 awaitSessionReady(sessionId)
                 continue
             }
-            afterBegin(handle, source)
+            afterBegin(handle, source, promptPreview)
             return TurnStart(handle, start)
         }
     }
 
-    private suspend fun afterBegin(handle: RuntimeHandle, source: TurnSource) {
+    private suspend fun afterBegin(
+        handle: RuntimeHandle,
+        source: TurnSource,
+        promptPreview: String? = null,
+    ) {
+        handle.resetLiveStream()
         handle.touch()
         publishBusy()
         publishActiveRun(handle)
-        recordRunStart(handle, source)
+        recordRunStart(handle, source, promptPreview)
         goalDriver?.noteTurn(handle.session.sessionId, source)
     }
 
-    private suspend fun recordRunStart(handle: RuntimeHandle, source: TurnSource) {
+    private suspend fun recordRunStart(
+        handle: RuntimeHandle,
+        source: TurnSource,
+        promptPreview: String? = null,
+    ) {
         val sessionId = handle.session.sessionId
         val snapshot = commands.snapshot(sessionId) ?: return
         val runId = snapshot.runId ?: return
         try {
-            runLedger.begin(sessionId, runId, snapshot.runStartedAt, source)
+            runLedger.begin(sessionId, runId, snapshot.runStartedAt, source, promptPreview)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -422,15 +527,19 @@ internal class RuntimeRuns(
     ) {
         try {
             if (setTitle) ensureTitle(handle, text)
-            if (handle.state.turnSource == TurnSource.USER) publishCapabilityChanges(handle, runId)
+            publishCapabilityChanges(handle, runId)
             val prompt = if (handle.state.turnSource == TurnSource.USER) text else ""
             emit(handle, RuntimeEvent.RunStarted(runId, System.currentTimeMillis(), prompt))
             emitActivity(handle, runId, RuntimeActivity.Thinking)
             logInfo(TAG, "run session=${handle.session.sessionId} run=$runId chars=${text.length}")
             handle.session.prompt(text, images)
             if (!handle.state.stopRequested) {
-                val status = if (handle.state.terminalEmitted) RunStatus.FAILED else finishRun(handle, runId)
-                maybeContinueGoal(handle, status)
+                val (status, errorMessage) = if (handle.state.terminalEmitted) {
+                    RunStatus.FAILED to handle.lastTerminalError
+                } else {
+                    finishRun(handle, runId)
+                }
+                maybeContinueGoal(handle, status, errorMessage)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -443,7 +552,7 @@ internal class RuntimeRuns(
                     status = RunStatus.FAILED,
                     message = error.message,
                 )
-                maybeContinueGoal(handle, RunStatus.FAILED)
+                maybeContinueGoal(handle, RunStatus.FAILED, error.message)
             }
         } finally {
             release(handle, runId)
@@ -584,6 +693,7 @@ internal class RuntimeRuns(
         message: String? = null,
     ) {
         if (!commands.claimTerminal(handle.session.sessionId, runId)) return
+        handle.lastTerminalError = if (status == RunStatus.FAILED) message else null
         if (status == RunStatus.FAILED) {
             emit(handle, RuntimeEvent.RunFailed(runId, message.orEmpty()))
         } else {
@@ -595,11 +705,16 @@ internal class RuntimeRuns(
     internal fun admitQueuedInput(handle: RuntimeHandle, runId: String, message: AgentMessage) {
         val text = message.userText() ?: return
         handle.pending.admit(text) ?: return
+        val sessionId = handle.session.sessionId
+        // User steer/follow-up promotes the active turn source to USER so goal edit/pause/resume
+        // requested mid-goal-round is recognized as user-initiated.
+        commands.setTurnSource(sessionId, runId, TurnSource.USER)
+        goalDriver?.noteTurnSync(sessionId, TurnSource.USER)
         emit(handle, RuntimeEvent.UserInputAdmitted(runId, text))
         emitQueueChanged(handle, runId)
     }
 
-    private suspend fun finishRun(handle: RuntimeHandle, runId: String): RunStatus {
+    private suspend fun finishRun(handle: RuntimeHandle, runId: String): Pair<RunStatus, String?> {
         val last = handle.session.messages.asReversed().firstNotNullOfOrNull { it.asAssistantMessage() }
         val status = when (last?.stopReason) {
             StopReason.Error -> RunStatus.FAILED
@@ -613,16 +728,34 @@ internal class RuntimeRuns(
             status = status,
             message = last?.errorMessage,
         )
-        return status
+        return status to last?.errorMessage
     }
 
-    private suspend fun maybeContinueGoal(handle: RuntimeHandle, status: RunStatus) {
+    private suspend fun maybeContinueGoal(
+        handle: RuntimeHandle,
+        status: RunStatus,
+        errorMessage: String? = null,
+    ) {
         if (handle.state.stopRequested) return
         val driver = goalDriver ?: return
         val sessionId = handle.session.sessionId
         val epoch = commands.snapshot(sessionId)?.epoch ?: return
+        // Yield cleanly when wakeable background jobs are still running in this session;
+        // job settlement will wake the session (TurnSource.JOB) and resume the goal loop.
+        if (status == RunStatus.DONE && runCatching { hasRunningWakeableJobs(sessionId) }.getOrDefault(false)) {
+            return
+        }
         val source = handle.state.turnSource
-        val round = driver.nextRound(sessionId, source, status == RunStatus.DONE) ?: return
+        val retryableFailure = status == RunStatus.FAILED &&
+            runCatching { willAutoRetryFailure(sessionId, errorMessage) }.getOrDefault(false)
+        val round = driver.nextRound(
+            sessionId = sessionId,
+            source = source,
+            succeeded = status == RunStatus.DONE,
+            retryableFailure = retryableFailure,
+            hadToolCalls = handle.hadLiveToolCalls(),
+            responseDigest = handle.session.lastAssistantText(),
+        ) ?: return
         backgroundScope.launch {
             delay(GOAL_CONTINUE_DELAY_MS)
             val start = commands.beginIfEpoch(sessionId, TurnSource.GOAL, epoch) ?: return@launch
@@ -672,6 +805,28 @@ internal class RuntimeRuns(
 
     companion object {
         private const val GOAL_CONTINUE_DELAY_MS = 400L
+
+        internal fun buildInterruptedResumePrompt(
+            interrupted: InterruptedRun?,
+            restoredQueue: PendingInputs.Snapshot?,
+        ): String = buildString {
+            appendLine("[Recovery] The previous run was unexpectedly interrupted by a process restart or power loss.")
+            if (interrupted?.lastToolName != null) {
+                appendLine(
+                    "It stopped while executing tool `${interrupted.lastToolName}` (phase: ${interrupted.lastPhase ?: "tool"}). " +
+                        "That action may have partially taken effect; inspect the current workspace/state first before making further changes, then finish the user's previous request.",
+                )
+            } else {
+                appendLine("Please check the current state and continue completing the user's previous request from where it left off.")
+            }
+            val queued = (restoredQueue?.steering.orEmpty() + restoredQueue?.followUp.orEmpty())
+                .filter { it.isNotBlank() }
+            if (queued.isNotEmpty()) {
+                appendLine()
+                appendLine("Also incorporate the user's queued follow-up instructions:")
+                queued.forEach { appendLine("- $it") }
+            }
+        }.trim()
     }
 }
 

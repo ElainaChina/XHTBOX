@@ -20,8 +20,6 @@ fi
   :micloud:verifyPlugin \
   :mail:testDebugUnitTest \
   :mail:verifyPlugin \
-  :themes:testDebugUnitTest \
-  :themes:verifyPlugin \
   :rail:testDebugUnitTest \
   :rail:verifyPlugin \
   :hotel:testDebugUnitTest \

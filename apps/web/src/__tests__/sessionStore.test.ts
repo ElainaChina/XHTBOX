@@ -856,5 +856,166 @@ describe("sessionStore reliability", () => {
     expect(useSessionStore.getState().transcriptsById["s-first"]?.turns).toHaveLength(2);
     expect(useSessionStore.getState().transcriptsById["s-first"]?.turns[0]?.id).toBe("m-1-run-1");
   });
+
+  it("clears stale streaming spinner when loadSession reports session is no longer busy", async () => {
+    useStreamStore.getState().resetAll();
+    useSessionStore.getState().reset();
+    useStreamStore.getState().beginRun("s-stuck", "r-old");
+    useStreamStore.getState().enqueueTextDelta("s-stuck", "r-old", "partial before drop");
+    useStreamStore.getState().flushPending();
+    expect(useStreamStore.getState().activeBySession["s-stuck"]?.streaming).toBe(true);
+
+    const client = {
+      getSession: vi.fn(async () => ({
+        sessionId: "s-stuck",
+        busy: false,
+        messages: [
+          makeUserMessage(1, "r-old", "hi"),
+          makeAssistantMessage(2, "r-old", "final persisted answer"),
+        ],
+        queuedInputs: [],
+      })),
+    } as unknown as HostClient;
+
+    await useSessionStore.getState().loadSession(client, "s-stuck", "zh-CN");
+    expect(useStreamStore.getState().activeBySession["s-stuck"]).toBeUndefined();
+    const turns = useSessionStore.getState().transcriptsById["s-stuck"]?.turns ?? [];
+    expect(turns.map((t) => t.rawText)).toEqual(["hi", "final persisted answer"]);
+  });
+
+  it("hydrates live stream snapshot on page reload while session is still busy", async () => {
+    useStreamStore.getState().resetAll();
+    useSessionStore.getState().reset();
+
+    const client = {
+      getSession: vi.fn(async () => ({
+        sessionId: "s-live",
+        busy: true,
+        messages: [makeUserMessage(1, "r-live", "build project")],
+        queuedInputs: [],
+        activeRunSnapshot: {
+          runId: "r-live",
+          startedAt: 5000,
+          text: "Running build...",
+          reasoning: "Checking scripts",
+          activityKind: "tool",
+          activityToolName: "bash",
+          tools: [
+            {
+              callId: "c1",
+              name: "bash",
+              status: "running",
+              startedAt: 5100,
+              arguments: { command: "pnpm build" },
+            },
+          ],
+        },
+      })),
+    } as unknown as HostClient;
+
+    await useSessionStore.getState().loadSession(client, "s-live", "zh-CN");
+    const live = useStreamStore.getState().activeBySession["s-live"];
+    expect(live).toBeDefined();
+    expect(live?.runId).toBe("r-live");
+    expect(live?.streaming).toBe(true);
+    const textBlock = live?.blocks.find((b) => b.kind === "text");
+    expect(textBlock && textBlock.kind === "text" ? textBlock.text : "").toBe("Running build...");
+    const actBlock = live?.blocks.find((b) => b.kind === "activity");
+    expect(actBlock && actBlock.kind === "activity" ? actBlock.steps.some((s) => s.kind === "tool" && s.tool.name === "bash") : false).toBe(true);
+  });
+
+  it("stores interruptedRun from session detail and clears it on dismiss", async () => {
+    useStreamStore.getState().resetAll();
+    useSessionStore.getState().reset();
+
+    const client = {
+      getSession: vi.fn(async () => ({
+        sessionId: "s-int",
+        busy: false,
+        messages: [makeUserMessage(1, "r-crashed", "deploy")],
+        queuedInputs: [],
+        interruptedRun: {
+          runId: "r-crashed",
+          sessionId: "s-int",
+          startedAt: 1000,
+          promptPreview: "deploy",
+          lastPhase: "tool",
+          lastToolName: "bash",
+          interruptedAt: 2000,
+        },
+        interruptedApprovals: [],
+      })),
+      dismissInterruptedRun: vi.fn(async () => ({ ok: true })),
+    } as unknown as HostClient;
+
+    await useSessionStore.getState().loadSession(client, "s-int", "zh-CN");
+    expect(useSessionStore.getState().transcriptsById["s-int"]?.interruptedRun?.lastToolName).toBe("bash");
+
+    await useSessionStore.getState().dismissInterruptedRun(client, "s-int");
+    expect(client.dismissInterruptedRun).toHaveBeenCalledWith("s-int");
+    expect(useSessionStore.getState().transcriptsById["s-int"]?.interruptedRun).toBeNull();
+  });
+
+  it("shows mid-turn steer bubble immediately, restores draft on withdraw, and admits seamlessly", async () => {
+    useStreamStore.getState().resetAll();
+    useSessionStore.getState().reset();
+    useStreamStore.getState().beginRun("s-steer", "run-1");
+    useSessionStore.setState({
+      activeSessionId: "s-steer",
+      summariesById: {
+        "s-steer": {
+          id: "s-steer",
+          botId: "home",
+          title: "Steer Test",
+          updatedAtMs: 1000,
+          cwd: "/tmp",
+          pinned: false,
+          archived: false,
+          memoryExcluded: false,
+          busy: true,
+        },
+      },
+      transcriptsById: {
+        "s-steer": {
+          sessionId: "s-steer",
+          turns: [],
+          usage: null,
+          contextPercent: 0,
+          queuedInputs: [],
+          pendingQuestion: null,
+          loadedAt: 1000,
+        },
+      },
+      composerTextBySession: { "s-steer": "Switch to dark theme" },
+    });
+
+    const client = {
+      sendPrompt: vi.fn(async () => undefined),
+      removeQueuedInput: vi.fn(async () => []),
+    } as unknown as HostClient;
+
+    const ok = await useSessionStore.getState().sendMessage(client, {
+      sessionId: "s-steer",
+      botId: "home",
+      locale: "zh-CN",
+      sendWhileRunning: "steer",
+    });
+    expect(ok).toBe(true);
+    expect(useSessionStore.getState().transcriptsById["s-steer"]?.queuedInputs).toEqual([
+      { kind: "steer", text: "Switch to dark theme" },
+    ]);
+    expect(useSessionStore.getState().composerTextBySession["s-steer"]).toBe("");
+
+    await useSessionStore.getState().removeQueuedInput(client, "s-steer", "steer", "Switch to dark theme");
+    expect(useSessionStore.getState().transcriptsById["s-steer"]?.queuedInputs).toEqual([]);
+    expect(useSessionStore.getState().composerTextBySession["s-steer"]).toBe("Switch to dark theme");
+
+    useSessionStore.getState().setQueueForSession("s-steer", [{ kind: "steer", text: "Use light border" }]);
+    useSessionStore.getState().admitOptimisticUserInput("s-steer", "Use light border", "zh-CN");
+    const tr = useSessionStore.getState().transcriptsById["s-steer"];
+    expect(tr?.queuedInputs).toEqual([]);
+    expect(tr?.turns.at(-1)?.role).toBe("user");
+    expect(tr?.turns.at(-1)?.rawText).toBe("Use light border");
+  });
 });
 

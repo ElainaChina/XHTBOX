@@ -1,15 +1,28 @@
 package io.github.sadami3066.sora.service
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import io.github.sadami3066.sora.MainActivity
 import io.github.sadami3066.sora.R
 import io.github.sadami3066.sora.SoraApplication
 import io.github.sadami3066.sora.conversation.ActiveRunView
@@ -19,6 +32,7 @@ import io.github.sadami3066.sora.data.ProcessDetail
 import io.github.sadami3066.sora.data.relay.RelayLiveState
 import io.github.sadami3066.sora.floating.FloatingWindowController
 import io.github.sadami3066.sora.runtime.ConversationQueries
+import io.github.sadami3066.sora.runtime.GoalPhase
 import io.github.sadami3066.sora.runtime.JobStatus
 import io.github.sadami3066.sora.runtime.RunStatus
 import io.github.sadami3066.sora.runtime.RuntimeActivity
@@ -60,7 +74,10 @@ class AgentService : Service() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile
     private var activeNetworkHandle: Long? = null
+    @Volatile
+    private var activeNetworkValidated: Boolean = false
     private var turnWakeLock: PowerManager.WakeLock? = null
+    private var turnWifiLock: WifiManager.WifiLock? = null
     private var wakeLockRenewJob: Job? = null
     private val wakeLockGuard = Any()
     private val clockReceiver = object : BroadcastReceiver() {
@@ -114,10 +131,19 @@ class AgentService : Service() {
                 graph.host.busySessionIds,
                 graph.superRuntime.threadState.map { it.busy }.distinctUntilChanged(),
                 graph.superRuntime.workers,
-                graph.workerJobs.map { jobs -> jobs.any { it.status == JobStatus.RUNNING } }.distinctUntilChanged(),
-            ) { _, _, _, _ -> hasActiveTurns() }
+                combine(
+                    graph.workerJobs.map { jobs -> jobs.any { it.status == JobStatus.RUNNING } }.distinctUntilChanged(),
+                    graph.jobRegistry.jobs.map { jobs -> jobs.any { it.status == JobStatus.RUNNING } }.distinctUntilChanged(),
+                ) { workerRunning, sessionRunning -> workerRunning || sessionRunning },
+                graph.goalService.goals.map { goals -> goals.values.any { it.goal.phase == GoalPhase.ACTIVE && it.armed } }.distinctUntilChanged(),
+            ) { _, _, _, _, _ -> hasActiveTurns() }
                 .distinctUntilChanged()
                 .collect { active -> updateTurnWakeLock(active) }
+        }
+        scope.launch {
+            graph.timerService.timers.collect { timers ->
+                TimerAlarmScheduler.syncNextAlarm(this@AgentService, timers)
+            }
         }
         scope.launch {
             ProcessExitLog.record(this@AgentService)
@@ -202,6 +228,14 @@ class AgentService : Service() {
             ACTION_PAIRING_CODE -> {
                 val code = intent.getStringExtra(EXTRA_PAIRING_CODE)
                 scope.launch { graph.adbBridge.handlePairingReply(code) }
+            }
+
+            ACTION_TIMER_WAKE -> {
+                scope.launch {
+                    runCatching { graph.processRuntime.start() }
+                    runCatching { graph.timerService.start() }
+                    runCatching { graph.timerService.onSystemWake() }
+                }
             }
         }
         return START_STICKY
@@ -432,7 +466,9 @@ class AgentService : Service() {
         graph.host.busySessionIds.value.isNotEmpty() ||
             graph.superRuntime.threadState.value.busy ||
             graph.superRuntime.workers.value.any { it.status.isActive } ||
-            graph.hasAnyRunningWorkerJobs
+            graph.hasAnyRunningWorkerJobs ||
+            graph.jobRegistry.jobs.value.any { it.status == JobStatus.RUNNING } ||
+            graph.goalService.goals.value.values.any { it.goal.phase == GoalPhase.ACTIVE && it.armed }
 
     private fun updateTurnWakeLock(active: Boolean) {
         if (active) {
@@ -454,6 +490,7 @@ class AgentService : Service() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun acquireOrRenewTurnWakeLock() {
         synchronized(wakeLockGuard) {
             val lock = turnWakeLock ?: getSystemService(PowerManager::class.java)
@@ -463,14 +500,31 @@ class AgentService : Service() {
             if (lock != null) {
                 runCatching { lock.acquire(TURN_WAKELOCK_TIMEOUT_MS) }
             }
+            val wifiLock = turnWifiLock ?: applicationContext.getSystemService(WifiManager::class.java)
+                ?.let { wifi ->
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    }
+                    wifi.createWifiLock(mode, "Sora:AgentWifi").apply { setReferenceCounted(false) }
+                }
+                .also { turnWifiLock = it }
+            if (wifiLock != null && !wifiLock.isHeld) {
+                runCatching { wifiLock.acquire() }
+            }
         }
     }
 
     private fun releaseTurnWakeLock() {
         synchronized(wakeLockGuard) {
-            val lock = turnWakeLock ?: return
-            if (lock.isHeld) {
+            val lock = turnWakeLock
+            if (lock != null && lock.isHeld) {
                 runCatching { lock.release() }
+            }
+            val wifiLock = turnWifiLock
+            if (wifiLock != null && wifiLock.isHeld) {
+                runCatching { wifiLock.release() }
             }
         }
     }
@@ -482,12 +536,32 @@ class AgentService : Service() {
                 val handle = network.networkHandle
                 val previous = activeNetworkHandle
                 activeNetworkHandle = handle
+                activeNetworkValidated = false
                 graph.relayLive.reconnectNow(forceCycle = previous != null && previous != handle)
+                scope.launch { runCatching { graph.linuxEnvironment.refreshDns() } }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                val validated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                val handle = network.networkHandle
+                val handleChanged = activeNetworkHandle != null && activeNetworkHandle != handle
+                val becameValidated = validated && (!activeNetworkValidated || handleChanged)
+                activeNetworkHandle = handle
+                activeNetworkValidated = validated
+                if (becameValidated) {
+                    graph.relayLive.reconnectNow(forceCycle = handleChanged)
+                    scope.launch { runCatching { graph.linuxEnvironment.refreshDns() } }
+                }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                scope.launch { runCatching { graph.linuxEnvironment.refreshDns() } }
             }
 
             override fun onLost(network: Network) {
                 if (activeNetworkHandle == network.networkHandle) {
                     activeNetworkHandle = null
+                    activeNetworkValidated = false
                 }
             }
         }
@@ -513,6 +587,69 @@ class AgentService : Service() {
             ContextCompat.startForegroundService(context, Intent(context, AgentService::class.java))
         }
 
+        fun startSafely(context: Context, reason: String) {
+            val appContext = context.applicationContext ?: context
+            runCatching {
+                ContextCompat.startForegroundService(appContext, Intent(appContext, AgentService::class.java))
+            }.onFailure { error ->
+                Diagnostics.log(appContext, "service: background start blocked ($reason)", error)
+                postWakeFallbackNotification(appContext)
+            }
+        }
+
+        fun wakeForTimers(context: Context) {
+            val appContext = context.applicationContext ?: context
+            val intent = Intent(appContext, AgentService::class.java).setAction(ACTION_TIMER_WAKE)
+            runCatching {
+                ContextCompat.startForegroundService(appContext, intent)
+            }.onFailure { error ->
+                Diagnostics.log(appContext, "service: timer wake start blocked", error)
+                postWakeFallbackNotification(appContext)
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun postWakeFallbackNotification(context: Context) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val nm = NotificationManagerCompat.from(context)
+            if (!nm.areNotificationsEnabled()) return
+            runCatching {
+                val sysNm = context.getSystemService(NotificationManager::class.java)
+                if (sysNm != null && sysNm.getNotificationChannel(FALLBACK_CHANNEL_ID) == null) {
+                    sysNm.createNotificationChannel(
+                        NotificationChannel(
+                            FALLBACK_CHANNEL_ID,
+                            context.getString(R.string.notification_channel_results),
+                            NotificationManager.IMPORTANCE_HIGH,
+                        ),
+                    )
+                }
+                val openIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                val pi = PendingIntent.getActivity(
+                    context,
+                    WAKE_FALLBACK_NOTIFICATION_ID,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notification = NotificationCompat.Builder(context, FALLBACK_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.notification_wake_fallback_title))
+                    .setContentText(context.getString(R.string.notification_wake_fallback_text))
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .build()
+                nm.notify(WAKE_FALLBACK_NOTIFICATION_ID, notification)
+            }
+        }
+
         fun applyPairingCode(context: Context, code: String?) {
             val intent = Intent(context, AgentService::class.java)
                 .setAction(ACTION_PAIRING_CODE)
@@ -523,8 +660,11 @@ class AgentService : Service() {
         const val ACTION_STOP = "io.github.sadami3066.sora.action.STOP"
         const val ACTION_STOP_SESSION = "io.github.sadami3066.sora.action.STOP_SESSION"
         const val ACTION_PAIRING_CODE = "io.github.sadami3066.sora.action.PAIRING_CODE"
+        const val ACTION_TIMER_WAKE = "io.github.sadami3066.sora.action.TIMER_WAKE"
         const val EXTRA_PAIRING_CODE = "io.github.sadami3066.sora.extra.PAIRING_CODE"
         private const val NOTIFICATION_ID = 1
+        private const val WAKE_FALLBACK_NOTIFICATION_ID = 401
+        private const val FALLBACK_CHANNEL_ID = "session_results"
         private const val ACCESSIBILITY_CHECK_DELAY_MS = 4_000L
         private const val TURN_WAKELOCK_TIMEOUT_MS = 10 * 60_000L
         private const val TURN_WAKELOCK_RENEW_INTERVAL_MS = 8 * 60_000L

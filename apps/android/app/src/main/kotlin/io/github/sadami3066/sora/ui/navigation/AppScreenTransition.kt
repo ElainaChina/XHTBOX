@@ -4,6 +4,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -68,6 +69,45 @@ object AppScreenTransition {
     }
 
     fun alpha(settled: Float, incoming: Boolean): Float = if (incoming) settled else 1f - settled
+
+    /**
+     * Unified deck-of-cards opacity: the lower page stays opaque (1f) while the upper page
+     * fades in (forward/replace) or fades out (back), preventing a semi-transparent gap that
+     * lets the underlying Chat screen flash through.
+     */
+    fun layerAlpha(settled: Float, incoming: Boolean, direction: Int): Float = when {
+        direction < 0 -> if (incoming) 1f else (1f - settled).coerceIn(0f, 1f)
+        else -> if (incoming) settled.coerceIn(0f, 1f) else 1f
+    }
+
+    /**
+     * Upper moving page travels [SHARED_AXIS_FRACTION]; lower parallax page travels
+     * [OUTGOING_PARALLAX_FRACTION], matching Chat <-> Settings for every depth transition.
+     */
+    fun travelFraction(incoming: Boolean, direction: Int): Float = when {
+        direction == 0 -> 0f
+        (direction > 0 && incoming) || (direction < 0 && !incoming) -> SHARED_AXIS_FRACTION
+        else -> OUTGOING_PARALLAX_FRACTION
+    }
+
+    fun scrimAlpha(settled: Float, incoming: Boolean, direction: Int): Float = when {
+        direction > 0 && !incoming -> (settled * OUTGOING_DIM_ALPHA).coerceIn(0f, OUTGOING_DIM_ALPHA)
+        direction < 0 && incoming -> ((1f - settled) * OUTGOING_DIM_ALPHA).coerceIn(0f, OUTGOING_DIM_ALPHA)
+        else -> 0f
+    }
+
+    fun isChatVisible(
+        settled: AppDestination,
+        activeOutgoing: AppDestination?,
+        activeIncoming: AppDestination?,
+        previewTarget: AppDestination?,
+    ): Boolean = when {
+        activeOutgoing != null || activeIncoming != null ->
+            activeOutgoing == AppDestination.Chat || activeIncoming == AppDestination.Chat
+        previewTarget != null ->
+            settled == AppDestination.Chat || previewTarget == AppDestination.Chat
+        else -> settled == AppDestination.Chat
+    }
 }
 
 @Composable
@@ -92,17 +132,18 @@ fun AnimatedScreenHost(
     var skipNextTransition by remember { mutableStateOf(false) }
     var reboundJob by remember { mutableStateOf<Job?>(null) }
     val preview = previewTarget.takeIf { activeTransition == null }
-    val screenCovered = settledDestination != AppDestination.Chat &&
-        activeTransition == null &&
-        preview == null
+    val chatVisible = AppScreenTransition.isChatVisible(
+        settled = settledDestination,
+        activeOutgoing = activeTransition?.outgoing,
+        activeIncoming = activeTransition?.incoming,
+        previewTarget = preview,
+    )
+    val screenCovered = !chatVisible
     var baseFrozen by remember { mutableStateOf(screenCovered) }
-    var baseDrawSuspended by remember { mutableStateOf(screenCovered) }
     LaunchedEffect(screenCovered, motionEnabled) {
         if (screenCovered) {
             baseFrozen = true
-            baseDrawSuspended = true
         } else {
-            baseDrawSuspended = false
             if (motionEnabled) delay(UNFREEZE_GRACE_MILLIS)
             baseFrozen = false
         }
@@ -244,10 +285,11 @@ fun AnimatedScreenHost(
         pruneVisitedStates(navigator, saveableState, visited)
     }
 
-    Box(modifier) {
+    val colors = soraColors()
+    Box(modifier.background(colors.paper)) {
         val currentTransition = activeTransition
         val activePreview = previewTarget.takeIf { currentTransition == null }
-        val scrim = soraColors().scrim
+        val scrim = colors.scrim
         val baseReveal: () -> Float = {
             when {
                 activePreview == AppDestination.Chat -> (1f - previewFraction.floatValue).coerceIn(0f, 1f)
@@ -263,7 +305,7 @@ fun AnimatedScreenHost(
             Modifier
                 .fillMaxSize()
                 .drawWithContent {
-                    if (!screenCovered || !baseDrawSuspended || activePreview == AppDestination.Chat) {
+                    if (chatVisible) {
                         drawContent()
                         val reveal = baseReveal()
                         if (reveal > 0f) {
@@ -278,7 +320,7 @@ fun AnimatedScreenHost(
                     }
                 }
                 .graphicsLayer {
-                    if (!screenCovered || !baseDrawSuspended || activePreview == AppDestination.Chat) {
+                    if (chatVisible) {
                         val reveal = baseReveal()
                         translationX = -reveal *
                             AppScreenTransition.OUTGOING_PARALLAX_FRACTION *
@@ -359,30 +401,26 @@ private fun ScreenPage(
     content: @Composable (AppDestination) -> Unit,
 ) {
     SideEffect { visited.add(destination.routeKey) }
-    val scrim = soraColors().scrim
+    val colors = soraColors()
+    val scrim = colors.scrim
     Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
                 val settled = fraction()
-                val travel = if (incoming) {
-                    AppScreenTransition.SHARED_AXIS_FRACTION
-                } else {
-                    AppScreenTransition.OUTGOING_PARALLAX_FRACTION
-                }
+                val travel = AppScreenTransition.travelFraction(incoming, direction)
                 translationX = AppScreenTransition.translationFraction(settled, incoming, direction) *
                     travel * directionSign * size.width
-                alpha = AppScreenTransition.alpha(settled, incoming)
+                alpha = AppScreenTransition.layerAlpha(settled, incoming, direction)
             }
+            .background(colors.paper)
             .drawWithContent {
                 drawContent()
-                if (!incoming) {
+                val dimAlpha = AppScreenTransition.scrimAlpha(fraction(), incoming, direction)
+                if (dimAlpha > 0f) {
                     drawRect(
                         color = scrim,
-                        alpha = (fraction() * AppScreenTransition.OUTGOING_DIM_ALPHA).coerceIn(
-                            0f,
-                            AppScreenTransition.OUTGOING_DIM_ALPHA,
-                        ),
+                        alpha = dimAlpha,
                     )
                 }
             }

@@ -80,6 +80,11 @@ class WorktreeManager(
     private val indexFile = File(worktreesRoot, "index.json")
     private val mutex = Mutex()
 
+    @Volatile
+    private var cachedRecords: List<WorktreeRecord> = readIndexLocked()
+
+    fun listCached(): List<WorktreeRecord> = cachedRecords
+
     suspend fun listAll(): List<WorktreeRecord> = withContext(Dispatchers.IO) {
         mutex.withLock {
             pruneMissingLocked()
@@ -113,6 +118,30 @@ class WorktreeManager(
             all[idx] = updated
             writeIndexLocked(all)
             updated
+        }
+    }
+
+    suspend fun clearSessionId(sessionId: String) = withContext(Dispatchers.IO) {
+        if (sessionId.isBlank()) return@withContext
+        mutex.withLock {
+            val all = readIndexLocked()
+            var changed = false
+            val updated = all.map { rec ->
+                if (rec.sessionId == sessionId) {
+                    changed = true
+                    rec.copy(sessionId = null)
+                } else {
+                    rec
+                }
+            }
+            if (changed) writeIndexLocked(updated)
+        }
+    }
+
+    suspend fun removeAllForBot(botId: String) {
+        val records = listForBot(botId)
+        for (rec in records) {
+            runCatching { remove(rec.id, deleteBranch = false) }
         }
     }
 
@@ -430,6 +459,8 @@ class WorktreeManager(
         val kept = current.filter { File(it.worktreePath).isDirectory }
         if (kept.size != current.size) {
             writeIndexLocked(kept)
+        } else {
+            cachedRecords = kept
         }
         return kept
     }
@@ -444,21 +475,11 @@ class WorktreeManager(
     }
 
     private fun writeIndexLocked(records: List<WorktreeRecord>) {
-        worktreesRoot.mkdirs()
-        val tmp = Files.createTempFile(worktreesRoot.toPath(), ".index.", ".tmp")
-        try {
-            tmp.toFile().writeText(
-                json.encodeToString(ListSerializer(WorktreeRecord.serializer()), records) + "\n",
-                Charsets.UTF_8,
-            )
-            try {
-                Files.move(tmp, indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp, indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-        } finally {
-            runCatching { Files.deleteIfExists(tmp) }
-        }
+        io.github.sadami3066.sora.runtime.AtomicFileIo.writeTextAtomicallySync(
+            indexFile,
+            json.encodeToString(ListSerializer(WorktreeRecord.serializer()), records) + "\n",
+        )
+        cachedRecords = records
     }
 
     private fun sanitizeBranchSlug(raw: String): String {

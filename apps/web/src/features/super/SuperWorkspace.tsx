@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IconLayoutSidebarRight } from "@tabler/icons-react";
+import { IconLayoutSidebarRight, IconLoader2 } from "@tabler/icons-react";
 import {
   computeContextPercent,
   mapHostMessageToTurn,
@@ -74,6 +74,7 @@ export function SuperWorkspace({
   const refreshState = useSuperStore((s) => s.refreshState);
   const refreshHost = useSuperStore((s) => s.refreshHost);
   const refreshSuperModels = useSuperStore((s) => s.refreshSuperModels);
+  const switchSuperHost = useSuperStore((s) => s.switchSuperHost);
   const retryHost = useSuperStore((s) => s.retryHost);
   const dismissHostNotice = useSuperStore((s) => s.dismissHostNotice);
   const refreshTeam = useSuperStore((s) => s.refreshTeam);
@@ -93,6 +94,8 @@ export function SuperWorkspace({
   const toggleWorkbench = useWorkbenchStore((s) => s.toggleWorkbench);
 
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmTakeover, setConfirmTakeover] = useState(false);
+  const [takingOver, setTakingOver] = useState(false);
   const [compacting, setCompacting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
@@ -285,7 +288,7 @@ export function SuperWorkspace({
       const ok = await sendPrompt(
         client,
         prompt,
-        busy && hostSettings?.sendWhileRunning !== "queue",
+        busy,
         images,
       );
       if (ok) snapToBottomRef.current?.();
@@ -295,6 +298,10 @@ export function SuperWorkspace({
   );
 
   const hostStatus = state?.hostStatus ?? hostInfo?.status ?? null;
+  const selfCandidate = useMemo(
+    () => hostInfo?.candidates.find((c) => c.isSelf && c.supportsSuperHost) ?? null,
+    [hostInfo?.candidates],
+  );
   const hostOffline = hostStatus?.mode === "remote_offline";
   const hostSwitching = hostStatus?.mode === "handover_switching";
   const readOnlyHost = hostOffline || hostSwitching;
@@ -323,7 +330,7 @@ export function SuperWorkspace({
             : t("super.composerPlaceholder")
       }
       sendKey={hostSettings?.sendKey === "mod_enter" ? "mod_enter" : "enter"}
-      sendWhileRunning={hostSettings?.sendWhileRunning === "queue" ? "queue" : "steer"}
+      sendWhileRunning="steer"
       onModelChange={(modelSpec, thinking) => {
         if (!client) return;
         const slash = modelSpec.indexOf("/");
@@ -474,15 +481,28 @@ export function SuperWorkspace({
               <Button
                 variant="secondary"
                 size="sm"
+                disabled={takingOver}
                 onClick={() => {
                   if (client) void retryHost(client);
                 }}
               >
                 {t("super.hostRetry")}
               </Button>
-              <Button variant="primary" size="sm" onClick={() => onOpenManagement("devices")}>
-                {t("super.hostSwitchAction")}
-              </Button>
+              {selfCandidate ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={takingOver}
+                  onClick={() => setConfirmTakeover(true)}
+                >
+                  {takingOver && <IconLoader2 size={13} className="animate-spin" />}
+                  <span>{takingOver ? t("super.hostTakingOver") : t("super.hostTakeoverLocal")}</span>
+                </Button>
+              ) : (
+                <Button variant="primary" size="sm" onClick={() => onOpenManagement("devices")}>
+                  {t("super.hostSwitchAction")}
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -637,6 +657,35 @@ export function SuperWorkspace({
           <span className="text-[14px] font-medium">{t("chat.dropFiles")}</span>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmTakeover}
+        onOpenChange={setConfirmTakeover}
+        title={t("super.hostOfflineTakeoverTitle")}
+        description={t("super.hostOfflineTakeoverDesc", {
+          name: selfCandidate?.name || hostSettings?.deviceName || "",
+        })}
+        confirmLabel={t("super.hostTakeoverLocal")}
+        cancelLabel={t("common.cancel")}
+        danger={false}
+        onConfirm={() => {
+          if (!client || !selfCandidate) return;
+          setTakingOver(true);
+          setConfirmTakeover(false);
+          void switchSuperHost(client, selfCandidate.deviceId)
+            .then((res) => {
+              if (res && !res.ok && res.error) {
+                useSuperStore.setState({ error: res.error });
+              }
+            })
+            .catch((err) => {
+              useSuperStore.setState({
+                error: err instanceof Error ? err.message : "Failed to switch host",
+              });
+            })
+            .finally(() => setTakingOver(false));
+        }}
+      />
 
       <ConfirmDialog
         open={confirmReset}

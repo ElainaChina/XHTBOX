@@ -28,9 +28,12 @@ internal object LinuxServiceManager : HostServiceManager {
         port: Int,
         execPrefix: List<String> = resolveExecutable(),
     ): String {
-        val execStart = (execPrefix + listOf("--home", homeDir.absolutePath, "serve") +
-            if (port > 0) listOf("--port", port.toString()) else emptyList())
-            .joinToString(" ") { systemdExecArg(it) }
+        val execStart = (
+            execPrefix +
+                listOf("--home", homeDir.absolutePath, "serve") +
+                (if (port > 0) listOf("--port", port.toString()) else emptyList()) +
+                listOf("--attach-or-serve")
+            ).joinToString(" ") { systemdExecArg(it) }
         val homeEnv = systemdEnvPair(AppBrand.ENV_HOME, homeDir.absolutePath)
         return """
             [Unit]
@@ -92,6 +95,19 @@ internal object LinuxServiceManager : HostServiceManager {
         if (follow) args += "-f"
         val proc = ProcessBuilder(args).inheritIO().start()
         return proc.waitFor()
+    }
+
+    fun isLingerEnabled(user: String = System.getProperty("user.name").orEmpty()): Boolean? {
+        val cleanUser = user.trim()
+        if (cleanUser.isEmpty()) return null
+        return runCatching {
+            val proc = ProcessBuilder("loginctl", "show-user", cleanUser, "-p", "Linger")
+                .redirectErrorStream(true)
+                .start()
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            val code = proc.waitFor()
+            if (code != 0) null else out.contains("Linger=yes", ignoreCase = true)
+        }.getOrNull()
     }
 
     private fun runSystemctl(vararg args: String): CommandExecOutput {

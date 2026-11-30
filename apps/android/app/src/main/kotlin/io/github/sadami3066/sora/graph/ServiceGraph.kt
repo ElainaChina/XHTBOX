@@ -18,6 +18,7 @@ internal class ServiceGraph(private val deps: ServiceGraphDeps) {
             store = deps.conversationStore(),
             pendingQuestions = deps.questionCenter.pending,
             superRuntime = deps.superRuntime(),
+            goalTerminalEvents = deps.goalTerminalEvents,
         )
     }
 
@@ -39,6 +40,7 @@ internal class ServiceGraph(private val deps: ServiceGraphDeps) {
             wakeEnabled = { deps.jobWake.value },
             runnerFactory = { cwd -> LinuxJobRunner(deps.hostEnvironment, cwd) },
             maxRunningPerSession = { 10 },
+            directory = File(deps.appContext.filesDir, "state/jobs"),
         )
     }
 

@@ -1,8 +1,8 @@
 {
   "id": "io.github.sadami3066.sora.plugin.mcpuidemo",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "apiLevel": 7,
-  "minHostVersion": "2.0.0",
+  "minHostVersion": "0.1.0",
   "capabilities": [
     "ui"
   ],

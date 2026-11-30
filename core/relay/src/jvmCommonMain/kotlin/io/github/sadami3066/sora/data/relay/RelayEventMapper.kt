@@ -68,6 +68,16 @@ internal object RelayEventMapper {
             },
         )
 
+        is RuntimeEvent.CapabilitiesChanged -> listOf(
+            buildJsonObject {
+                put("type", "plugin_custom_message")
+                put("customType", io.github.sadami3066.sora.runtime.CAPABILITIES_NOTICE_CUSTOM_TYPE)
+                put("payload", io.github.sadami3066.sora.runtime.CapabilityNotices.encodeDelta(event.delta).toString())
+                put("text", io.github.sadami3066.sora.runtime.CapabilityNotices.message(event.delta))
+                put("display", true)
+            },
+        )
+
         else -> emptyList()
     }
 

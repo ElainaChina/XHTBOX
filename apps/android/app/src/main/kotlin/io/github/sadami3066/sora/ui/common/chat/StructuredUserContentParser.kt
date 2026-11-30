@@ -63,6 +63,12 @@ private val JOB_WAKEUP_REGEX = Regex(
     """^\[(?:Background\s+(?:task|job)|后台任务)\s*([^\]]*)]\s*([\s\S]*)$""",
     RegexOption.IGNORE_CASE,
 )
+private val JOB_FINISHED_LINE_REGEX = Regex(
+    """^background\s+job\s+(\S+)\s+\((.+?)\)\s+finished\s+\[status:\s*([^\]]+)\];?(?:\s*([\s\S]*))?$""",
+    RegexOption.IGNORE_CASE,
+)
+private val GOAL_OBJECTIVE_LINE_REGEX = Regex("""^Objective:\s*(.+)$""", RegexOption.IGNORE_CASE)
+private val GOAL_ROUND_LINE_REGEX = Regex("""^Round:\s*(\d+)(?:\s*/\s*(\d+))?""", RegexOption.IGNORE_CASE)
 private val LEGACY_PAGE_COMMENTS_REGEX = Regex(
     """^Comments on page:\s*(https?://\S+)(?:\s*\(([^)]+)\))?\s*\n([\s\S]+)$""",
     RegexOption.IGNORE_CASE,
@@ -114,13 +120,31 @@ internal fun parseStructuredUserContent(raw: String): ParsedStructuredUserConten
         val attrs = parseAttrs(match.groupValues[1])
         val inner = match.groupValues[2].trim()
         val lines = inner.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val objective = attrs["objective"].orEmpty().ifBlank { lines.firstOrNull().orEmpty() }
-        val note = lines.drop(if (attrs["objective"].isNullOrBlank()) 1 else 0)
+        var parsedObjective = attrs["objective"].orEmpty()
+        var parsedRound = attrs["round"]?.toIntOrNull()
+        var parsedMax = attrs["max"]?.toIntOrNull() ?: attrs["maxrounds"]?.toIntOrNull()
+        val noteLines = mutableListOf<String>()
+        for (line in lines) {
+            val objMatch = GOAL_OBJECTIVE_LINE_REGEX.matchEntire(line)
+            if (objMatch != null && parsedObjective.isBlank()) {
+                parsedObjective = objMatch.groupValues[1].trim()
+                continue
+            }
+            val roundMatch = GOAL_ROUND_LINE_REGEX.matchEntire(line)
+            if (roundMatch != null && parsedRound == null) {
+                parsedRound = roundMatch.groupValues[1].toIntOrNull()
+                parsedMax = roundMatch.groupValues[2].toIntOrNull() ?: parsedMax
+                continue
+            }
+            noteLines += line
+        }
+        val objective = parsedObjective.ifBlank { noteLines.firstOrNull().orEmpty() }
+        val note = (if (parsedObjective.isBlank() && noteLines.isNotEmpty()) noteLines.drop(1) else noteLines)
             .joinToString("\n")
             .takeIf { it.isNotBlank() }
         blocks += StructuredUserBlock.GoalRound(
-            round = attrs["round"]?.toIntOrNull(),
-            maxRounds = attrs["max"]?.toIntOrNull() ?: attrs["maxrounds"]?.toIntOrNull(),
+            round = parsedRound,
+            maxRounds = parsedMax,
             objective = objective,
             note = note,
         )
@@ -167,18 +191,30 @@ internal fun parseStructuredUserContent(raw: String): ParsedStructuredUserConten
         }
     }
 
-    // 5. [Background task ...] / [后台任务 ...]
+    // 5. background job <id> (<label>) finished [status: ...] or [Background task ...] / [后台任务 ...]
     if (blocks.isEmpty()) {
-        val job = JOB_WAKEUP_REGEX.matchEntire(remaining)
-        if (job != null) {
-            val header = job.groupValues[1].trim()
-            val detail = job.groupValues[2].trim().takeIf { it.isNotEmpty() }
+        val finished = JOB_FINISHED_LINE_REGEX.matchEntire(remaining)
+        if (finished != null) {
+            val label = finished.groupValues[2].trim().ifBlank { finished.groupValues[1].trim() }
+            val status = finished.groupValues[3].trim().takeIf { it.isNotEmpty() }
             blocks += StructuredUserBlock.JobWakeup(
-                label = header.ifBlank { detail?.lineSequence()?.firstOrNull().orEmpty() },
-                status = null,
-                summary = detail,
+                label = label,
+                status = status,
+                summary = null,
             )
             remaining = ""
+        } else {
+            val job = JOB_WAKEUP_REGEX.matchEntire(remaining)
+            if (job != null) {
+                val header = job.groupValues[1].trim()
+                val detail = job.groupValues[2].trim().takeIf { it.isNotEmpty() }
+                blocks += StructuredUserBlock.JobWakeup(
+                    label = header.ifBlank { detail?.lineSequence()?.firstOrNull().orEmpty() },
+                    status = null,
+                    summary = detail,
+                )
+                remaining = ""
+            }
         }
     }
 

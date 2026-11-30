@@ -142,6 +142,12 @@ class RemoteSessionHandle internal constructor(
     private var passiveLastSeq: Long = mirror.historySeq ?: -1L
 
     @Volatile
+    private var lastPeerHostEpoch: Long? = null
+
+    @Volatile
+    private var pendingPassiveHistoryResync: Boolean = false
+
+    @Volatile
     private var passiveWatchJob: Job? = null
 
     @Volatile
@@ -580,8 +586,11 @@ class RemoteSessionHandle internal constructor(
         }
         val serverSeq = (result?.get("seq") as? JsonPrimitive)?.longOrNull
         val reset = (result?.get("reset") as? JsonPrimitive)?.booleanOrNull == true
+        val hostEpoch = (result?.get("hostEpoch") as? JsonPrimitive)?.longOrNull
         val busy = (result?.get("busy") as? JsonPrimitive)?.booleanOrNull
-        if (reset || (serverSeq != null && serverSeq < turn.lastAcceptedSeq())) {
+        val epochChanged = hostEpoch != null && lastPeerHostEpoch != null && hostEpoch != lastPeerHostEpoch
+        if (hostEpoch != null) lastPeerHostEpoch = hostEpoch
+        if (reset || epochChanged || (serverSeq != null && serverSeq < turn.lastAcceptedSeq())) {
             turn.resetAcceptedSeq(if (busy == true) -1L else (serverSeq ?: -1L))
         }
         for (buffered in turn.finishResumeBuffer()) {
@@ -619,6 +628,7 @@ class RemoteSessionHandle internal constructor(
                 put("botId", target.botId)
                 put("sessionId", sessionId)
                 put("text", preparedText)
+                put("clientRequestId", UUID.randomUUID().toString())
                 if (preparedImages.isNotEmpty()) {
                     put(
                         "images",
@@ -708,15 +718,28 @@ class RemoteSessionHandle internal constructor(
             is RemoteBotEvent.ApprovalRequest -> handleApprovalRequest(turnScope, turn, decoded)
             is RemoteBotEvent.PluginCustomMessage -> {
                 mirror.appendCustomMessage(decoded.customType, decoded.text, decoded.payload, decoded.display)
-                emitPassiveRuntime(
-                    RuntimeEvent.PluginCustomMessage(
-                        runId = "",
-                        customType = decoded.customType,
-                        payload = decoded.payload,
-                        text = decoded.text,
-                        display = decoded.display,
-                    ),
-                )
+                val capDelta = if (decoded.customType == io.github.sadami3066.sora.runtime.CAPABILITIES_NOTICE_CUSTOM_TYPE) {
+                    runCatching {
+                        io.github.sadami3066.sora.runtime.CapabilityNotices.decodeDelta(
+                            kotlinx.serialization.json.Json.parseToJsonElement(decoded.payload),
+                        )
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (capDelta != null) {
+                    emitPassiveRuntime(RuntimeEvent.CapabilitiesChanged(runId = "", delta = capDelta))
+                } else {
+                    emitPassiveRuntime(
+                        RuntimeEvent.PluginCustomMessage(
+                            runId = "",
+                            customType = decoded.customType,
+                            payload = decoded.payload,
+                            text = decoded.text,
+                            display = decoded.display,
+                        ),
+                    )
+                }
             }
             is RemoteBotEvent.Failed -> {
                 turn.failure = decoded.message
@@ -795,6 +818,7 @@ class RemoteSessionHandle internal constructor(
             put("botId", target.botId)
             put("sessionId", sessionId)
             put("approvalId", request.approvalId)
+            put("clientRequestId", UUID.randomUUID().toString())
             when (outcome) {
                 is QuestionOutcome.Cancelled -> put("cancelled", true)
                 is QuestionOutcome.Answered -> {
@@ -1026,9 +1050,23 @@ class RemoteSessionHandle internal constructor(
                         is RemoteCallOutcome.Ok -> {
                             val serverSeq = (outcome.result?.get("seq") as? JsonPrimitive)?.longOrNull
                             val reset = (outcome.result?.get("reset") as? JsonPrimitive)?.booleanOrNull == true
+                            val gap = (outcome.result?.get("gap") as? JsonPrimitive)?.booleanOrNull == true
+                            val hostEpoch = (outcome.result?.get("hostEpoch") as? JsonPrimitive)?.longOrNull
                             val serverBusy = (outcome.result?.get("busy") as? JsonPrimitive)?.booleanOrNull == true
-                            if (reset || (serverSeq != null && serverSeq < passiveLastSeq)) {
+                            val epochChanged = hostEpoch != null &&
+                                lastPeerHostEpoch != null &&
+                                hostEpoch != lastPeerHostEpoch
+                            if (hostEpoch != null) lastPeerHostEpoch = hostEpoch
+                            val seqRegressed = serverSeq != null && serverSeq < passiveLastSeq
+                            if (reset || epochChanged || seqRegressed) {
                                 passiveLastSeq = if (serverBusy) -1L else (serverSeq ?: -1L)
+                            }
+                            if (gap || reset || epochChanged || seqRegressed) {
+                                if (serverBusy) {
+                                    pendingPassiveHistoryResync = true
+                                } else {
+                                    resyncMirrorFromHistory(sessionId)
+                                }
                             }
                             while (true) {
                                 val buffered = synchronized(eventLock) {
@@ -1154,15 +1192,28 @@ class RemoteSessionHandle internal constructor(
                 mirror.appendCustomMessage(decoded.customType, decoded.text, decoded.payload, decoded.display)
                 val turn = ensurePassiveTurn(route, event.seq)
                 val runId = ensurePassiveRunStarted(turn, prompt = null)
-                emitPassiveRuntime(
-                    RuntimeEvent.PluginCustomMessage(
-                        runId = runId,
-                        customType = decoded.customType,
-                        payload = decoded.payload,
-                        text = decoded.text,
-                        display = decoded.display,
-                    ),
-                )
+                val capDelta = if (decoded.customType == io.github.sadami3066.sora.runtime.CAPABILITIES_NOTICE_CUSTOM_TYPE) {
+                    runCatching {
+                        io.github.sadami3066.sora.runtime.CapabilityNotices.decodeDelta(
+                            kotlinx.serialization.json.Json.parseToJsonElement(decoded.payload),
+                        )
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (capDelta != null) {
+                    emitPassiveRuntime(RuntimeEvent.CapabilitiesChanged(runId = runId, delta = capDelta))
+                } else {
+                    emitPassiveRuntime(
+                        RuntimeEvent.PluginCustomMessage(
+                            runId = runId,
+                            customType = decoded.customType,
+                            payload = decoded.payload,
+                            text = decoded.text,
+                            display = decoded.display,
+                        ),
+                    )
+                }
             }
 
             is RemoteBotEvent.TextDelta,
@@ -1319,6 +1370,10 @@ class RemoteSessionHandle internal constructor(
         }
         val errorMessage = failure ?: if (stopReason == StopReason.Error) FAILED_MESSAGE else null
         persistTurn(turn, stopReason, errorMessage)
+        if (pendingPassiveHistoryResync) {
+            pendingPassiveHistoryResync = false
+            peerSessionId?.let { resyncMirrorFromHistory(it) }
+        }
         if (runId != null) {
             if (failure != null || stopReason == StopReason.Error) {
                 emitPassiveRuntime(RuntimeEvent.RunFailed(runId, errorMessage ?: FAILED_MESSAGE))
@@ -1415,8 +1470,33 @@ class RemoteSessionHandle internal constructor(
         }
     }
 
+    private suspend fun resyncMirrorFromHistory(sessionId: String) {
+        if (closed || activeTurn != null) return
+        val outcome = runCatching {
+            transport.callWithOutcome(
+                to = target.deviceId,
+                method = BOT_HISTORY,
+                params = buildJsonObject {
+                    put("botId", target.botId)
+                    put("sessionId", sessionId)
+                },
+            )
+        }.getOrNull() ?: return
+        if (outcome !is RemoteCallOutcome.Ok) return
+        val history = RelayFrames.parseRemoteHistory(outcome.result) ?: return
+        if (history.sessionId.isBlank()) return
+        if (closed || activeTurn != null) return
+        runCatching {
+            mirror.replaceWithRemoteHistory(target.deviceId, target.botId, history)
+        }
+        history.seq?.let { seq ->
+            if (seq > passiveLastSeq) passiveLastSeq = seq
+        }
+    }
+
     private fun promptParams(text: String, images: List<RouteImagePart>, sessionId: String?): JsonObject = buildJsonObject {
         put("botId", target.botId)
+        put("clientRequestId", UUID.randomUUID().toString())
         if (sessionId != null) {
             put("sessionId", sessionId)
         } else {
@@ -1740,6 +1820,7 @@ class RemoteSessionHandle internal constructor(
         private const val BOT_FOLLOW_UP = "bot.follow_up"
         private const val BOT_ABORT = "bot.abort"
         private const val BOT_RESUME = "bot.resume"
+        private const val BOT_HISTORY = "bot.history"
         private const val BOT_APPROVAL = "bot.approval"
         private const val SESSION_COMPACT = "session.compact"
         private const val SESSION_RETRY = "session.retry"

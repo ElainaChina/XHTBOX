@@ -1,5 +1,6 @@
 package io.github.sadami3066.sora.plugin.amap
 
+import io.github.sadami3066.sora.plugin.api.Cards
 import io.github.sadami3066.sora.plugin.api.NetworkResponse
 import io.github.sadami3066.sora.plugin.api.PluginHost
 import io.github.sadami3066.sora.plugin.api.PluginToolResult
@@ -56,7 +57,7 @@ class AmapToolsTest {
     }
 
     private fun card(result: PluginToolResult): JsonObject =
-        result.details?.get("sora.card") as JsonObject
+        result.details?.get(Cards.KEY) as JsonObject
 
     private fun items(result: PluginToolResult): JsonArray =
         result.details?.get("items") as JsonArray
@@ -181,7 +182,7 @@ class AmapToolsTest {
         assertFalse(raw(result).contains("secret-key"))
         assertTrue(raw(result).contains("***"))
         assertTrue(guidance(result).contains("服务凭证"))
-        assertNull(result.details?.get("sora.card"))
+        assertNull(result.details?.get(Cards.KEY))
         assertNull(result.details?.get("kind"))
     }
 
@@ -219,7 +220,7 @@ class AmapToolsTest {
         assertTrue(result.isError)
         assertTrue(raw(result).contains("Invalid params"))
         assertTrue(guidance(result).contains("参数"))
-        assertNull(result.details?.get("sora.card"))
+        assertNull(result.details?.get(Cards.KEY))
     }
 
     @Test
@@ -363,7 +364,7 @@ class AmapToolsTest {
         assertTrue(result.isError)
         assertTrue(guidance(result).contains("关键词"))
         assertNull(result.details?.get("sora.raw"))
-        assertNull(result.details?.get("sora.card"))
+        assertNull(result.details?.get(Cards.KEY))
     }
 
     @Test
@@ -377,6 +378,36 @@ class AmapToolsTest {
 
         assertFalse(result.isError)
         assertEquals("广东省广州市海珠区", (result.details?.get("formattedAddress") as JsonPrimitive).content)
+    }
+
+    @Test
+    fun emptyUpstreamResultsAreNormalEmptyStates() = runTest {
+        val regeo = run(
+            host = host(FakeMcpNetwork(payload = { "{}" })),
+            name = "amap_regeo",
+            arguments = args("""{"longitude":113.2981,"latitude":23.0965}"""),
+        )
+        assertFalse(regeo.isError)
+        assertEquals(AmapCardPhase.EMPTY, regeoCardPhase(regeo))
+        assertNull(regeo.details?.get(Cards.KEY))
+
+        val route = run(
+            host = host(FakeMcpNetwork(payload = { """{"paths":[]}""" })),
+            name = "amap_route_driving",
+            arguments = args(
+                """{"origin_longitude":113.2981,"origin_latitude":23.0965,"destination_longitude":113.3245,"destination_latitude":23.1065}""",
+            ),
+        )
+        assertFalse(route.isError)
+        assertEquals(AmapCardPhase.EMPTY, routeCardPhase(route))
+
+        val weather = run(
+            host = host(FakeMcpNetwork(payload = { """{"forecasts":[]}""" })),
+            name = "amap_weather",
+            arguments = args("""{"city":"广州市"}"""),
+        )
+        assertFalse(weather.isError)
+        assertEquals(AmapCardPhase.EMPTY, weatherCardPhase(weather))
     }
 
     @Test

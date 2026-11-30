@@ -123,8 +123,9 @@ internal fun DevPackagesSection(
                 val composed = composeBundle(bundle, customization)
                 val title = stringResource(bundle.titleRes)
                 val installing = operation?.label == title
-                val installedCount = composed.packageIds.count { it in state.installed }
-                val installed = composed.packageIds.isNotEmpty() && installedCount == composed.packageIds.size
+                val installedCount = state.installedItemCount(composed)
+                val totalCount = state.totalItemCount(composed)
+                val installed = state.isBundleInstalled(composed)
                 DdListRow(
                     title = title,
                     subtitle = bundle.bodyRes?.let { stringResource(it) },
@@ -159,7 +160,7 @@ internal fun DevPackagesSection(
                             }
 
                             else -> Text(
-                                text = "${if (installed) composed.packageIds.size else installedCount}/${composed.packageIds.size}",
+                                text = "$installedCount/$totalCount",
                                 style = DdType.bodySmall,
                                 color = if (installed) colors.inkSecondary else colors.inkTertiary,
                                 maxLines = 1,
@@ -217,7 +218,9 @@ internal fun DevPackagesSection(
                     bundle = bundle,
                     composed = composed,
                     mirrorIds = customization.mirrorIds(),
-                    installedCount = composed.packageIds.count { it in state.installed },
+                    installedCount = state.installedItemCount(composed),
+                    totalCount = state.totalItemCount(composed),
+                    installedDownloads = state.installedDownloads,
                     installing = installing,
                     busy = state.busy,
                     environmentReady = environmentReady,
@@ -264,6 +267,8 @@ private fun BundleForm(
     composed: DevBundle,
     mirrorIds: List<String>,
     installedCount: Int,
+    totalCount: Int,
+    installedDownloads: Set<String>,
     installing: Boolean,
     busy: Boolean,
     environmentReady: Boolean,
@@ -273,7 +278,7 @@ private fun BundleForm(
 ) {
     val colors = soraColors()
     val context = LocalContext.current
-    val installed = composed.packageIds.isNotEmpty() && installedCount == composed.packageIds.size
+    val installed = totalCount > 0 && installedCount == totalCount
     Text(
         text = stringResource(bundle.titleRes),
         style = DdType.heading,
@@ -337,9 +342,10 @@ private fun BundleForm(
             color = colors.inkTertiary,
         )
         composed.downloads.forEach { download ->
+            val downloadReady = download.id in installedDownloads
             DdListRow(
                 title = stringResource(download.titleRes),
-                value = download.sizeLabel,
+                value = if (downloadReady) stringResource(R.string.dev_bundle_form_installed) else download.sizeLabel,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -9,6 +9,8 @@ import {
   reconnectHostNative,
   saveManualBrowserToken,
   showDesktopNotification,
+  subscribeDesktopHostStatus,
+  subscribeDesktopSystemResumed,
   type DesktopEnv,
 } from "../platform/bridge";
 import {
@@ -26,7 +28,43 @@ import { SUPER_SESSION_ID, useSuperStore } from "./superStore";
 export type ConnectionPhase = "connecting" | "live" | "error" | "needs_token";
 
 let sseUnsubscribe: (() => void) | null = null;
+let desktopHostStatusUnsub: (() => void) | null = null;
+let desktopSystemResumedUnsub: (() => void) | null = null;
 let connectGeneration = 0;
+
+function reconcileAllSessions(client: HostClient): void {
+  const sStore = useSessionStore.getState();
+  const botStore = useBotStore.getState();
+  const settingsStore = useSettingsStore.getState();
+  const loc = settingsStore.locale;
+  void settingsStore.refreshSettingsData(client);
+  void sStore.refreshQuestions(client);
+  void sStore.refreshApprovals(client);
+  void botStore.refreshBots(client).then((freshBots) => {
+    void sStore.refreshSessionLists(client, freshBots);
+    const activeId = useSessionStore.getState().activeSessionId;
+    const activeBotId = activeId ? useSessionStore.getState().summariesById[activeId]?.botId : null;
+    if (activeBotId) {
+      void botStore.loadBotCommands(client, activeBotId);
+    }
+  });
+  const sessionsToRefresh = new Set<string>();
+  if (sStore.activeSessionId) {
+    sessionsToRefresh.add(sStore.activeSessionId);
+  }
+  for (const sid of Object.keys(useStreamStore.getState().activeBySession)) {
+    if (sid && sid !== SUPER_SESSION_ID) {
+      sessionsToRefresh.add(sid);
+    }
+  }
+  for (const sid of sessionsToRefresh) {
+    void sStore.loadSession(client, sid, loc);
+  }
+  const sup = useSuperStore.getState();
+  void sup.refreshHost(client);
+  void sup.refreshState(client);
+  void sup.refreshInbox(client);
+}
 
 function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
   const sessionStore = useSessionStore.getState();
@@ -34,6 +72,18 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
   const botStore = useBotStore.getState();
   const settingsStore = useSettingsStore.getState();
   const locale = settingsStore.locale;
+
+  if (ev.type === "resync_required") {
+    reconcileAllSessions(client);
+    return;
+  }
+
+  if (ev.type === "interrupted_changed") {
+    if (sessionStore.activeSessionId) {
+      void sessionStore.loadSession(client, sessionStore.activeSessionId, locale);
+    }
+    return;
+  }
 
   if (ev.type === "questions_changed") {
     void sessionStore.refreshQuestions(client).then(() => {
@@ -98,10 +148,14 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
           (item) => item.id,
         );
         for (const item of fresh) {
-          if (item.source !== "timer" || item.status !== "unread") continue;
+          if ((item.source !== "timer" && item.source !== "goal") || item.status !== "unread") continue;
           void showDesktopNotification({
             tag: item.sessionId ? `session:${item.sessionId}` : `inbox:${item.id}`,
-            title: item.title || translate(locale, "notify.timerTitle"),
+            title:
+              item.title ||
+              (item.source === "goal"
+                ? translate(locale, "notify.goalTitle")
+                : translate(locale, "notify.timerTitle")),
             body: item.summary || translate(locale, "notify.chatDoneBody"),
             command: item.sessionId
               ? { kind: "chat", sessionId: item.sessionId }
@@ -145,6 +199,26 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
 
   if (ev.type === "settings_changed") {
     void settingsStore.refreshSettingsData(client);
+    if (ev.status === "reload") {
+      const activeId = useSessionStore.getState().activeSessionId;
+      const activeBotId = activeId ? useSessionStore.getState().summariesById[activeId]?.botId : null;
+      if (activeBotId) {
+        void botStore.loadBotCommands(client, activeBotId);
+      }
+    }
+    return;
+  }
+
+  if (ev.type === "bots_changed") {
+    void botStore.refreshBots(client).then(async (freshBots) => {
+      await sessionStore.refreshSessionLists(client, freshBots);
+      const activeId = useSessionStore.getState().activeSessionId;
+      const activeBotId = activeId ? useSessionStore.getState().summariesById[activeId]?.botId : null;
+      if (activeBotId) {
+        void botStore.loadBotCommands(client, activeBotId);
+      }
+    });
+    void useSuperStore.getState().refreshTeam(client);
     return;
   }
 
@@ -187,6 +261,7 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
         ev.output ?? "",
         Boolean(ev.isError),
         ev.durationMs ?? 0,
+        ev.images ?? null,
       );
       return;
     }
@@ -319,7 +394,15 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
     return;
   }
 
-  if (ev.type === "queue_dropped" || ev.type === "user_input_admitted" || ev.type === "turn_injected") {
+  if (ev.type === "user_input_admitted") {
+    if (ev.text) {
+      sessionStore.admitOptimisticUserInput(sid, ev.text, locale);
+    }
+    void sessionStore.loadSession(client, sid, locale);
+    return;
+  }
+
+  if (ev.type === "queue_dropped" || ev.type === "turn_injected") {
     void sessionStore.loadSession(client, sid, locale);
     return;
   }
@@ -359,6 +442,7 @@ function handleHostSseEvent(client: HostClient, ev: HostSseEvent): void {
       ev.output ?? "",
       Boolean(ev.isError),
       ev.durationMs ?? 0,
+      ev.images ?? null,
     );
     return;
   }
@@ -444,6 +528,14 @@ export const useConnectionStore = create<ConnectionStoreState>((set, get) => ({
       sseUnsubscribe();
       sseUnsubscribe = null;
     }
+    if (desktopHostStatusUnsub) {
+      desktopHostStatusUnsub();
+      desktopHostStatusUnsub = null;
+    }
+    if (desktopSystemResumedUnsub) {
+      desktopSystemResumedUnsub();
+      desktopSystemResumedUnsub = null;
+    }
     useStreamStore.getState().resetAll();
     useSuperStore.getState().reset();
     set({ status: "connecting", error: null, sseConnected: false, sseLost: false });
@@ -511,37 +603,64 @@ export const useConnectionStore = create<ConnectionStoreState>((set, get) => ({
 
       let hadSse = false;
       let sseDisconnectedAfterOpen = false;
-      sseUnsubscribe = client.subscribeEvents(
-        (ev) => handleHostSseEvent(client, ev),
-        (connected) => {
-          if (gen !== connectGeneration) return;
-          const shouldReconcile = connected && hadSse && sseDisconnectedAfterOpen;
-          if (connected) {
-            hadSse = true;
-            sseDisconnectedAfterOpen = false;
-          } else if (hadSse) {
-            sseDisconnectedAfterOpen = true;
-          }
-          set({
-            sseConnected: connected,
-            sseLost: !connected && hadSse,
-          });
-          if (shouldReconcile) {
-            const sStore = useSessionStore.getState();
-            const bots = useBotStore.getState().bots;
-            const loc = useSettingsStore.getState().locale;
-            void sStore.refreshQuestions(client);
-            void sStore.refreshApprovals(client);
-            void sStore.refreshSessionLists(client, bots);
-            if (sStore.activeSessionId) {
-              void sStore.loadSession(client, sStore.activeSessionId, loc);
+      const attachSse = () => {
+        if (sseUnsubscribe) {
+          sseUnsubscribe();
+          sseUnsubscribe = null;
+        }
+        sseUnsubscribe = client.subscribeEvents(
+          (ev) => handleHostSseEvent(client, ev),
+          (connected) => {
+            if (gen !== connectGeneration) return;
+            const shouldReconcile = connected && hadSse && sseDisconnectedAfterOpen;
+            if (connected) {
+              hadSse = true;
+              sseDisconnectedAfterOpen = false;
+            } else if (hadSse) {
+              sseDisconnectedAfterOpen = true;
             }
-            const sup = useSuperStore.getState();
-            void sup.refreshState(client);
-            void sup.refreshInbox(client);
-          }
-        },
-      );
+            set({
+              sseConnected: connected,
+              sseLost: !connected && hadSse,
+            });
+            if (shouldReconcile) {
+              reconcileAllSessions(client);
+            }
+          },
+        );
+      };
+      attachSse();
+
+      desktopHostStatusUnsub = subscribeDesktopHostStatus((statusEvent) => {
+        if (gen !== connectGeneration) return;
+        if (statusEvent.status === "restarting") {
+          set({ sseConnected: false, sseLost: true });
+          return;
+        }
+        if (statusEvent.status === "restarted" && statusEvent.connection) {
+          client.updateConnection({
+            baseUrl: statusEvent.connection.baseUrl,
+            token: statusEvent.connection.token,
+          });
+          set({ status: "live", error: null });
+          attachSse();
+          reconcileAllSessions(client);
+          return;
+        }
+        if (statusEvent.status === "crashed") {
+          set({
+            status: "error",
+            sseConnected: false,
+            sseLost: true,
+            error: statusEvent.error ?? "Host service stopped",
+          });
+        }
+      });
+
+      desktopSystemResumedUnsub = subscribeDesktopSystemResumed(() => {
+        if (gen !== connectGeneration) return;
+        reconcileAllSessions(client);
+      });
 
       set({ client, status: "live", error: null });
     } catch (err) {
@@ -571,6 +690,14 @@ export const useConnectionStore = create<ConnectionStoreState>((set, get) => ({
     if (sseUnsubscribe) {
       sseUnsubscribe();
       sseUnsubscribe = null;
+    }
+    if (desktopHostStatusUnsub) {
+      desktopHostStatusUnsub();
+      desktopHostStatusUnsub = null;
+    }
+    if (desktopSystemResumedUnsub) {
+      desktopSystemResumedUnsub();
+      desktopSystemResumedUnsub = null;
     }
     useStreamStore.getState().resetAll();
     useSuperStore.getState().reset();

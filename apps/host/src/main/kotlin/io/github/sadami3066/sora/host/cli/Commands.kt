@@ -232,6 +232,14 @@ private class ServeCommand : CliktCommand(name = "serve") {
     private val holder by requireObject<ControllerHolder>()
     private val portOption by option("--port", help = "Localhost control port (0 picks an available port)")
         .int()
+    private val attachOrServe by option(
+        "--attach-or-serve",
+        help = "Exit cleanly if another healthy host daemon is already running for this home directory",
+    ).flag(default = false)
+    private val rotateToken by option(
+        "--rotate-token",
+        help = "Generate a fresh local API bearer token instead of reusing the persisted token",
+    ).flag(default = false)
 
     override fun help(context: Context): String = "Run the background host daemon (Relay, timers, Memory sync, localhost control API)."
 
@@ -239,6 +247,15 @@ private class ServeCommand : CliktCommand(name = "serve") {
         val shutdownDone = CountDownLatch(1)
         val code = try {
             holder.withController { controller ->
+                if (attachOrServe) {
+                    val existing = LocalControlClient(controller.paths.serveLockFile).use { it.fetchStatus() }
+                    if (existing != null) {
+                        holder.env.out.println(
+                            "${AppBrand.CLI_NAME} serve is already running (PID ${existing.pid}, http://127.0.0.1:${existing.port}); exiting cleanly.",
+                        )
+                        return@withController 0
+                    }
+                }
                 controller.startDaemonServices()
                 val requestedPort = portOption ?: controller.settingsStore.current().servePort
                 val stopSignal = CompletableDeferred<Unit>()
@@ -246,8 +263,22 @@ private class ServeCommand : CliktCommand(name = "serve") {
                     controller = controller,
                     requestedPort = requestedPort,
                     onShutdownRequested = { stopSignal.complete(Unit) },
+                    rotateToken = rotateToken,
                 )
-                val boundPort = server.start()
+                val boundPort = try {
+                    server.start()
+                } catch (err: IllegalStateException) {
+                    if (attachOrServe) {
+                        val existing = LocalControlClient(controller.paths.serveLockFile).use { it.fetchStatus() }
+                        if (existing != null) {
+                            holder.env.out.println(
+                                "${AppBrand.CLI_NAME} serve is already running (PID ${existing.pid}, http://127.0.0.1:${existing.port}); exiting cleanly.",
+                            )
+                            return@withController 0
+                        }
+                    }
+                    throw err
+                }
                 val hook = Thread {
                     stopSignal.complete(Unit)
                     runCatching { shutdownDone.await(10, TimeUnit.SECONDS) }
@@ -1132,6 +1163,16 @@ private class ServiceInstallCommand : CliktCommand(name = "install") {
                 onSuccess = { file ->
                     holder.env.out.println("Installed and enabled ${mgr.label}: ${file.absolutePath}")
                     holder.env.out.println("Start it with: ${AppBrand.CLI_NAME} service start")
+                    if (controller.platform.profile.os == OsKind.LINUX &&
+                        io.github.sadami3066.sora.host.platform.LinuxServiceManager.isLingerEnabled() == false
+                    ) {
+                        val user = System.getProperty("user.name").orEmpty().ifBlank { "\$USER" }
+                        holder.env.out.println(
+                            "Note: systemd user lingering is not enabled. On headless servers, run:\n" +
+                                "  sudo loginctl enable-linger $user\n" +
+                                "so the service starts at boot and keeps running after you log out.",
+                        )
+                    }
                     0
                 },
                 onFailure = { err ->

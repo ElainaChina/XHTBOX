@@ -473,12 +473,16 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
                 ),
             )
         }
+        if (controller.isLocalWorkerPoolInitialized) {
+            runCatching { controller.localWorkerPool.onSettingsChanged() }
+        }
         if (controller.isRemoteWorkerClientInitialized) {
             runCatching { controller.remoteWorkerClient.onSettingsChanged() }
         }
         if (controller.isSuperOrchestratorInitialized) {
             runCatching { controller.superOrchestrator.refreshBlueprints() }
         }
+        controller.notifySettingsChanged("super_settings")
         call.respond(updated.superMode.toDto())
     }
 
@@ -953,9 +957,21 @@ internal fun Route.installSuperMemoryAndSettingsRoutes(
                 before.compactionTriggerPercent != updated.compactionTriggerPercent ||
                 before.userNickname != updated.userNickname ||
                 before.customSystemInstruction != updated.customSystemInstruction
+        if (before.deviceName != updated.deviceName) {
+            runCatching {
+                val account = controller.relayStore.read()
+                val token = controller.relayStore.token()
+                if (account != null && !token.isNullOrBlank()) {
+                    controller.relayClient.renameDevice(account, token, account.deviceId, updated.deviceName)
+                    controller.relayStore.save(account.copy(deviceName = updated.deviceName), token)
+                }
+            }
+            controller.notifyBotsChanged("device_name")
+        }
         if (needsReload) {
             controller.reloadAll()
         }
+        controller.notifySettingsChanged("settings")
         call.respond(
             SettingsDto(
                 deviceName = updated.deviceName,

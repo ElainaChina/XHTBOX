@@ -313,11 +313,15 @@ internal fun AppOverlays(
                 val same = overlays.selectedJobId == id
                 overlays.selectedJobId = if (same) null else id
                 overlays.jobOutput = null
-                if (!same) scope.launch { overlays.jobOutput = graph.jobRegistry.read(id).output }
+                if (!same) {
+                    scope.launch {
+                        overlays.jobOutput = runCatching { graph.jobRegistry.read(id).output }.getOrDefault("")
+                    }
+                }
             },
             onCloseJobOutput = { overlays.selectedJobId = null; overlays.jobOutput = null },
             onKillJob = { id -> scope.launch { graph.jobRegistry.kill(id, null) } },
-            onClearSettledJobs = { graph.jobRegistry.clearSettled() },
+            onClearSettledJobs = { graph.jobRegistry.clearSettled(state.conversationId) },
             onDismissJobs = { overlays.jobsSheetOpen = false },
         ),
         drawer = drawer,

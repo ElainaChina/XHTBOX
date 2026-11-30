@@ -798,6 +798,21 @@ class UnifiedSuperRuntime(
                 importRetryJob?.cancel()
                 importRetryJob = null
             }
+            if (pendingImportRetry) {
+                localOrchestrator.setHostActive(false)
+                _hostStatus.value = SuperHostStatus(
+                    mode = SuperHostMode.HANDOVER_SWITCHING,
+                    selfDeviceId = account.deviceId,
+                    hostDeviceId = account.deviceId,
+                    hostDeviceName = account.deviceName.ifBlank { localDeviceNameProvider() },
+                    hostPlatform = localPlatform,
+                    epoch = superHost.epoch,
+                    hostOnline = liveState == RelayLiveState.Online,
+                    lastSyncedAt = superHost.snapshotUpdatedAt ?: _hostStatus.value.lastSyncedAt,
+                    notice = "正在同步 Orch 状态快照…",
+                )
+                return@withLock fallbackNotice
+            }
             localOrchestrator.setHostActive(true)
             _hostStatus.value = SuperHostStatus(
                 mode = SuperHostMode.LOCAL_HOST,

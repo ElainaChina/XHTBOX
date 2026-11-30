@@ -8,6 +8,7 @@ import {
   type BrowserNavState,
   type BrowserPreferences,
   type DesktopBridge,
+  type DesktopHostStatusEvent,
   type DesktopNavigateCommand,
   type DesktopNotificationPayload,
   type DesktopTrayStatePayload,
@@ -32,6 +33,9 @@ const bridge: DesktopBridge = {
   getCloseToTray: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.getCloseToTray),
   setCloseToTray: (enabled: boolean) =>
     ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.setCloseToTray, Boolean(enabled)),
+  getAutoStart: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.getAutoStart),
+  setAutoStart: (enabled: boolean) =>
+    ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.setAutoStart, Boolean(enabled)),
   getNotificationsEnabled: () =>
     ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.getNotificationsEnabled),
   setNotificationsEnabled: (enabled: boolean) =>
@@ -49,6 +53,24 @@ const bridge: DesktopBridge = {
     ipcRenderer.on(DESKTOP_IPC_CHANNELS.navigateCommand, listener);
     return () => {
       ipcRenderer.removeListener(DESKTOP_IPC_CHANNELS.navigateCommand, listener);
+    };
+  },
+  onHostStatus: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, statusEvent: DesktopHostStatusEvent) => {
+      if (statusEvent && typeof statusEvent === "object") cb(statusEvent);
+    };
+    ipcRenderer.on(DESKTOP_IPC_CHANNELS.hostStatusChanged, listener);
+    return () => {
+      ipcRenderer.removeListener(DESKTOP_IPC_CHANNELS.hostStatusChanged, listener);
+    };
+  },
+  onSystemResumed: (cb) => {
+    const listener = () => {
+      cb();
+    };
+    ipcRenderer.on(DESKTOP_IPC_CHANNELS.systemResumed, listener);
+    return () => {
+      ipcRenderer.removeListener(DESKTOP_IPC_CHANNELS.systemResumed, listener);
     };
   },
   checkForUpdates: () => ipcRenderer.invoke(DESKTOP_IPC_CHANNELS.checkForUpdates),

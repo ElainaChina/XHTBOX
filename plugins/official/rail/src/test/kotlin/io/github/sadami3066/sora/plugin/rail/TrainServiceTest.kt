@@ -545,10 +545,45 @@ class TrainServiceTest {
 
     @Test
     fun marksOvernightArrivals() {
-        assertEquals("13:07", arrivalLabel("06:50", "13:07", "06:17"))
-        assertEquals("次日08:10", arrivalLabel("08:22", "08:10", "23:48"))
-        assertEquals("次日07:09", arrivalLabel("17:10", "07:09", "13:59"))
-        assertEquals("次日09:52", arrivalLabel("17:40", "09:52", "16:12"))
+        assertEquals("13:07", arrivalLabel("06:50", "13:07", "06:17", zh))
+        assertEquals("次日08:10", arrivalLabel("08:22", "08:10", "23:48", zh))
+        assertEquals("次日07:09", arrivalLabel("17:10", "07:09", "13:59", zh))
+        assertEquals("次日09:52", arrivalLabel("17:40", "09:52", "16:12", zh))
+        val en: RailTranslate = { _, text -> text }
+        assertEquals("13:07", arrivalLabel("06:50", "13:07", "06:17", en))
+        assertEquals("next day 08:10", arrivalLabel("08:22", "08:10", "23:48", en))
+        assertEquals("next day 07:09", arrivalLabel("17:10", "07:09", "13:59", en))
+    }
+
+    @Test
+    fun seatLabelsAndOrderCoverEveryWire() {
+        val en: RailTranslate = { _, text -> text }
+        assertEquals("二等座", seatLabel(zh, "second"))
+        assertEquals("Second class", seatLabel(en, "second"))
+        assertEquals("优选一等座", seatLabel(zh, "premium-first"))
+        assertEquals("Preferred first class", seatLabel(en, "premium-first"))
+        assertEquals("无座", seatLabel(zh, "standing"))
+        assertEquals("Standing", seatLabel(en, "standing"))
+        assertEquals("unknown-wire", seatLabel(en, "unknown-wire"))
+        assertEquals(0, seatOrder("second"))
+        assertTrue(seatOrder("standing") > seatOrder("second"))
+        assertEquals("business", priceSeatWire("A9"))
+        assertEquals("business", priceSeatWire("9"))
+        assertEquals("premium-first", priceSeatWire("D"))
+        assertNull(priceSeatWire("ZZ"))
+    }
+
+    @Test
+    fun seatLineSummarizesAvailabilityInBothLanguages() {
+        val seats = listOf(
+            SeatAvailability("second", "12", SeatStatus.AVAILABLE, "O"),
+            SeatAvailability("first", "", SeatStatus.SOLD_OUT, "M"),
+            SeatAvailability("business", "", SeatStatus.NOT_OFFERED, "9"),
+        )
+        assertEquals("二等座 12 张 · 一等座 无票", trainSeatLine(seats, zh))
+        val en: RailTranslate = { _, text -> text }
+        assertEquals("Second class 12 seats · First class sold out", trainSeatLine(seats, en))
+        assertEquals("no seat data", trainSeatLine(emptyList(), en))
     }
 
     @Test

@@ -1,6 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { IconBook, IconBrain, IconLayoutGrid } from "@tabler/icons-react";
-import type { ActivityStep, ToolTraceItem } from "../../api/types";
+import type { ActivityStep, ToolImageItem, ToolTraceItem } from "../../api/types";
 import { useI18n } from "../../i18n";
 import { BrandIcon, PiActivityIcon } from "../shared/BrandAssets";
 import {
@@ -19,6 +20,74 @@ import {
 const MIN_THINKING_DWELL_MS = 380;
 const DISCLOSURE_EXPANDED_MAP = new Map<string, boolean>();
 const MAX_DISCLOSURE_CACHE = 240;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export function CollapsibleContent({
+  open,
+  nested = false,
+  children,
+}: {
+  open: boolean;
+  nested?: boolean;
+  children: ReactNode;
+}) {
+  const [mounted, setMounted] = useState(open);
+  const [visible, setVisible] = useState(open);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      if (prefersReducedMotion()) {
+        setVisible(true);
+        return undefined;
+      }
+      let innerFrame = 0;
+      const outerFrame = requestAnimationFrame(() => {
+        innerFrame = requestAnimationFrame(() => {
+          setVisible(true);
+        });
+      });
+      return () => {
+        cancelAnimationFrame(outerFrame);
+        if (innerFrame) cancelAnimationFrame(innerFrame);
+      };
+    }
+
+    setVisible(false);
+    if (!mounted) return undefined;
+    if (prefersReducedMotion()) {
+      setMounted(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setMounted(false), nested ? 220 : 260);
+    return () => clearTimeout(timer);
+  }, [mounted, nested, open]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={nested ? "pi-collapse pi-collapse-nested" : "pi-collapse"}
+      data-open={visible ? "true" : "false"}
+      aria-hidden={!open}
+      inert={!open ? true : undefined}
+      onTransitionEnd={(e) => {
+        if (e.target === containerRef.current && !open) {
+          setMounted(false);
+        }
+      }}
+    >
+      <div className="pi-collapse-inner">{mounted ? children : null}</div>
+    </div>
+  );
+}
 
 function readDisclosureExpanded(persistKey?: string): boolean {
   if (!persistKey) return false;
@@ -147,6 +216,7 @@ function ReasoningRow({
     >
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
         className="flex min-h-[30px] w-full items-center gap-2 rounded-[7px] px-1.5 py-1 text-left transition-colors hover:bg-[var(--pi-hover)]"
       >
@@ -176,13 +246,15 @@ function ReasoningRow({
         />
       </button>
 
-      {expanded && text.trim() && (
-        <div
-          className="px-1.5 pt-0.5 pb-2 text-[12px] leading-[1.65] whitespace-pre-wrap break-words"
-          style={{ color: "var(--pi-ink-tertiary)" }}
-        >
-          {text.trim()}
-        </div>
+      {text.trim() && (
+        <CollapsibleContent open={expanded} nested>
+          <div
+            className="px-1.5 pt-0.5 pb-2 text-[12px] leading-[1.65] whitespace-pre-wrap break-words"
+            style={{ color: "var(--pi-ink-tertiary)" }}
+          >
+            {text.trim()}
+          </div>
+        </CollapsibleContent>
       )}
     </TimelineRailNode>
   );
@@ -202,7 +274,17 @@ function ToolTimelineRow({
   const { t, locale } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<ToolImageItem | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!lightboxImage) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxImage(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxImage]);
 
   useEffect(() => {
     return () => {
@@ -241,6 +323,7 @@ function ToolTimelineRow({
     >
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
         className="flex min-h-[30px] w-full items-center gap-2 rounded-[7px] px-1.5 py-1 text-left transition-colors hover:bg-[var(--pi-hover)]"
       >
@@ -292,7 +375,7 @@ function ToolTimelineRow({
         />
       </button>
 
-      {expanded && (
+      <CollapsibleContent open={expanded} nested>
         <div className="space-y-2 px-1.5 pt-1 pb-2.5">
           {tool.argsText.trim() && (
             <div>
@@ -344,8 +427,67 @@ function ToolTimelineRow({
               </pre>
             </div>
           )}
+
+          {tool.images && tool.images.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {tool.images.map((img, idx) => (
+                <button
+                  key={`${tool.id}-img-${idx}`}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxImage(img);
+                  }}
+                  aria-label={t("activity.toolImageZoom")}
+                  title={t("activity.toolImageZoom")}
+                  className="overflow-hidden rounded-[8px] transition-transform duration-150 motion-safe:hover:scale-[1.02] motion-safe:active:scale-[0.98]"
+                  style={{
+                    background: "var(--pi-wash)",
+                    border: "1px solid var(--pi-canvas-border)",
+                  }}
+                >
+                  <img
+                    src={img.dataUrl}
+                    alt={tool.rawArgs.path || tool.name}
+                    className="block h-[84px] max-w-[144px] min-w-[64px] object-cover"
+                    loading="lazy"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </CollapsibleContent>
+
+      {lightboxImage &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("activity.toolImageZoom")}
+            onClick={() => setLightboxImage(null)}
+            className="pi-dialog-overlay fixed inset-0 z-[1000] flex items-center justify-center p-6"
+            style={{ background: "rgba(0, 0, 0, 0.84)" }}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              aria-label={t("activity.toolImageClose")}
+              className="fixed top-4 right-4 flex h-11 w-11 items-center justify-center rounded-full text-white transition-opacity hover:opacity-85"
+              style={{ background: "rgba(0, 0, 0, 0.52)" }}
+            >
+              <BrandIcon name="navigation/close" size={18} />
+            </button>
+            <img
+              src={lightboxImage.dataUrl}
+              alt={tool.rawArgs.path || tool.name}
+              onClick={(e) => e.stopPropagation()}
+              className="pi-dialog-content max-h-[88vh] max-w-[92vw] rounded-[10px] object-contain shadow-2xl"
+            />
+          </div>,
+          document.body,
+        )}
     </TimelineRailNode>
   );
 }
@@ -379,6 +521,7 @@ function ToolGroupNode({
     >
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
         className="flex min-h-[30px] w-full items-center justify-between gap-2 rounded-[7px] px-1.5 py-1 text-left transition-colors hover:bg-[var(--pi-hover)]"
       >
@@ -396,7 +539,7 @@ function ToolGroupNode({
         />
       </button>
 
-      {expanded && (
+      <CollapsibleContent open={expanded} nested>
         <div className="pt-1 pl-2">
           {tools.map((tool, idx) => (
             <ToolTimelineRow
@@ -408,7 +551,7 @@ function ToolGroupNode({
             />
           ))}
         </div>
-      )}
+      </CollapsibleContent>
     </TimelineRailNode>
   );
 }
@@ -520,6 +663,7 @@ export const ActivityDisclosure = memo(function ActivityDisclosure({
     <div className="mb-2.5 w-full">
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() =>
           setExpanded((v) => {
             const next = !v;
@@ -559,51 +703,47 @@ export const ActivityDisclosure = memo(function ActivityDisclosure({
         />
       </button>
 
-      <div className="pi-collapse" data-open={expanded ? "true" : "false"} aria-hidden={!expanded}>
-        <div className="pi-collapse-inner">
-          {expanded && (
-            <div className="mt-1 mb-1">
-              {nodes.map((node, idx) => {
-                const connectTop = idx > 0;
-                const connectBottom = idx < nodes.length - 1;
-                if (node.kind === "tool_run") {
-                  return (
-                    <ToolGroupNode
-                      key={node.id}
-                      tools={node.tools}
-                      compact={compact}
-                      connectTop={connectTop}
-                      connectBottom={connectBottom}
-                    />
-                  );
-                }
-                if (node.step.kind === "thinking") {
-                  return (
-                    <ReasoningRow
-                      key={node.id}
-                      text={node.step.text}
-                      active={Boolean(streaming && idx === nodes.length - 1)}
-                      compact={compact}
-                      failed={isFailed && idx === nodes.length - 1}
-                      connectTop={connectTop}
-                      connectBottom={connectBottom}
-                    />
-                  );
-                }
-                return (
-                  <ToolTimelineRow
-                    key={node.id}
-                    tool={node.step.tool}
-                    compact={compact}
-                    connectTop={connectTop}
-                    connectBottom={connectBottom}
-                  />
-                );
-              })}
-            </div>
-          )}
+      <CollapsibleContent open={expanded}>
+        <div className="mt-1 mb-1">
+          {nodes.map((node, idx) => {
+            const connectTop = idx > 0;
+            const connectBottom = idx < nodes.length - 1;
+            if (node.kind === "tool_run") {
+              return (
+                <ToolGroupNode
+                  key={node.id}
+                  tools={node.tools}
+                  compact={compact}
+                  connectTop={connectTop}
+                  connectBottom={connectBottom}
+                />
+              );
+            }
+            if (node.step.kind === "thinking") {
+              return (
+                <ReasoningRow
+                  key={node.id}
+                  text={node.step.text}
+                  active={Boolean(streaming && idx === nodes.length - 1)}
+                  compact={compact}
+                  failed={isFailed && idx === nodes.length - 1}
+                  connectTop={connectTop}
+                  connectBottom={connectBottom}
+                />
+              );
+            }
+            return (
+              <ToolTimelineRow
+                key={node.id}
+                tool={node.step.tool}
+                compact={compact}
+                connectTop={connectTop}
+                connectBottom={connectBottom}
+              />
+            );
+          })}
         </div>
-      </div>
+      </CollapsibleContent>
     </div>
   );
 });

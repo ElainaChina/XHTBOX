@@ -1,8 +1,8 @@
 {
   "id": "io.github.sadami3066.sora.plugin.mail",
-  "version": "1.6.3",
+  "version": "0.1.0",
   "apiLevel": 7,
-  "minHostVersion": "2.0.0",
+  "minHostVersion": "0.1.0",
   "ui": {
     "apiLevel": 2
   },

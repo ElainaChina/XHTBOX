@@ -29,6 +29,7 @@
     <string name="settings_switch_off">Off</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_on">On</string>
+    <string name="settings_notifications_partial">Some alerts muted</string>
     <string name="settings_notifications_off">Off</string>
     <string name="settings_privacy_agreement">Privacy &amp; Terms</string>
     <string name="settings_provider">Provider</string>

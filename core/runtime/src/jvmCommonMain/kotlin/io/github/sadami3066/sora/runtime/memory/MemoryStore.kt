@@ -52,6 +52,8 @@ class MemoryStore(
     private val captured = ConcurrentHashMap<String, CapturedTranscript>()
     private val _changes = MutableStateFlow(0L)
     val changes: StateFlow<Long> = _changes.asStateFlow()
+    private val _contextInvalidations = MutableStateFlow(0L)
+    val contextInvalidations: StateFlow<Long> = _contextInvalidations.asStateFlow()
 
     suspend fun ensure() = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -98,6 +100,8 @@ class MemoryStore(
                 MemoryStorage.invalidateContextCache(conn)
             }
         }
+        _contextInvalidations.value += 1L
+        notifyChanged()
     }
 
     suspend fun listBlocks(includeArchived: Boolean = false): List<MemoryBlock> =

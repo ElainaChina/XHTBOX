@@ -334,7 +334,7 @@ internal suspend fun createRideOrder(
         price.takeIf { it.isNotBlank() },
         item.eta?.let { translate("接驾约 $it", "pickup in $it") },
     ).joinToString(" · ")
-    val confirmed = runCatching {
+    val confirmed = try {
         confirm(
             uiConfirmRequest(
                 title = translate("确认叫车", "Confirm ride"),
@@ -343,7 +343,11 @@ internal suspend fun createRideOrder(
                 destructive = true,
             ),
         )
-    }.getOrDefault(false)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        false
+    }
     if (!confirmed) {
         return textResult(translate("已取消叫车。", "Ride creation cancelled."), isError = true)
     }
@@ -393,7 +397,7 @@ internal suspend fun cancelRideOrder(
     val orderId = call.args["order_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: toolState.lastOrder(call.sessionId)
         ?: return textResult(translate("没有找到要取消的订单，请提供订单号。", "No order to cancel was found. Provide an order ID."), isError = true)
-    val confirmed = runCatching {
+    val confirmed = try {
         confirm(
             uiConfirmRequest(
                 title = translate("确认取消订单", "Cancel this ride"),
@@ -403,7 +407,11 @@ internal suspend fun cancelRideOrder(
                 destructive = true,
             ),
         )
-    }.getOrDefault(false)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        false
+    }
     if (!confirmed) {
         return textResult(translate("已保留订单，未取消。", "The order was kept and not cancelled."), isError = true)
     }

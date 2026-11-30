@@ -64,7 +64,6 @@ import io.github.sadami3066.sora.plugin.api.PluginToolResult
 import io.github.sadami3066.sora.plugin.api.ToolResultState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
@@ -205,7 +204,7 @@ internal fun TrainPage(host: PluginHost) {
                             style = DdType.body,
                             color = colors.ink,
                         )
-                        DdText(text = displayDate(date), style = DdType.body, color = colors.inkSecondary)
+                        DdText(text = displayDate(host, date), style = DdType.body, color = colors.inkSecondary)
                         DdIcon(icon = DdIcons.ChevronRight, tint = colors.inkTertiary, size = 16.dp)
                     }
                 }
@@ -615,8 +614,8 @@ private fun TrainGroupBlock(host: PluginHost, details: TrainSearchDetails, group
             Spacer(Modifier.height(5.dp))
             DdText(
                 text = host.t(
-                    "另有 " + variants.joinToString("、") { extraArrivalLabel(it, primary) },
-                    "also " + variants.joinToString("; ") { extraArrivalLabel(it, primary) },
+                    "另有 " + variants.joinToString("、") { extraArrivalLabel(it, primary, translate) },
+                    "also " + variants.joinToString("; ") { extraArrivalLabel(it, primary, translate) },
                 ),
                 style = trainHintStyle,
                 color = colors.inkTertiary,
@@ -727,9 +726,9 @@ private fun durationMinutes(raw: String): Int? {
     return hours * 60 + minutes
 }
 
-private fun extraArrivalLabel(train: TrainOption, primary: TrainOption): String {
+internal fun extraArrivalLabel(train: TrainOption, primary: TrainOption, translate: RailTranslate): String {
     val arrival = if (train.toStation.isNotBlank() && train.toStation != primary.toStation) {
-        " 到 ${train.toStation}"
+        translate(" 到 ${train.toStation}", " to ${train.toStation}")
     } else {
         ""
     }
@@ -1083,6 +1082,7 @@ private fun PluginHost.openRailPage() {
 @Composable
 private fun TrainResultRow(host: PluginHost, train: TrainOption) {
     val colors = soraColors()
+    val translate: RailTranslate = { zh, en -> host.t(zh, en) }
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = DdSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(DdSpacing.Xs),
@@ -1090,7 +1090,11 @@ private fun TrainResultRow(host: PluginHost, train: TrainOption) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DdText(text = train.code, style = DdType.body, color = colors.ink)
             Spacer(Modifier.weight(1f))
-            DdText(text = "${train.depart} → ${arrivalLabel(train.depart, train.arrive, train.duration)}", style = DdType.body, color = colors.ink)
+            DdText(
+                text = "${train.depart} → ${arrivalLabel(train.depart, train.arrive, train.duration, translate)}",
+                style = DdType.body,
+                color = colors.ink,
+            )
             Spacer(Modifier.width(DdSpacing.Sm))
             DdText(text = train.duration, style = DdType.bodySmall, color = colors.inkTertiary)
         }
@@ -1115,9 +1119,11 @@ private fun seatLine(host: PluginHost, seats: List<SeatAvailability>): String {
 }
 
 @Composable
-private fun displayDate(raw: String): String {
+private fun displayDate(host: PluginHost, raw: String): String {
     val parsed = TravelDate.parse(raw) ?: return raw
-    return parsed.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+    val zh = parsed.format(DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.SIMPLIFIED_CHINESE))
+    val en = parsed.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH))
+    return host.t(zh, en)
 }
 
 private fun cardPayload(details: JsonObject?): JsonObject? =
@@ -1145,7 +1151,7 @@ private fun errorMessage(result: PluginToolResult): String? =
 
 @Composable
 private fun routeSubtitle(host: PluginHost, details: TrainSearchDetails): String = buildString {
-    append(displayDate(details.date))
+    append(displayDate(host, details.date))
     if (details.fromCode.isNotBlank() && details.toCode.isNotBlank()) {
         append(" · ").append(details.fromCode).append(" → ").append(details.toCode)
     }

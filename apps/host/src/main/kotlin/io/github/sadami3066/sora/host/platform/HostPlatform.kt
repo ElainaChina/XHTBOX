@@ -69,7 +69,6 @@ class PathLayout(
     val promptsDir: File get() = File(homeDir, "prompts")
     val extensionsDir: File get() = File(homeDir, "extensions")
     val timersDir: File get() = File(homeDir, "timers")
-    val goalsDir: File get() = File(homeDir, "goals")
     val tasksDir: File get() = File(homeDir, "tasks")
     val superDir: File get() = File(homeDir, "super")
     val superWorkersDir: File get() = File(superDir, "workers")
@@ -93,7 +92,6 @@ class PathLayout(
             promptsDir,
             extensionsDir,
             timersDir,
-            goalsDir,
             tasksDir,
             superDir,
             superWorkersDir,

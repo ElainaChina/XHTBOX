@@ -1,6 +1,7 @@
 package io.github.sadami3066.sora.graph
 
 import io.github.sadami3066.sora.BuildConfig
+import io.github.sadami3066.sora.sdk.ai.http.defaultClient
 import io.github.sadami3066.sora.sdk.ai.http.okHttpTransport
 import io.github.sadami3066.sora.sdk.mcp.oauth.FileMcpTokenStore
 import io.github.sadami3066.sora.sdk.mcp.oauth.defaultMcpAuthFile
@@ -51,6 +52,7 @@ import io.github.sadami3066.sora.runtime.TimerStore
 import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.WorkspaceStore
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -88,7 +90,11 @@ internal class DataGraph(private val deps: DataGraphDeps) {
     val personalizationStore = PersonalizationStore(deps.appContext)
     val fontPreferences = FontPreferences(deps.appContext)
 
-    val httpTransport = okHttpTransport()
+    val httpTransport = okHttpTransport(
+        defaultClient().newBuilder()
+            .readTimeout(90, TimeUnit.SECONDS)
+            .build(),
+    )
     val credentials = SdkCredentialStore(apiKeyStore, oauthCredentialStore, deps.scope)
     val customProviderStore = CustomProviderStore(File(agentDir, "models.json"))
     val providerCatalog = ProviderCatalog(
@@ -129,7 +135,9 @@ internal class DataGraph(private val deps: DataGraphDeps) {
     val skillCatalog = SkillCatalog(agentDir)
     val pluginStrings = AndroidPluginStrings(deps.uiContext)
     val pluginBus = PluginBusImpl()
-    val goalService: GoalService by lazy { GoalService() }
+    val goalService: GoalService by lazy {
+        GoalService(directory = File(deps.appContext.filesDir, "state"))
+    }
     val questionCenter = QuestionCenter(
         persistence = QuestionPersistence(File(deps.appContext.filesDir, "questions")),
     )

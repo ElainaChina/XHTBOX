@@ -17,10 +17,13 @@ internal fun trainErrorMessage(host: PluginHost, error: Throwable): String {
 }
 
 internal fun trainErrorMessage(error: Throwable, translate: RailTranslate): String = when (error) {
-    is TrainPriceUnavailableException -> translate(
-        "票价暂不可查：12306 没有返回这趟车的票价${error.detail.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()}，请到 12306 查看。",
-        "Ticket prices aren't available: 12306 returned no fare${error.detail.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}. Check on 12306.",
-    )
+    is TrainPriceUnavailableException -> {
+        val detail = error.detail.takeIf { it.isNotBlank() }
+        translate(
+            "票价暂不可查：12306 没有返回这趟车的票价${detail?.let { "（$it）" }.orEmpty()}，请到 12306 查看。",
+            "Ticket prices aren't available: 12306 returned no fare${detail?.let { " ($it)" }.orEmpty()}. Check on 12306.",
+        )
+    }
 
     is TrainQueryException -> when (error.kind) {
         TrainErrorKind.UNKNOWN_STATION ->
@@ -57,10 +60,10 @@ internal fun trainErrorMessage(error: Throwable, translate: RailTranslate): Stri
             )
 
         TrainErrorKind.SERVICE_UNAVAILABLE -> {
-            val detail = error.detail.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
+            val detail = error.detail.takeIf { it.isNotBlank() }
             translate(
-                "12306 暂时没有响应$detail，请稍后重试。",
-                "12306 isn't responding right now$detail. Try again later.",
+                "12306 暂时没有响应${detail?.let { "（$it）" }.orEmpty()}，请稍后重试。",
+                "12306 isn't responding right now${detail?.let { " ($it)" }.orEmpty()}. Try again later.",
             )
         }
 
@@ -154,9 +157,9 @@ internal fun trainSearchText(details: TrainSearchDetails, translate: RailTransla
                 append(departureLabel(train, details, translate))
                 append(" / ")
                 append(arrivalStationLabel(train, details, translate))
-                append(" ").append(arrivalLabel(train.depart, train.arrive, train.duration))
-                append("（").append(train.duration).append("）")
-                append("：").append(trainSeatLine(train.seats, translate))
+                append(" ").append(arrivalLabel(train.depart, train.arrive, train.duration, translate))
+                append(translate("（", " (")).append(train.duration).append(translate("）", ")"))
+                append(translate("：", ": ")).append(trainSeatLine(train.seats, translate))
                 upstreamDateLabel(train, details.date, translate)?.let { append(" · ").append(it) }
             }
             val missing = group.notOfferedSeats
@@ -289,7 +292,7 @@ internal fun seatLabel(translate: RailTranslate, wire: String): String = when (w
     else -> wire
 }
 
-internal fun arrivalLabel(depart: String, arrive: String, duration: String): String {
+internal fun arrivalLabel(depart: String, arrive: String, duration: String, translate: RailTranslate): String {
     val departMinutes = clockMinutes(depart)
     val durationMinutes = clockMinutes(duration)
     val nextDay = if (departMinutes != null && durationMinutes != null) {
@@ -300,7 +303,7 @@ internal fun arrivalLabel(depart: String, arrive: String, duration: String): Str
         if (arriveMinutes < departValue) 1 else 0
     }
     return if (nextDay > 0) {
-        "次日$arrive"
+        translate("次日$arrive", "next day $arrive")
     } else {
         arrive
     }

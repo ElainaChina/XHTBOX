@@ -99,6 +99,14 @@ class TimerService(
         refresh()
     }
 
+    suspend fun onSystemWake() {
+        guard("recompute timer targets on wake failed") {
+            withContext(ioDispatcher) { store.recomputeTargetsIfZoneChanged() }
+        }
+        guard("deliver due timers on wake failed") { deliverDue() }
+        wake.trySend(Unit)
+    }
+
     suspend fun create(newTimer: NewTimer): Timer {
         val created = withContext(ioDispatcher) { store.create(newTimer) }
         refresh()

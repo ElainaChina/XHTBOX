@@ -27,19 +27,32 @@ data class DevDownload(
     val archive: DevArchive,
     val targetDir: String,
     val sizeLabel: String,
+    val readyCheckExpr: String = "[ -d $targetDir ] && [ -n \"\$(ls -A $targetDir 2>/dev/null)\" ]",
 ) {
     val fileName: String get() = url.substringAfterLast('/')
+    val markerPath: String get() = "$targetDir/.sora-installed-$id"
+
+    fun installedCheckExpr(): String =
+        "( ( [ -f $markerPath ] && [ \"\$(cat $markerPath 2>/dev/null || true)\" = \"$sha256\" ] && ($readyCheckExpr) ) || ( [ ! -f $markerPath ] && ($readyCheckExpr) ) )"
 
     fun installCommand(): String {
         val dir = DOWNLOAD_DIR
         val file = "$dir/$fileName"
+        val part = "$file.part"
         val extract = when (archive) {
-            DevArchive.TarGz -> "mkdir -p $targetDir && tar -xzf $file -C $targetDir --strip-components=1"
-            DevArchive.TarXz -> "mkdir -p $targetDir && tar -xJf $file -C $targetDir --strip-components=1"
-            DevArchive.Zip -> "mkdir -p $targetDir && unzip -q -o $file -d $targetDir"
+            DevArchive.TarGz -> "tar -xzf $file -C $targetDir --strip-components=1"
+            DevArchive.TarXz -> "tar -xJf $file -C $targetDir --strip-components=1"
+            DevArchive.Zip -> "unzip -q -o $file -d $targetDir"
         }
-        return "mkdir -p $dir && curl -fL --retry 3 -o $file $url && " +
-            "echo \"$sha256  $file\" | sha256sum -c - && $extract && rm -f $file"
+        val curlFlags = "-fsSL --connect-timeout 30 --speed-limit 1024 --speed-time 30 --retry 5 --retry-delay 2 --retry-all-errors"
+        return buildString {
+            append("if [ -f $markerPath ] && [ \"\$(cat $markerPath 2>/dev/null || true)\" = \"$sha256\" ] && ($readyCheckExpr); then exit 0; fi; ")
+            append("mkdir -p $dir $targetDir && ")
+            append("if ! (curl $curlFlags -C - -o $part $url && echo \"$sha256  $part\" | sha256sum -c - >/dev/null 2>&1); then ")
+            append("rm -f $part && curl $curlFlags -o $part $url && echo \"$sha256  $part\" | sha256sum -c -; ")
+            append("fi && ")
+            append("mv -f $part $file && $extract && printf '%s\\n' \"$sha256\" > $markerPath && rm -f $file")
+        }
     }
 
     companion object {
@@ -167,6 +180,7 @@ object DevPackageCatalog {
             archive = DevArchive.TarGz,
             targetDir = "/opt/jdk",
             sizeLabel = "~203 MB",
+            readyCheckExpr = "[ -x /opt/jdk/bin/java ]",
         ),
         DevDownload(
             id = "android-sdk",
@@ -176,6 +190,7 @@ object DevPackageCatalog {
             archive = DevArchive.TarXz,
             targetDir = "/opt/android-sdk",
             sizeLabel = "~201 MB",
+            readyCheckExpr = "[ -d /opt/android-sdk/build-tools ] || [ -d /opt/android-sdk/platform-tools ]",
         ),
         DevDownload(
             id = "android-platform",
@@ -185,6 +200,7 @@ object DevPackageCatalog {
             archive = DevArchive.Zip,
             targetDir = "/opt/android-sdk/platforms",
             sizeLabel = "~63 MB",
+            readyCheckExpr = "[ -n \"\$(find /opt/android-sdk/platforms -maxdepth 2 -name android.jar 2>/dev/null | head -n 1)\" ]",
         ),
         DevDownload(
             id = "gradle",
@@ -194,6 +210,7 @@ object DevPackageCatalog {
             archive = DevArchive.Zip,
             targetDir = "/opt/gradle",
             sizeLabel = "~165 MB",
+            readyCheckExpr = "[ -x /opt/gradle/gradle-9.8.2/bin/gradle ] || [ -x /opt/gradle/bin/gradle ]",
         ),
     )
 

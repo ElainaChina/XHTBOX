@@ -4,4 +4,7 @@
     <string name="chat_process_detail_detailed">详细</string>
     <string name="chat_process_detail_compact">简洁</string>
     <string name="chat_process_tool_used">使用工具 %1$s</string>
+    <string name="chat_process_tool_image_preview">图片预览</string>
+    <string name="chat_process_tool_image_zoom">点击放大预览图片</string>
+    <string name="chat_process_tool_image_close">关闭图片预览</string>
 </resources>

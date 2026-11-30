@@ -87,6 +87,12 @@ class BotRegistry(
         return listAllBots().firstOrNull { it.id.equals(needle, ignoreCase = true) }
     }
 
+    fun findCachedBotById(id: String): RuntimeWorkspace? {
+        val needle = id.trim()
+        if (needle.isEmpty()) return null
+        return cachedBots.firstOrNull { it.id.equals(needle, ignoreCase = true) }
+    }
+
     suspend fun findBot(idOrNameOrPath: String): RuntimeWorkspace? {
         val needle = idOrNameOrPath.trim()
         if (needle.isEmpty()) return null

@@ -99,7 +99,14 @@ fun WorkspaceSettingsScreen(
     var showIntroDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var showRenameDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var showDefaultModelSheet by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    var showBaseToolsSheet by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var capabilityKind by rememberSaveable(workspace.id) { mutableStateOf<WorkspaceCapabilityKind?>(null) }
+    val availableBaseTools = remember(screenToolsReady) {
+        io.github.sadami3066.sora.runtime.BaseToolCatalog.availableFor(
+            platform = io.github.sadami3066.sora.runtime.BaseToolPlatform.ANDROID,
+            hasSystemShell = screenToolsReady,
+        )
+    }
     var agentsDocSet by remember(workspace.id) { mutableStateOf<Boolean?>(null) }
     var policy by remember(workspace.id) {
         mutableStateOf(WorkspaceToolPolicy(allCapabilities = workspace.isHome))
@@ -268,6 +275,16 @@ fun WorkspaceSettingsScreen(
             Spacer(Modifier.height(8.dp))
             DdGroupCard {
                 DdListRow(
+                    icon = DdIcons.ChatPreferences,
+                    title = stringResource(R.string.bot_tools_base),
+                    value = baseToolsSummaryValue(availableBaseTools, policy.disabledBaseTools, policyLoaded),
+                    enabled = policyLoaded,
+                    onClick = { showBaseToolsSheet = true },
+                    showChevron = true,
+                    modifier = Modifier.testTag("bot_tools_base"),
+                )
+                DdRowDivider(leadingInset = 50.dp)
+                DdListRow(
                     icon = DdIcons.Desktop,
                     title = stringResource(R.string.bot_tools_screen),
                     enabled = policyLoaded,
@@ -428,6 +445,15 @@ fun WorkspaceSettingsScreen(
                 onRename(name)
             },
             onDismiss = { showRenameDialog = false },
+        )
+    }
+
+    if (showBaseToolsSheet) {
+        BaseToolsSheet(
+            availableTools = availableBaseTools,
+            disabledBaseTools = policy.disabledBaseTools,
+            onChangeDisabled = { next -> updatePolicy { it.copy(disabledBaseTools = next) } },
+            onDismiss = { showBaseToolsSheet = false },
         )
     }
 

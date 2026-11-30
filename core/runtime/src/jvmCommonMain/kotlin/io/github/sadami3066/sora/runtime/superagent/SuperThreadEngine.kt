@@ -154,6 +154,9 @@ class SuperThreadEngine(
     private var activePromptGate: CompletableDeferred<Unit>? = null
     private var idleDebounceJob: Job? = null
     private var abortedTurn = false
+    private var pendingReconfigure = false
+    @Volatile
+    private var lastCustomProviderIds: Set<String> = emptySet()
     private var activeRunId: String? = null
     private var committedMessages: List<AssistantMessage> = emptyList()
     private var liveMessages: MutableList<AssistantMessage> = mutableListOf()
@@ -172,6 +175,41 @@ class SuperThreadEngine(
 
     fun updateBlueprints(blueprints: List<BotBlueprint>) {
         currentBlueprints = blueprints
+    }
+
+    suspend fun reconfigure() {
+        val toClose: SessionHandle? = mutex.withLock {
+            if (activeTurnJob?.isActive == true) {
+                pendingReconfigure = true
+                return@withLock null
+            }
+            pendingReconfigure = false
+            val current = handle ?: return@withLock null
+            unsubscribe?.invoke()
+            unsubscribe = null
+            handle = null
+            current
+        }
+        if (toClose != null) {
+            runCatching { toClose.close() }
+        }
+    }
+
+    suspend fun syncCustomProviders(providers: List<io.github.sadami3066.sora.sdk.ai.Provider>) {
+        val nextIds = providers.mapTo(mutableSetOf()) { it.id }
+        val removed = lastCustomProviderIds - nextIds
+        lastCustomProviderIds = nextIds
+        if (providers.isNotEmpty()) {
+            val current = handle
+            if (current != null) {
+                for (provider in providers) {
+                    runCatching { current.registerProvider(provider) }
+                }
+            }
+        }
+        if (removed.isNotEmpty()) {
+            reconfigure()
+        }
     }
 
     fun currentSdkSessionId(): String? = handle?.sessionId
@@ -797,6 +835,7 @@ class SuperThreadEngine(
                     logWarn("SuperThreadEngine", "Failed to read Super usage", error)
                     null
                 }
+                var shouldReconfigure = false
                 mutex.withLock {
                     committedMessages = committed
                     liveMessages.clear()
@@ -805,6 +844,10 @@ class SuperThreadEngine(
                     activeTurnJob = null
                     if (activePromptGate === promptGate) {
                         activePromptGate = null
+                    }
+                    if (pendingReconfigure) {
+                        pendingReconfigure = false
+                        shouldReconfigure = true
                     }
                 }
                 syncModelState(currentHandle)
@@ -832,7 +875,11 @@ class SuperThreadEngine(
                 }
                 _events.tryEmit(RuntimeEvent.ActivityChanged(runId, null))
                 _dirty.tryEmit(Unit)
-                scheduleIdleMemoryDebounce(currentHandle)
+                if (shouldReconfigure) {
+                    scope.launch { runCatching { reconfigure() } }
+                } else {
+                    scheduleIdleMemoryDebounce(currentHandle)
+                }
             }
         }
         mutex.withLock {
@@ -1227,6 +1274,10 @@ class SuperThreadEngine(
                 }
                 if (bot.capabilities.screenTools) add("screen=yes")
                 if (bot.capabilities.miniappTools) add("miniapp=yes")
+                if (bot.capabilities.browserTools) add("browser=yes")
+                if (bot.capabilities.disabledBaseTools.isNotEmpty()) {
+                    add("disabled_base=${bot.capabilities.disabledBaseTools.take(MAX_CAP_ITEMS).joinToString(",")}")
+                }
             }.joinToString(" | ")
             buildString {
                 append("- ref: ").append(bot.ref)

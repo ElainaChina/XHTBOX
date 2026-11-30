@@ -92,6 +92,7 @@ data class RemoteBotCapabilitiesSnapshot(
     val miniappToolsSupported: Boolean = false,
     val browserToolsSupported: Boolean = false,
     val browserToolsReady: Boolean = false,
+    val availableBaseTools: List<io.github.sadami3066.sora.runtime.BaseToolDescriptor> = emptyList(),
 )
 
 class RemoteBotControlClient(
@@ -380,6 +381,7 @@ class RemoteBotControlClient(
                     policy.browserTools?.let { put("browserTools", it) }
                     policy.memoryScope?.let { put("memoryScope", it.wire) }
                     policy.memoryDispatch?.let { put("memoryDispatch", it) }
+                    put("disabledBaseTools", buildJsonArray { policy.disabledBaseTools.sorted().forEach { add(JsonPrimitive(it)) } })
                 },
             )
         }
@@ -420,6 +422,9 @@ class RemoteBotControlClient(
             browserTools = policyObj.bool("browserTools"),
             memoryScope = policyObj.str("memoryScope")?.let(::parseMemoryScopeStrict),
             memoryDispatch = policyObj.bool("memoryDispatch"),
+            disabledBaseTools = io.github.sadami3066.sora.runtime.BaseToolCatalog.sanitizeDisabled(
+                parseStringSet(policyObj["disabledBaseTools"]),
+            ),
         )
         val plugins = (availableObj["plugins"] as? JsonArray).orEmpty().mapNotNull { item ->
             val obj = item as? JsonObject ?: return@mapNotNull null
@@ -429,6 +434,28 @@ class RemoteBotControlClient(
         }
         val browserSupported = availableObj.bool("browserToolsSupported") ?: false
         val legacyAndroidFallback = androidPeer && !browserSupported
+        val parsedBaseTools = (availableObj["availableBaseTools"] as? JsonArray)?.mapNotNull { item ->
+            val obj = item as? JsonObject ?: return@mapNotNull null
+            val id = obj.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val spec = io.github.sadami3066.sora.runtime.BaseToolCatalog.spec(id)
+            io.github.sadami3066.sora.runtime.BaseToolDescriptor(
+                id = id,
+                group = obj.str("group") ?: spec?.group?.wire ?: "delivery",
+                tier = obj.str("tier") ?: spec?.tier?.name?.lowercase() ?: "configurable",
+                kind = obj.str("kind") ?: spec?.kind?.wire ?: "interaction",
+                risk = obj.str("risk") ?: spec?.risk?.wire ?: "safe",
+                platform = obj.str("platform") ?: spec?.platform?.wire ?: "all",
+                available = obj.bool("available") ?: true,
+            )
+        }?.takeIf { it.isNotEmpty() } ?: io.github.sadami3066.sora.runtime.BaseToolCatalog.availableFor(
+            platform = if (androidPeer) {
+                io.github.sadami3066.sora.runtime.BaseToolPlatform.ANDROID
+            } else {
+                io.github.sadami3066.sora.runtime.BaseToolPlatform.DESKTOP
+            },
+            hasSystemShell = false,
+            includeUnavailableSystemShell = false,
+        )
         return RemoteBotCapabilitiesSnapshot(
             botId = json.str("botId")?.takeIf { it.isNotBlank() } ?: fallbackBotId,
             isHome = isHome,
@@ -441,6 +468,7 @@ class RemoteBotControlClient(
             miniappToolsSupported = availableObj.bool("miniappToolsSupported") ?: legacyAndroidFallback,
             browserToolsSupported = browserSupported,
             browserToolsReady = availableObj.bool("browserToolsReady") ?: false,
+            availableBaseTools = parsedBaseTools,
         )
     }
 

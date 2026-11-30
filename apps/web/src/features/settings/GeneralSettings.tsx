@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useI18n, type AppLanguagePreference } from "../../i18n";
 import {
+  getDesktopAutoStart,
   getDesktopCloseToTray,
   getDesktopNotificationsEnabled,
+  setDesktopAutoStart,
   setDesktopCloseToTray,
   setDesktopNotificationsEnabled,
 } from "../../platform/bridge";
@@ -23,11 +25,20 @@ export function GeneralSettings() {
 
   const [compactDraft, setCompactDraft] = useState(hostSettings?.compactionTriggerPercent ?? 75);
   const [closeToTray, setCloseToTray] = useState(true);
+  const [autoStartSupported, setAutoStartSupported] = useState(false);
+  const [autoStartEnabled, setAutoStartEnabled] = useState(false);
+  const [autoStartError, setAutoStartError] = useState<string | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
   useEffect(() => {
     if (isElectron) {
       void getDesktopCloseToTray().then(setCloseToTray).catch(() => void 0);
+      void getDesktopAutoStart()
+        .then((res) => {
+          setAutoStartSupported(res.supported);
+          setAutoStartEnabled(res.enabled);
+        })
+        .catch(() => void 0);
       void getDesktopNotificationsEnabled()
         .then(setNotificationsEnabled)
         .catch(() => void 0);
@@ -270,6 +281,52 @@ export function GeneralSettings() {
                     }}
                   />
                 </div>
+
+                {autoStartSupported && (
+                  <div className="py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                          {t("settings.autoStartTray")}
+                        </span>
+                        <InfoTip
+                          text={t("settings.autoStartTrayDesc")}
+                          label={t("settings.autoStartTray")}
+                        />
+                      </div>
+                      <Switch
+                        checked={autoStartEnabled}
+                        ariaLabel={t("settings.autoStartTray")}
+                        onCheckedChange={(checked) => {
+                          const prev = autoStartEnabled;
+                          setAutoStartError(null);
+                          setAutoStartEnabled(checked);
+                          void setDesktopAutoStart(checked)
+                            .then((res) => {
+                              setAutoStartSupported(res.supported);
+                              setAutoStartEnabled(res.enabled);
+                              if (!res.supported && res.reason) {
+                                setAutoStartError(res.reason);
+                              }
+                            })
+                            .catch((err) => {
+                              setAutoStartEnabled(prev);
+                              setAutoStartError(
+                                err instanceof Error
+                                  ? t("settings.saveFailed", { error: err.message })
+                                  : t("settings.saveFailed", { error: "" }),
+                              );
+                            });
+                        }}
+                      />
+                    </div>
+                    {autoStartError && (
+                      <div className="mt-1.5 text-[12px]" style={{ color: "var(--pi-danger)" }}>
+                        {autoStartError}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between gap-3 py-3">
                   <div className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>

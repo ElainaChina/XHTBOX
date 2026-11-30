@@ -24,7 +24,7 @@ class GoalServiceTest {
         assertEquals("Ship the release", goal.objective)
         assertEquals(GoalPhase.ACTIVE, goal.phase)
         assertEquals(0, goal.roundsStarted)
-        assertEquals(0, goal.maxRounds)
+        assertEquals(GoalService.DEFAULT_MAX_ROUNDS, goal.maxRounds)
         assertNull(goal.blockedReason)
         assertTrue(view.armed)
         assertTrue(goal.createdAt > 0)
@@ -33,13 +33,13 @@ class GoalServiceTest {
     }
 
     @Test
-    fun maxRoundsAreClampedToOneThroughFifty() = runTest {
+    fun maxRoundsAreClampedToOneThroughHundredWithSafeDefault() = runTest {
         val service = GoalService()
 
-        assertEquals(0, service.create("low", "x", 0)!!.goal.maxRounds)
-        assertEquals(50, service.create("high", "x", 100)!!.goal.maxRounds)
+        assertEquals(GoalService.DEFAULT_MAX_ROUNDS, service.create("low", "x", 0)!!.goal.maxRounds)
+        assertEquals(GoalService.MAX_MAX_ROUNDS, service.create("high", "x", 200)!!.goal.maxRounds)
         assertEquals(3, service.create("exact", "x", 3)!!.goal.maxRounds)
-        assertEquals(0, service.create("default", "x", null)!!.goal.maxRounds)
+        assertEquals(GoalService.DEFAULT_MAX_ROUNDS, service.create("default", "x", null)!!.goal.maxRounds)
     }
 
     @Test
@@ -183,7 +183,7 @@ class GoalServiceTest {
         assertEquals(1, first.round)
         assertEquals(
             "<goal_round>\nObjective: Finish the task\nRound: 1/2\n" +
-                "Continue working toward the objective. Call goal with action=complete when it is achieved, or action=blocked with a concrete reason when the same blocker persisted for at least 3 rounds.\n" +
+                "Continue working toward the objective. Call goal with action=complete when it is achieved, or action=blocked with a concrete reason if an external blocker prevents further progress.\n" +
                 "</goal_round>",
             first.prompt,
         )
@@ -228,28 +228,67 @@ class GoalServiceTest {
     }
 
     @Test
-    fun blockingRequiresThreeStartedRounds() = runTest {
+    fun blockingWorksOnConcreteReasonAndExtraRoundsResumeWorks() = runTest {
         val service = GoalService()
-        service.create("session-1", "Resolve the blocker")
+        service.create("session-1", "Resolve the blocker", 2)
         service.noteTurn("session-1", TurnSource.GOAL)
 
-        assertNull(service.block("session-1", "stuck"))
+        assertNull(service.block("session-1", "   "))
         assertEquals(GoalPhase.ACTIVE, service.goals.value.getValue("session-1").goal.phase)
 
-        assertNotNull(service.commit(service.nextRound("session-1", TurnSource.GOAL, true)!!))
-        assertNotNull(service.commit(service.nextRound("session-1", TurnSource.GOAL, true)!!))
-        assertNull(service.block("session-1", "stuck"))
-        assertEquals(GoalPhase.ACTIVE, service.goals.value.getValue("session-1").goal.phase)
-
-        assertNotNull(service.commit(service.nextRound("session-1", TurnSource.GOAL, true)!!))
-        val blocked = service.block("session-1", "  The dependency is permanently unavailable  ")!!
-
+        val blocked = service.block("session-1", "  Missing credentials  ")!!
         assertEquals(GoalPhase.BLOCKED, blocked.goal.phase)
-        assertEquals("The dependency is permanently unavailable", blocked.goal.blockedReason)
-        assertEquals(3, blocked.goal.roundsStarted)
-        assertEquals(5, blocked.goal.revision)
+        assertEquals("Missing credentials", blocked.goal.blockedReason)
         assertFalse(blocked.armed)
         assertNull(service.nextRound("session-1", TurnSource.GOAL, true))
+
+        val resumed = service.resume("session-1")!!
+        assertEquals(GoalPhase.ACTIVE, resumed.goal.phase)
+        assertNull(resumed.goal.blockedReason)
+        assertTrue(resumed.armed)
+
+        assertNotNull(service.commit(service.nextRound("session-1", TurnSource.GOAL, true)!!))
+        assertNotNull(service.commit(service.nextRound("session-1", TurnSource.GOAL, true)!!))
+        assertNull(service.nextRound("session-1", TurnSource.GOAL, true))
+        assertEquals(GoalService.ROUND_LIMIT_REASON, service.goals.value.getValue("session-1").goal.blockedReason)
+
+        val extended = service.resume("session-1", extraRounds = 5)!!
+        assertEquals(GoalPhase.ACTIVE, extended.goal.phase)
+        assertEquals(7, extended.goal.maxRounds)
+        assertTrue(extended.armed)
+    }
+
+    @Test
+    fun retryableFailuresTolerateTwoAttemptsBeforePausing() = runTest {
+        val service = GoalService()
+        service.create("session-1", "Transient retry test", 5)
+
+        assertNull(service.nextRound("session-1", TurnSource.GOAL, succeeded = false, retryableFailure = true, hadToolCalls = false, responseDigest = null))
+        assertEquals(GoalPhase.ACTIVE, service.goals.value.getValue("session-1").goal.phase)
+        assertTrue(service.goals.value.getValue("session-1").armed)
+
+        assertNull(service.nextRound("session-1", TurnSource.RETRY, succeeded = false, retryableFailure = true, hadToolCalls = false, responseDigest = null))
+        assertEquals(GoalPhase.ACTIVE, service.goals.value.getValue("session-1").goal.phase)
+
+        assertNull(service.nextRound("session-1", TurnSource.RETRY, succeeded = false, retryableFailure = true, hadToolCalls = false, responseDigest = null))
+        assertEquals(GoalPhase.PAUSED, service.goals.value.getValue("session-1").goal.phase)
+        assertFalse(service.goals.value.getValue("session-1").armed)
+    }
+
+    @Test
+    fun stallNudgeAppearsAfterTwoStagnantRoundsAndAnchorFormats() = runTest {
+        val service = GoalService()
+        service.create("session-1", "Diagnose issue", 10)
+        val anchor = service.formatActiveGoalAnchor("session-1")
+        assertNotNull(anchor)
+        assertTrue(anchor!!.contains("Diagnose issue"))
+
+        val r1 = service.nextRound("session-1", TurnSource.GOAL, succeeded = true, retryableFailure = false, hadToolCalls = false, responseDigest = "still thinking")!!
+        assertFalse(r1.prompt.contains("Notice: the last 2 rounds"))
+        assertNotNull(service.commit(r1))
+
+        val r2 = service.nextRound("session-1", TurnSource.GOAL, succeeded = true, retryableFailure = false, hadToolCalls = false, responseDigest = "still thinking")!!
+        assertTrue(r2.prompt.contains("Notice: the last 2 rounds"))
     }
 
     @Test

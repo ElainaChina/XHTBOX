@@ -8,7 +8,9 @@ import io.github.sadami3066.sora.sdk.coding.tools.DEFAULT_MAX_BYTES
 import io.github.sadami3066.sora.sdk.coding.tools.formatSize
 import io.github.sadami3066.sora.sdk.coding.tools.textResult
 import io.github.sadami3066.sora.sdk.coding.tools.truncateHead
+import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -130,6 +132,7 @@ private val findParameters: JsonObject = buildJsonObject {
 internal fun soraLsTool(
     fs: FileSystem,
     supportsRootAccess: Boolean = false,
+    spillDir: File? = null,
 ): CodingTool = CodingTool(
     name = "ls",
     description = if (supportsRootAccess) {
@@ -175,13 +178,17 @@ internal fun soraLsTool(
             if (results.isEmpty()) {
                 textResult("(empty directory)")
             } else {
-                val truncation = truncateHead(results.joinToString("\n"), maxLines = Int.MAX_VALUE, maxBytes = DEFAULT_MAX_BYTES)
+                val fullText = results.joinToString("\n")
+                val truncation = truncateHead(fullText, maxLines = Int.MAX_VALUE, maxBytes = DEFAULT_MAX_BYTES)
+                val spillPath = if (truncation.truncated) spillQueryOutput(spillDir, "ls", fullText) else null
                 val notices = mutableListOf<String>()
                 if (limitReached) notices += "$limit entries limit reached. Use limit=${(limit * 2).coerceAtMost(LS_MAX_LIMIT)} for more"
                 if (truncation.truncated) notices += "${formatSize(DEFAULT_MAX_BYTES)} limit reached"
+                if (spillPath != null) notices += "Full output: $spillPath"
                 val output = if (notices.isEmpty()) truncation.text else truncation.text + "\n\n[" + notices.joinToString(". ") + "]"
                 val details = buildJsonObject {
                     if (limitReached) put("entryLimitReached", limit)
+                    spillPath?.let { put("fullOutputPath", it) }
                     if (truncation.truncated) {
                         putJsonObject("truncation") {
                             put("truncated", true)
@@ -199,6 +206,7 @@ internal fun soraGrepTool(
     fs: FileSystem,
     maxScanFileBytes: Long = MAX_SCAN_FILE_BYTES,
     supportsRootAccess: Boolean = false,
+    spillDir: File? = null,
 ): CodingTool = CodingTool(
     name = "grep",
     description = if (supportsRootAccess) {
@@ -295,16 +303,20 @@ internal fun soraGrepTool(
                 textResult(text)
             } else {
                 val matchLimitReached = matchCount >= limit
-                val truncation = truncateHead(outputLines.joinToString("\n"), maxLines = Int.MAX_VALUE, maxBytes = DEFAULT_MAX_BYTES)
+                val fullText = outputLines.joinToString("\n")
+                val truncation = truncateHead(fullText, maxLines = Int.MAX_VALUE, maxBytes = DEFAULT_MAX_BYTES)
+                val spillPath = if (truncation.truncated) spillQueryOutput(spillDir, "grep", fullText) else null
                 val notices = mutableListOf<String>()
                 if (matchLimitReached) notices += "$limit matches limit reached. Use limit=${(limit * 2).coerceAtMost(GREP_MAX_LIMIT)} for more, or refine pattern"
                 if (walkedLimitReached) notices += "Scanned max $MAX_WALK_FILES files; narrow path to search deeper"
                 if (truncation.truncated) notices += "${formatSize(DEFAULT_MAX_BYTES)} limit reached"
+                if (spillPath != null) notices += "Full output: $spillPath"
                 if (linesTruncated) notices += "Some lines truncated to $MAX_GREP_LINE_CHARS chars. Use read to inspect full lines"
                 val output = if (notices.isEmpty()) truncation.text else truncation.text + "\n\n[" + notices.joinToString(". ") + "]"
                 val details = buildJsonObject {
                     if (matchLimitReached) put("matchLimitReached", limit)
                     if (linesTruncated) put("linesTruncated", true)
+                    spillPath?.let { put("fullOutputPath", it) }
                     if (truncation.truncated) {
                         putJsonObject("truncation") {
                             put("truncated", true)
@@ -321,6 +333,7 @@ internal fun soraGrepTool(
 internal fun soraFindTool(
     fs: FileSystem,
     supportsRootAccess: Boolean = false,
+    spillDir: File? = null,
 ): CodingTool = CodingTool(
     name = "find",
     description = if (supportsRootAccess) {
@@ -374,14 +387,18 @@ internal fun soraFindTool(
                 textResult(text)
             } else {
                 val limitReached = results.size >= limit
-                val truncation = truncateHead(results.joinToString("\n"), maxLines = Int.MAX_VALUE, maxBytes = DEFAULT_MAX_BYTES)
+                val fullText = results.joinToString("\n")
+                val truncation = truncateHead(fullText, maxLines = Int.MAX_VALUE, maxBytes = DEFAULT_MAX_BYTES)
+                val spillPath = if (truncation.truncated) spillQueryOutput(spillDir, "find", fullText) else null
                 val notices = mutableListOf<String>()
                 if (limitReached) notices += "$limit results limit reached. Use limit=${(limit * 2).coerceAtMost(FIND_MAX_LIMIT)} for more, or refine pattern"
                 if (walkedLimitReached) notices += "Scanned max $MAX_FIND_VISITED entries; narrow path to search deeper"
                 if (truncation.truncated) notices += "${formatSize(DEFAULT_MAX_BYTES)} limit reached"
+                if (spillPath != null) notices += "Full output: $spillPath"
                 val output = if (notices.isEmpty()) truncation.text else truncation.text + "\n\n[" + notices.joinToString(". ") + "]"
                 val details = buildJsonObject {
                     if (limitReached) put("resultLimitReached", limit)
+                    spillPath?.let { put("fullOutputPath", it) }
                     if (truncation.truncated) {
                         putJsonObject("truncation") {
                             put("truncated", true)
@@ -762,3 +779,29 @@ private fun JsonObject.queryIntOrNull(name: String): Int? =
 
 private fun JsonObject.queryBooleanOrNull(name: String): Boolean? =
     (this[name] as? JsonPrimitive)?.booleanOrNull
+
+private const val MAX_SPILL_FILES = 30
+private const val MAX_SPILL_TOTAL_BYTES = 20L * 1024 * 1024
+
+internal fun spillQueryOutput(spillDir: File?, toolName: String, content: String): String? {
+    val dir = spillDir ?: return null
+    return runCatching {
+        if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) return null
+        val file = File(dir, "$toolName-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.log")
+        file.writeText(content, Charsets.UTF_8)
+        pruneSpillDirectory(dir)
+        file.absolutePath
+    }.getOrNull()
+}
+
+private fun pruneSpillDirectory(dir: File) {
+    val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".log") }?.sortedByDescending { it.lastModified() }
+        ?: return
+    var totalBytes = 0L
+    files.forEachIndexed { index, file ->
+        totalBytes += file.length()
+        if (index >= MAX_SPILL_FILES || totalBytes > MAX_SPILL_TOTAL_BYTES) {
+            runCatching { file.delete() }
+        }
+    }
+}

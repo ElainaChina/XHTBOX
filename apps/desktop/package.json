@@ -1,12 +1,11 @@
 {
   "name": "@sora/desktop",
   "private": true,
-  "version": "2.0.3",
+  "version": "0.1.0",
   "type": "module",
   "description": "Cross-platform Electron desktop shell for Sora",
   "author": {
-    "name": "whywood",
-    "email": "3066584511@qq.com"
+    "name": "Sora Contributors"
   },
   "homepage": "https://github.com/Sadami3066/Sora",
   "repository": {

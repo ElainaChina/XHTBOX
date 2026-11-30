@@ -3,13 +3,16 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { IconArrowDown, IconLoader2 } from "@tabler/icons-react";
 import type {
   ChatTurn,
+  HostInterruptedRunDto,
   HostPendingQuestionDto,
   HostPendingToolApprovalDto,
+  HostQueuedInputDto,
   QuestionAnswerInput,
   ToolApprovalDecision,
 } from "../../api/types";
 import { useI18n } from "../../i18n";
 import { useStreamStore } from "../../stores/streamStore";
+import { Button, NoticeBar, StatusDot } from "../../ui";
 import { AskQuestionCard } from "./AskQuestionCard";
 import { MessageAnchorRail } from "./MessageAnchorRail";
 import { useChatScroll } from "./scrollPolicy";
@@ -21,8 +24,10 @@ import { TurnItem } from "./TurnItem";
 export function MessageList({
   sessionId,
   turns,
+  queuedInputs,
   pendingQuestion,
   pendingApprovals,
+  interruptedRun,
   compactProcess,
   dark,
   canRetry = true,
@@ -40,13 +45,19 @@ export function MessageList({
   onAnswerQuestion,
   onDismissQuestion,
   onResolveApproval,
+  onResumeInterrupted,
+  onDismissInterrupted,
+  onWithdrawQueued,
+  onPromoteQueued,
   footerSlot,
   scrollRefOut,
 }: {
   sessionId: string;
   turns: ChatTurn[];
+  queuedInputs?: HostQueuedInputDto[];
   pendingQuestion: HostPendingQuestionDto | null;
   pendingApprovals?: HostPendingToolApprovalDto[];
+  interruptedRun?: HostInterruptedRunDto | null;
   compactProcess: boolean;
   dark: boolean;
   canRetry?: boolean;
@@ -64,13 +75,20 @@ export function MessageList({
   onAnswerQuestion: (requestId: string, answers: QuestionAnswerInput[]) => Promise<void>;
   onDismissQuestion: (requestId: string) => Promise<void>;
   onResolveApproval?: (approvalId: string, decision: ToolApprovalDecision) => Promise<void>;
+  onResumeInterrupted?: () => Promise<void> | void;
+  onDismissInterrupted?: () => Promise<void> | void;
+  onWithdrawQueued?: (kind: "steer" | "follow_up", text: string) => Promise<void> | void;
+  onPromoteQueued?: (text: string) => Promise<void> | void;
   footerSlot?: ReactNode;
   scrollRefOut?: React.MutableRefObject<(() => void) | null>;
 }) {
   const { t } = useI18n();
+  const [interruptedAction, setInterruptedAction] = useState<"resume" | "dismiss" | null>(null);
+  const [interruptedError, setInterruptedError] = useState<string | null>(null);
   const hasLiveRun = useStreamStore((s) => Boolean(s.activeBySession[sessionId]));
   const isStreaming = useStreamStore((s) => Boolean(s.activeBySession[sessionId]?.streaming));
   const approvalTrigger = (pendingApprovals ?? []).map((a) => a.id).join(",");
+  const queuedTrigger = (queuedInputs ?? []).map((q) => `${q.kind}:${q.text.slice(0, 16)}`).join("|");
   const tailTurnId = turns[turns.length - 1]?.id ?? "";
   const headTurnId = turns[0]?.id ?? "";
 
@@ -81,9 +99,13 @@ export function MessageList({
     snapToBottom,
     disengageFollowing,
     scheduleStickToBottom,
-  } = useChatScroll(sessionId, `${tailTurnId}:${pendingQuestion?.requestId ?? ""}:${approvalTrigger}`, {
-    isStreaming,
-  });
+  } = useChatScroll(
+    sessionId,
+    `${tailTurnId}:${pendingQuestion?.requestId ?? ""}:${approvalTrigger}:${queuedTrigger}`,
+    {
+      isStreaming,
+    },
+  );
 
   if (scrollRefOut) {
     scrollRefOut.current = snapToBottom;
@@ -277,6 +299,142 @@ export function MessageList({
             onRetry={onRetry}
             onLayoutTick={scheduleStickToBottom}
           />
+
+          {queuedInputs && queuedInputs.length > 0 && (
+            <div className="w-full space-y-4 py-2">
+              {queuedInputs.map((queued, idx) => {
+                const isFollowUp = queued.kind === "follow_up";
+                return (
+                  <div
+                    key={`${queued.kind}-${idx}-${queued.text.slice(0, 16)}`}
+                    data-ui-id="MessageList > QueuedUserBubble"
+                    className="flex flex-col items-end gap-1.5"
+                  >
+                    <div
+                      className="pi-user-bubble max-w-[78%] whitespace-pre-wrap opacity-[0.88]"
+                      style={{
+                        fontSize: "calc(14.5px * var(--pi-chat-scale))",
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      {queued.text}
+                    </div>
+                    <div
+                      className="flex items-center gap-2.5 pr-1 text-[11.5px]"
+                      style={{ color: "var(--pi-ink-tertiary)" }}
+                    >
+                      <span>
+                        {isFollowUp ? t("chat.followUpPendingHint") : t("chat.steerPendingHint")}
+                      </span>
+                      {isFollowUp && onPromoteQueued && (
+                        <button
+                          type="button"
+                          onClick={() => void onPromoteQueued(queued.text)}
+                          className="font-medium transition-opacity hover:opacity-80"
+                          style={{ color: "var(--pi-accent)" }}
+                        >
+                          {t("chat.promoteToSteer")}
+                        </button>
+                      )}
+                      {onWithdrawQueued && (
+                        <button
+                          type="button"
+                          onClick={() => void onWithdrawQueued(queued.kind, queued.text)}
+                          className="transition-colors hover:text-[var(--pi-ink)]"
+                          style={{ color: "var(--pi-ink-secondary)" }}
+                        >
+                          {t("chat.withdrawQueued")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {interruptedRun && !hasLiveRun && onResumeInterrupted && onDismissInterrupted && (
+            <div
+              data-ui-id="MessageList > InterruptedRunCard"
+              className="my-3.5 rounded-[12px] px-4 py-3.5"
+              style={{
+                background: "var(--pi-surface)",
+                boxShadow:
+                  "0 2px 14px -6px rgba(15, 23, 42, 0.1), 0 0 0 1px var(--pi-canvas-border)",
+              }}
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <StatusDot tone="warning" />
+                    <span className="text-[13px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                      {t("chat.interruptedTitle")}
+                    </span>
+                  </div>
+                  <div
+                    className="text-[12px] leading-[1.55]"
+                    style={{ color: "var(--pi-ink-secondary)" }}
+                  >
+                    {interruptedRun.lastToolName
+                      ? t("chat.interruptedDescTool", { tool: interruptedRun.lastToolName })
+                      : t("chat.interruptedDesc")}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={interruptedAction !== null}
+                    onClick={() => {
+                      if (interruptedAction !== null) return;
+                      setInterruptedAction("dismiss");
+                      setInterruptedError(null);
+                      void Promise.resolve(onDismissInterrupted())
+                        .catch((err) => {
+                          setInterruptedError(
+                            err instanceof Error ? err.message : t("chat.interruptedFailed"),
+                          );
+                        })
+                        .finally(() => setInterruptedAction(null));
+                    }}
+                  >
+                    {t("chat.interruptedDismiss")}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={interruptedAction !== null}
+                    onClick={() => {
+                      if (interruptedAction !== null) return;
+                      setInterruptedAction("resume");
+                      setInterruptedError(null);
+                      void Promise.resolve(onResumeInterrupted())
+                        .catch((err) => {
+                          setInterruptedError(
+                            err instanceof Error ? err.message : t("chat.interruptedFailed"),
+                          );
+                        })
+                        .finally(() => setInterruptedAction(null));
+                    }}
+                  >
+                    {interruptedAction === "resume" && (
+                      <IconLoader2 size={13} className="animate-spin" />
+                    )}
+                    <span>
+                      {interruptedAction === "resume"
+                        ? t("chat.interruptedResuming")
+                        : t("chat.interruptedResume")}
+                    </span>
+                  </Button>
+                </div>
+              </div>
+              {interruptedError && (
+                <div className="mt-2.5">
+                  <NoticeBar tone="danger" message={interruptedError} />
+                </div>
+              )}
+            </div>
+          )}
 
           {pendingApprovals &&
             pendingApprovals.length > 0 &&

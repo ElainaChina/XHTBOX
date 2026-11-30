@@ -1,6 +1,7 @@
 package io.github.sadami3066.sora.host.config
 
 import io.github.sadami3066.sora.host.brand.AppBrand
+import io.github.sadami3066.sora.runtime.AtomicFileIo
 import io.github.sadami3066.sora.runtime.ModelConfig
 import io.github.sadami3066.sora.runtime.ModelSettings
 import io.github.sadami3066.sora.runtime.ProviderCatalog
@@ -8,11 +9,7 @@ import io.github.sadami3066.sora.runtime.SuperRuntime
 import io.github.sadami3066.sora.runtime.SuperRuntimeSettings
 import io.github.sadami3066.sora.runtime.ThinkingLevel
 import java.io.File
-import java.io.IOException
 import java.net.InetAddress
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -201,26 +198,9 @@ class HostSettingsStore(
     )
 
     private fun writeToDisk(value: HostSettings) {
-        val parent = file.parentFile ?: File(".")
-        if (!parent.exists() && !parent.mkdirs()) {
-            throw IOException("Unable to create settings directory: ${parent.absolutePath}")
-        }
-        val tempPath = Files.createTempFile(parent.toPath(), ".${file.name}.", ".tmp")
-        val temp = tempPath.toFile()
-        try {
-            temp.writeText(json.encodeToString(HostSettings.serializer(), value) + "\n", Charsets.UTF_8)
-            try {
-                Files.move(
-                    tempPath,
-                    file.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tempPath, file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-        } finally {
-            runCatching { Files.deleteIfExists(tempPath) }
-        }
+        AtomicFileIo.writeTextAtomicallySync(
+            file,
+            json.encodeToString(HostSettings.serializer(), value) + "\n",
+        )
     }
 }

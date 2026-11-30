@@ -73,7 +73,12 @@ class DevPackageCatalogTest {
         apkDev.downloads.forEach { download ->
             assertTrue("download ${download.id} url", download.url.startsWith("https://"))
             assertEquals(64, download.sha256.length)
-            assertTrue(download.installCommand().contains("sha256sum -c -"))
+            val command = download.installCommand()
+            assertTrue(command.contains("sha256sum -c -"))
+            assertTrue(command.contains("-fsSL"))
+            assertTrue(command.contains("--retry-all-errors"))
+            assertTrue(command.contains(download.markerPath))
+            assertTrue(download.installedCheckExpr().contains(download.markerPath))
         }
     }
 

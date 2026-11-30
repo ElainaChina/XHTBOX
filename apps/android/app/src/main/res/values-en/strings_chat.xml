@@ -167,6 +167,11 @@
     <string name="chat_notice_goal_blocked">Goal blocked</string>
     <string name="chat_notice_interrupted_questions">Questions interrupted from the last session: %1$d. They can no longer be answered; tell me to continue</string>
     <string name="chat_notice_interrupted_run">Runs interrupted from the last session: %1$d. Their result is unknown; tell me to continue</string>
+    <string name="chat_interrupted_card_title">Previous task was interrupted</string>
+    <string name="chat_interrupted_card_desc">The app stopped unexpectedly before finishing. You can ask the assistant to check current status and continue, or ignore this.</string>
+    <string name="chat_interrupted_card_resume">Check status and continue</string>
+    <string name="chat_interrupted_card_resuming">Resuming…</string>
+    <string name="chat_interrupted_card_dismiss">Ignore</string>
     <string name="chat_notice_capabilities_changed">Tools &amp; skills updated</string>
     <string name="chat_notice_capabilities_tools_added">+%1$d tools</string>
     <string name="chat_notice_capabilities_tools_removed">−%1$d tools</string>

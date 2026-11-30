@@ -7,8 +7,11 @@
     <string name="assistant_process_thinking">Thinking deeply</string>
     <string name="assistant_process_calling_tool">Calling tools</string>
     <string name="assistant_process_replying">Replying</string>
-    <string name="assistant_ux_queue_remove">Remove</string>
-    <string name="assistant_ux_queue_send">Send now</string>
+    <string name="assistant_ux_queue_remove">Withdraw</string>
+    <string name="assistant_ux_queue_send">Steer now</string>
+    <string name="assistant_ux_queue_steer_hint">Will steer after current step</string>
+    <string name="assistant_ux_queue_follow_up_hint">Will send after this reply</string>
+    <string name="assistant_send_queue">Queue</string>
     <string name="chat_message_copy">Copy</string>
     <string name="chat_message_share">Share</string>
     <string name="chat_message_share_failed">Couldn\'t share</string>

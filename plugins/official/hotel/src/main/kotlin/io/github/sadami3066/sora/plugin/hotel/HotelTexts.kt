@@ -24,3 +24,34 @@ internal val SNACKBAR_INSTALLED = literal("酒店服务安装完成", "Hotel ser
 internal val SNACKBAR_UPDATED = literal("酒店服务已更新", "Hotel service updated")
 internal val SNACKBAR_LOGGED_IN = literal("酒店账号已登录", "Hotel account signed in")
 internal val SNACKBAR_COPIED = literal("授权链接已复制", "Authorization link copied")
+
+private val CANCEL_FEE_FROM = Regex("""^(\d{4}-\d{2}-\d{2}) 起取消扣 (.+)$""")
+
+private val CANCEL_FEE = Regex("""^取消扣 (.+)$""")
+
+internal fun hotelDistanceText(meters: Int?, translate: HotelTranslate): String? {
+    val value = meters ?: return null
+    return if (value < 1000) {
+        translate("$value 米", "$value m")
+    } else {
+        val kilometers = String.format(java.util.Locale.ROOT, "%.1f", value / 1000.0)
+        translate("$kilometers 公里", "$kilometers km")
+    }
+}
+
+internal fun hotelCancellationText(raw: String?, translate: HotelTranslate): String? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        text == "不可取消" -> translate(text, "Non-refundable")
+        text == "可免费取消" -> translate(text, "Free cancellation")
+        else -> {
+            CANCEL_FEE_FROM.matchEntire(text)?.let { match ->
+                return translate(text, "Cancellation fee ${match.groupValues[2]} from ${match.groupValues[1]}")
+            }
+            CANCEL_FEE.matchEntire(text)?.let { match ->
+                return translate(text, "Cancellation fee ${match.groupValues[1]}")
+            }
+            text
+        }
+    }
+}

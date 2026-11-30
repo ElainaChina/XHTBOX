@@ -1,6 +1,7 @@
 package io.github.sadami3066.sora.remote
 
 import io.github.sadami3066.sora.data.relay.RemoteHistoryDto
+import io.github.sadami3066.sora.runtime.AtomicFileIo
 import io.github.sadami3066.sora.runtime.ImagePart
 import io.github.sadami3066.sora.sdk.agent.AgentMessage
 import io.github.sadami3066.sora.sdk.agent.asAgentMessage
@@ -24,7 +25,6 @@ import io.github.sadami3066.sora.sdk.coding.session.SessionManager
 import io.github.sadami3066.sora.sdk.coding.session.SessionMessageEntry
 import io.github.sadami3066.sora.sdk.coding.session.SessionStats
 import java.io.File
-import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -44,7 +44,7 @@ import okio.Path.Companion.toPath
  * so conversation history remains browsable when the peer device is offline.
  */
 class RemoteSessionCache internal constructor(
-    private val manager: SessionManager,
+    private var manager: SessionManager,
 ) {
     val sessionId: String get() = manager.sessionId
 
@@ -107,6 +107,36 @@ class RemoteSessionCache internal constructor(
         }
     }
 
+    suspend fun replaceWithRemoteHistory(
+        deviceId: String,
+        botId: String,
+        history: RemoteHistoryDto,
+        digest: String? = null,
+    ): Boolean {
+        val filePath = manager.sessionFile?.toString() ?: return false
+        val file = File(filePath)
+        val header = manager.getHeader()
+        val cwd = File(header.cwd)
+        val currentId = manager.sessionId
+        manager.close()
+        val fs = FileSystem.SYSTEM
+        val path = file.absolutePath.toPath()
+        fs.createDirectories(checkNotNull(path.parent))
+        val freshHeader = SessionHeader(
+            version = 3,
+            id = currentId,
+            timestamp = java.time.Instant.now().toString(),
+            cwd = cwd.absolutePath,
+        )
+        AtomicFileIo.writeTextAtomicallySync(
+            file,
+            sessionHeaderJson.encodeToString(SessionHeader.serializer(), freshHeader) + "\n",
+        )
+        manager = SessionManager.open(path, fs)
+        hydrateRemoteHistory(deviceId, botId, history, digest)
+        return true
+    }
+
     private suspend fun appendHistoryItem(botId: String, item: JsonObject) {
         val role = item.str("role") ?: return
         val timestamp = (item["timestamp"] as? JsonPrimitive)?.longOrNull ?: 0L
@@ -167,6 +197,14 @@ class RemoteSessionCache internal constructor(
                         timestamp = timestamp,
                     ),
                 )
+            }
+
+            "custom" -> {
+                val customType = item.str("customType") ?: return
+                val text = item.str("text").orEmpty()
+                val payload = item.str("payload")
+                val display = (item["display"] as? JsonPrimitive)?.booleanOrNull ?: true
+                appendCustomMessage(customType, text, payload, display)
             }
         }
     }
@@ -350,30 +388,10 @@ class RemoteSessionCache internal constructor(
                 timestamp = java.time.Instant.now().toString(),
                 cwd = cwd.absolutePath,
             )
-            val tmp = File(file.parentFile, ".${file.name}.${UUID.randomUUID()}.tmp")
-            val tmpPath = tmp.absolutePath.toPath()
-            try {
-                fs.write(tmpPath) {
-                    writeUtf8(sessionHeaderJson.encodeToString(SessionHeader.serializer(), header))
-                    writeByte('\n'.code)
-                }
-                try {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        file.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    )
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        file.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    )
-                }
-            } finally {
-                runCatching { tmp.delete() }
-            }
+            AtomicFileIo.writeTextAtomicallySync(
+                file,
+                sessionHeaderJson.encodeToString(SessionHeader.serializer(), header) + "\n",
+            )
             return RemoteSessionCache(SessionManager.open(path, fs))
         }
     }

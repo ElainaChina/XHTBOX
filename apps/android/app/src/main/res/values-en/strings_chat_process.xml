@@ -4,4 +4,7 @@
     <string name="chat_process_detail_detailed">Detailed</string>
     <string name="chat_process_detail_compact">Compact</string>
     <string name="chat_process_tool_used">Used tool %1$s</string>
+    <string name="chat_process_tool_image_preview">Image preview</string>
+    <string name="chat_process_tool_image_zoom">Tap to view full image</string>
+    <string name="chat_process_tool_image_close">Close image preview</string>
 </resources>

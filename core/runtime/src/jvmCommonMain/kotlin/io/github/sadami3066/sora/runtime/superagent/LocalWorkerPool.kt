@@ -230,6 +230,7 @@ class LocalWorkerPool(
         var activeQuestion: PendingQuestion? = null,
         var questionEscalatedToSuper: Boolean = false,
         var maintenanceInFlight: Boolean = false,
+        var pendingReconfigure: Boolean = false,
         var abortedByUser: Boolean = false,
         val activeToolCallIds: MutableSet<String> = mutableSetOf(),
         val pendingFollowUps: ArrayDeque<PendingWorkerFollowUp> = ArrayDeque(),
@@ -259,6 +260,7 @@ class LocalWorkerPool(
             taskStore.ensure()
             taskStore.recoverStaleLocalWorkers(currentSelfDeviceId())
             reconcileDiskAndStore()
+            restoreQueuedWorkersOnBoot()
             scope.launch {
                 approvalCenter.pending.collect { pending ->
                     onApprovalPendingChanged(pending)
@@ -270,6 +272,7 @@ class LocalWorkerPool(
                 }
             }
             initialized.set(true)
+            scope.launch { runCatching { drainPendingQueue() } }
         }
     }
 
@@ -306,6 +309,57 @@ class LocalWorkerPool(
     fun usedSlotsForBot(botId: String): Int = list(botId).size
 
     fun maxSlotsPerBot(): Int = effectiveMaxSlotsPerBot()
+
+    @Volatile
+    private var lastCustomProviderIds: Set<String> = emptySet()
+
+    suspend fun invalidateBot(botId: String?) {
+        val toEvict = poolMutex.withLock {
+            val targets = slots.values.filter { botId == null || it.botId == botId }
+            val idleIds = mutableListOf<String>()
+            for (slot in targets) {
+                if (slot.handle == null) continue
+                if (slot.record.status.isBusyForCommands) {
+                    slot.pendingReconfigure = true
+                } else {
+                    slot.pendingReconfigure = false
+                    slot.idleEvictJob?.cancel()
+                    idleIds += slot.workerId
+                }
+            }
+            idleIds
+        }
+        for (workerId in toEvict) {
+            runCatching { evictIdleHandle(workerId) }
+        }
+    }
+
+    suspend fun removeAllForBot(botId: String) {
+        val workerIds = poolMutex.withLock {
+            slots.values.filter { it.botId == botId }.map { it.workerId }
+        }
+        for (workerId in workerIds) {
+            runCatching { stop(botId, workerId) }
+            runCatching { delete(botId, workerId) }
+        }
+    }
+
+    suspend fun syncCustomProviders(providers: List<io.github.sadami3066.sora.sdk.ai.Provider>) {
+        val nextIds = providers.mapTo(mutableSetOf()) { it.id }
+        val removed = lastCustomProviderIds - nextIds
+        lastCustomProviderIds = nextIds
+        if (providers.isNotEmpty()) {
+            val handles = poolMutex.withLock { slots.values.mapNotNull { it.handle } }
+            for (h in handles) {
+                for (provider in providers) {
+                    runCatching { h.registerProvider(provider) }
+                }
+            }
+        }
+        if (removed.isNotEmpty()) {
+            invalidateBot(null)
+        }
+    }
 
     suspend fun onSettingsChanged() {
         drainPendingQueue()
@@ -428,6 +482,9 @@ class LocalWorkerPool(
         }
 
         taskStore.upsertWorker(record)
+        if (!shouldRunImmediately) {
+            taskStore.saveQueuedPrompt(workerId, cleanTask, originCaller)
+        }
         _progressEvents.tryEmit(WorkerProgressEvent.StatusChanged(workerId, record.status, record.activeStepText))
         if (shouldRunImmediately) {
             launchTurn(workerId, spec, cleanTask, images, originCaller)
@@ -526,6 +583,9 @@ class LocalWorkerPool(
         }
 
         taskStore.upsertWorker(record)
+        if (!shouldRunImmediately) {
+            taskStore.saveQueuedPrompt(workerId, cleanMessage, originCaller)
+        }
         _progressEvents.tryEmit(WorkerProgressEvent.StatusChanged(workerId, record.status, record.activeStepText))
         if (shouldRunImmediately) {
             launchTurn(workerId, spec, cleanMessage, images, originCaller)
@@ -1099,8 +1159,19 @@ class LocalWorkerPool(
         bySuper: Boolean = false,
     ) {
         initialize()
-        prepareQuestionAction(workerId, requestId, bySuper, "answer")
-        approvalCenter.answer(requestId, answers)
+        val hasLiveWaiter = approvalCenter.pending.value.any { it.requestId == requestId }
+        if (hasLiveWaiter) {
+            prepareQuestionAction(workerId, requestId, bySuper, "answer")
+            approvalCenter.answer(requestId, answers)
+            return
+        }
+        if (bySuper) {
+            throw WorkerConflictException(workerId, "Pending approval $requestId is not active on worker $workerId")
+        }
+        val resumed = resumePersistedWaitingQuestion(workerId, requestId, answers)
+        if (!resumed) {
+            throw WorkerConflictException(workerId, "Pending approval $requestId is not active on worker $workerId")
+        }
     }
 
     suspend fun dismissQuestion(
@@ -1109,8 +1180,81 @@ class LocalWorkerPool(
         bySuper: Boolean = false,
     ) {
         initialize()
-        prepareQuestionAction(workerId, requestId, bySuper, "dismiss")
-        approvalCenter.cancel(requestId)
+        val hasLiveWaiter = approvalCenter.pending.value.any { it.requestId == requestId }
+        if (hasLiveWaiter) {
+            prepareQuestionAction(workerId, requestId, bySuper, "dismiss")
+            approvalCenter.cancel(requestId)
+            return
+        }
+        if (bySuper) {
+            throw WorkerConflictException(workerId, "Pending approval $requestId is not active on worker $workerId")
+        }
+        val dismissed = dismissPersistedWaitingQuestion(workerId, requestId)
+        if (!dismissed) {
+            throw WorkerConflictException(workerId, "Pending approval $requestId is not active on worker $workerId")
+        }
+    }
+
+    private suspend fun resumePersistedWaitingQuestion(
+        workerId: String,
+        requestId: String,
+        answers: List<QuestionAnswer>,
+    ): Boolean {
+        val (botId, caller, questionText) = poolMutex.withLock {
+            val slot = slots[workerId] ?: return@withLock null
+            val pending = slot.record.pendingQuestion ?: return@withLock null
+            if (slot.record.status != WorkerStatus.WAITING_INPUT || pending.requestId != requestId) {
+                return@withLock null
+            }
+            val nowMs = clock()
+            slot.record = slot.record.copy(
+                status = WorkerStatus.IDLE,
+                pendingQuestion = null,
+                activeStepText = null,
+                updatedAt = nowMs,
+            )
+            writeMetaFile(slot.record)
+            publishSessionSnapshotLocked(slot)
+            Triple(slot.botId, slot.originCaller, pending.questions.joinToString("; ") { it.question })
+        } ?: return false
+        taskStore.upsertWorker(poolMutex.withLock { slots[workerId]?.record } ?: return false)
+        val formattedAnswers = answers.joinToString("\n") { ans ->
+            val values = ans.selected.joinToString(", ").ifBlank { "(empty)" }
+            "- ${ans.questionId}: $values"
+        }
+        val continuation = buildString {
+            appendLine("[Recovery] The user answered your pending question after a process restart.")
+            if (questionText.isNotBlank()) appendLine("Question: $questionText")
+            appendLine("Answers:")
+            appendLine(formattedAnswers)
+            append("Please continue the task based on these answers.")
+        }
+        continueWorker(botId = botId, workerId = workerId, message = continuation, originCaller = caller)
+        return true
+    }
+
+    private suspend fun dismissPersistedWaitingQuestion(workerId: String, requestId: String): Boolean {
+        val updated = poolMutex.withLock {
+            val slot = slots[workerId] ?: return@withLock null
+            val pending = slot.record.pendingQuestion ?: return@withLock null
+            if (slot.record.status != WorkerStatus.WAITING_INPUT || pending.requestId != requestId) {
+                return@withLock null
+            }
+            val nowMs = clock()
+            val next = slot.record.copy(
+                status = WorkerStatus.IDLE,
+                pendingQuestion = null,
+                activeStepText = null,
+                updatedAt = nowMs,
+            )
+            slot.record = next
+            writeMetaFile(next)
+            publishSessionSnapshotLocked(slot)
+            next
+        } ?: return false
+        taskStore.upsertWorker(updated)
+        _progressEvents.tryEmit(WorkerProgressEvent.StatusChanged(workerId, WorkerStatus.IDLE, null))
+        return true
     }
 
     private suspend fun prepareQuestionAction(
@@ -1802,6 +1946,11 @@ class LocalWorkerPool(
             Triple(next, suppress, queued)
         }
         taskStore.upsertWorker(updated)
+        if (!suppressMilestone) {
+            runCatching {
+                taskStore.recordMilestone(slot.workerId, finalText.ifBlank { "Completed." })
+            }
+        }
         emitWire(
             slot.workerId,
             slot.botId,
@@ -1889,6 +2038,9 @@ class LocalWorkerPool(
             next
         }
         taskStore.upsertWorker(updated)
+        runCatching {
+            taskStore.recordMilestone(slot.workerId, errorMessage.ifBlank { "Failed." })
+        }
         emitWire(
             slot.workerId,
             slot.botId,
@@ -2074,10 +2226,19 @@ class LocalWorkerPool(
 
     private fun scheduleIdleMaintenance(workerId: String, botId: String) {
         scope.launch {
-            poolMutex.withLock {
-                val slot = slots[workerId] ?: return@withLock
+            val immediateEvict = poolMutex.withLock {
+                val slot = slots[workerId] ?: return@withLock false
                 slot.idleEvictJob?.cancel()
-                scheduleIdleEvictionLocked(slot, workerId)
+                if (slot.pendingReconfigure) {
+                    slot.pendingReconfigure = false
+                    true
+                } else {
+                    scheduleIdleEvictionLocked(slot, workerId)
+                    false
+                }
+            }
+            if (immediateEvict) {
+                evictIdleHandle(workerId)
             }
         }
     }
@@ -2182,6 +2343,7 @@ class LocalWorkerPool(
             } ?: return
             val slot = poolMutex.withLock { slots[next.workerId] } ?: continue
             taskStore.upsertWorker(slot.record)
+            runCatching { taskStore.clearQueuedPrompt(next.workerId) }
             _progressEvents.tryEmit(WorkerProgressEvent.StatusChanged(next.workerId, WorkerStatus.RUNNING, null))
             val spec = resolveBotSpec(next.botId)
             if (spec == null) {
@@ -2485,16 +2647,25 @@ class LocalWorkerPool(
                     val meta = metaEntry?.first
                     val savedSeq = metaEntry?.second ?: 0L
                     val record = dbLocalById[workerId] ?: meta ?: continue
-                    val normalized = if (record.status.isBusyForCommands) {
-                        record.copy(
+                    val normalized = when (record.status) {
+                        WorkerStatus.RUNNING, WorkerStatus.STALLED -> record.copy(
                             status = WorkerStatus.FAILED,
                             lastOutcome = WorkerOutcome.FAILED,
-                            lastError = "Interrupted by app restart",
+                            lastError = "上次运行意外中断，可继续执行",
                             activeStepText = null,
                             pendingQuestion = null,
                         )
-                    } else {
-                        record
+                        WorkerStatus.WAITING_INPUT -> if (record.pendingQuestion != null) {
+                            record
+                        } else {
+                            record.copy(
+                                status = WorkerStatus.FAILED,
+                                lastOutcome = WorkerOutcome.FAILED,
+                                lastError = "上次运行意外中断，可继续执行",
+                                activeStepText = null,
+                            )
+                        }
+                        else -> record
                     }
                     loaded[workerId] = normalized
                     loadedSeqs[workerId] = savedSeq
@@ -2519,6 +2690,29 @@ class LocalWorkerPool(
                     botId = record.botId,
                     record = record,
                     seq = AtomicLong(loadedSeqs[workerId] ?: 0L),
+                )
+            }
+        }
+    }
+
+    private suspend fun restoreQueuedWorkersOnBoot() {
+        val selfId = currentSelfDeviceId()
+        val queuedItems = runCatching { taskStore.listQueuedWork(selfId) }.getOrDefault(emptyList())
+        if (queuedItems.isEmpty()) return
+        poolMutex.withLock {
+            for (item in queuedItems) {
+                val slot = slots[item.workerId] ?: continue
+                if (slot.record.status != WorkerStatus.QUEUED) continue
+                if (pendingQueue.any { it.workerId == item.workerId }) continue
+                slot.originCaller = item.originCaller
+                pendingQueue.addLast(
+                    QueuedExecution(
+                        workerId = item.workerId,
+                        botId = item.botId,
+                        prompt = item.prompt,
+                        images = emptyList(),
+                        originCaller = item.originCaller,
+                    ),
                 )
             }
         }
@@ -2628,11 +2822,10 @@ class LocalWorkerPool(
             record.lastSummary?.let { put("lastSummary", it) }
             record.lastError?.let { put("lastError", it) }
         }
-        val tmp = File(file.parentFile, "meta.json.tmp")
-        tmp.writeText(obj.toString())
-        if (!tmp.renameTo(file)) {
+        runCatching {
+            io.github.sadami3066.sora.runtime.AtomicFileIo.writeTextAtomicallySync(file, obj.toString())
+        }.onFailure {
             file.writeText(obj.toString())
-            tmp.delete()
         }
     }
 
@@ -2830,7 +3023,7 @@ class LocalWorkerPool(
         private const val MAX_SUMMARY_CHARS = 4_000
         private const val MAX_PENDING_FOLLOW_UPS = 16
         private const val STREAM_SNAPSHOT_COALESCE_MS = 60L
-        private const val MAX_REPLAY_BUFFER = 512
+        private const val MAX_REPLAY_BUFFER = 2_048
         private const val PROGRESS_BUFFER = 512
         private const val MILESTONE_BUFFER = 128
         private const val WIRE_EVENT_BUFFER = 1_024

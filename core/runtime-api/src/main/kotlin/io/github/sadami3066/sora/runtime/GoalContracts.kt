@@ -1,5 +1,6 @@
 package io.github.sadami3066.sora.runtime
 
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 enum class GoalPhase {
@@ -35,6 +36,13 @@ data class GoalRound(
     val revision: Long = 0,
 )
 
+data class GoalTerminalEvent(
+    val sessionId: String,
+    val objective: String,
+    val completed: Boolean,
+    val blockedReason: String? = null,
+)
+
 interface GoalController {
     val goals: StateFlow<Map<String, GoalView>>
 
@@ -46,19 +54,41 @@ interface GoalController {
 
     suspend fun resume(sessionId: String): GoalView?
 
+    suspend fun resume(sessionId: String, extraRounds: Int): GoalView? = resume(sessionId)
+
     suspend fun complete(sessionId: String): GoalView?
 
     suspend fun clear(sessionId: String)
 }
 
 interface GoalDriver {
+    val terminalEvents: SharedFlow<GoalTerminalEvent>?
+        get() = null
+
     suspend fun noteTurn(sessionId: String, source: TurnSource)
+
+    fun noteTurnSync(sessionId: String, source: TurnSource) {}
 
     suspend fun nextRound(sessionId: String, source: TurnSource, succeeded: Boolean): GoalRound?
 
+    suspend fun nextRound(
+        sessionId: String,
+        source: TurnSource,
+        succeeded: Boolean,
+        retryableFailure: Boolean,
+        hadToolCalls: Boolean,
+        responseDigest: String?,
+    ): GoalRound? = nextRound(sessionId, source, succeeded)
+
     suspend fun commitRound(sessionId: String, goalId: String, revision: Long): GoalRound?
+
+    suspend fun resumeGoal(sessionId: String, extraRounds: Int? = null): GoalView? = null
 
     suspend fun pauseOnStop(sessionId: String)
 
+    suspend fun pauseSessions(sessionIds: Collection<String>) {}
+
     suspend fun clearSession(sessionId: String)
+
+    suspend fun armedActiveSessionIds(): List<String> = emptyList()
 }

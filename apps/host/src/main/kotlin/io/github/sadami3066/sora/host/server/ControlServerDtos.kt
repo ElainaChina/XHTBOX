@@ -2,11 +2,13 @@ package io.github.sadami3066.sora.host.server
 
 import io.github.sadami3066.sora.host.brand.AppBrand
 import io.github.sadami3066.sora.host.config.HostSuperSettings
+import io.github.sadami3066.sora.runtime.ActiveRunSnapshot
 import io.github.sadami3066.sora.runtime.AssistantMessage
 import io.github.sadami3066.sora.runtime.AssistantStep
 import io.github.sadami3066.sora.runtime.BotBlueprint
 import io.github.sadami3066.sora.runtime.ImagePart
 import io.github.sadami3066.sora.runtime.InputQueueKind
+import io.github.sadami3066.sora.runtime.InterruptedRun
 import io.github.sadami3066.sora.runtime.MemoryAuditEntry
 import io.github.sadami3066.sora.runtime.MemoryBlock
 import io.github.sadami3066.sora.runtime.MemoryEntity
@@ -162,6 +164,8 @@ data class BotPolicyDto(
     val memoryScope: String = "personal",
     val memoryDispatch: Boolean = false,
     val superEnabled: Boolean = false,
+    val disabledBaseTools: List<String> = emptyList(),
+    val availableBaseTools: List<io.github.sadami3066.sora.runtime.BaseToolDescriptor> = emptyList(),
 )
 
 @Serializable
@@ -176,6 +180,7 @@ data class UpdateBotPolicyRequest(
     val memoryScope: String? = null,
     val memoryDispatch: Boolean? = null,
     val superEnabled: Boolean? = null,
+    val disabledBaseTools: List<String>? = null,
 )
 
 @Serializable
@@ -320,6 +325,12 @@ data class CreateSessionResponse(
 )
 
 @Serializable
+data class ToolImageDto(
+    val mimeType: String,
+    val dataUrl: String,
+)
+
+@Serializable
 data class ToolTraceDto(
     val id: Long,
     val callId: String,
@@ -330,6 +341,15 @@ data class ToolTraceDto(
     val error: String? = null,
     val startedAt: Long = 0L,
     val durationMs: Long? = null,
+    val images: List<ToolImageDto> = emptyList(),
+)
+
+@Serializable
+data class CapabilitiesDeltaDto(
+    val toolsAdded: List<String> = emptyList(),
+    val toolsRemoved: List<String> = emptyList(),
+    val skillsAdded: List<String> = emptyList(),
+    val skillsRemoved: List<String> = emptyList(),
 )
 
 @Serializable
@@ -340,6 +360,7 @@ data class MessageStepDto(
     val tool: ToolTraceDto? = null,
     val customType: String? = null,
     val payload: String? = null,
+    val capabilitiesDelta: CapabilitiesDeltaDto? = null,
 )
 
 @Serializable
@@ -365,6 +386,7 @@ data class MessageDto(
     val reminder: String? = null,
     val retrying: Boolean = false,
     val notice: String? = null,
+    val capabilitiesDelta: CapabilitiesDeltaDto? = null,
     val summary: MessageSummaryDto? = null,
     val customType: String? = null,
     val customPayload: String? = null,
@@ -444,6 +466,27 @@ data class StagedAttachmentDto(
 )
 
 @Serializable
+data class ActiveRunSnapshotDto(
+    val runId: String,
+    val startedAt: Long,
+    val text: String = "",
+    val reasoning: String = "",
+    val activity: String? = null,
+    val tools: List<ToolTraceDto> = emptyList(),
+)
+
+@Serializable
+data class InterruptedRunDto(
+    val runId: String,
+    val sessionId: String,
+    val startedAt: Long,
+    val updatedAt: Long = startedAt,
+    val lastPhase: String? = null,
+    val lastToolName: String? = null,
+    val promptPreview: String? = null,
+)
+
+@Serializable
 data class SessionDetailDto(
     val sessionId: String,
     val title: String? = null,
@@ -462,6 +505,9 @@ data class SessionDetailDto(
     val worktreeId: String? = null,
     val worktreeBranch: String? = null,
     val worktreeBaseBranch: String? = null,
+    val activeRunSnapshot: ActiveRunSnapshotDto? = null,
+    val interruptedRun: InterruptedRunDto? = null,
+    val interruptedApprovals: List<PendingToolApprovalDto> = emptyList(),
 )
 
 @Serializable
@@ -641,8 +687,10 @@ data class SuperTeamBotDto(
     val mcpServers: List<String> = emptyList(),
     val screenTools: Boolean = false,
     val miniappTools: Boolean = false,
+    val browserTools: Boolean = false,
     val memoryDispatch: Boolean = false,
     val memoryScope: String = "personal",
+    val disabledBaseTools: List<String> = emptyList(),
 )
 
 @Serializable
@@ -901,6 +949,11 @@ data class CreateGoalRequest(
 )
 
 @Serializable
+data class ResumeGoalRequest(
+    val extraRounds: Int? = null,
+)
+
+@Serializable
 data class JobSnapshotDto(
     val id: String,
     val sessionId: String,
@@ -912,6 +965,7 @@ data class JobSnapshotDto(
     val exitCode: Int? = null,
     val detail: String? = null,
     val outputBytes: Long = 0L,
+    val logPath: String? = null,
 )
 
 @Serializable
@@ -921,6 +975,7 @@ data class JobOutputDto(
     val status: String,
     val exitCode: Int? = null,
     val truncated: Boolean = false,
+    val logPath: String? = null,
 )
 
 @Serializable
@@ -1026,6 +1081,7 @@ data class SseEventPayload(
     val toolName: String? = null,
     val arguments: Map<String, String>? = null,
     val output: String? = null,
+    val images: List<ToolImageDto>? = null,
     val isError: Boolean? = null,
     val durationMs: Long? = null,
     val status: String? = null,
@@ -1037,7 +1093,15 @@ data class SseEventPayload(
     val archived: Boolean? = null,
     val deviceId: String? = null,
     val usage: SessionUsageDto? = null,
+    val capabilitiesDelta: CapabilitiesDeltaDto? = null,
     val timestamp: Long = System.currentTimeMillis(),
+)
+
+internal fun io.github.sadami3066.sora.runtime.CapabilityDelta.toDto(): CapabilitiesDeltaDto = CapabilitiesDeltaDto(
+    toolsAdded = toolsAdded,
+    toolsRemoved = toolsRemoved,
+    skillsAdded = skillsAdded,
+    skillsRemoved = skillsRemoved,
 )
 
 internal fun SessionUsage.toDto(compactionTriggerPercent: Int): SessionUsageDto = SessionUsageDto(
@@ -1051,6 +1115,25 @@ internal fun SessionUsage.toDto(compactionTriggerPercent: Int): SessionUsageDto 
     compactionTriggerPercent = compactionTriggerPercent,
 )
 
+private const val MAX_TOOL_IMAGE_DTO_COUNT = 4
+private const val MAX_TOOL_IMAGE_BASE64_CHARS = 8 * 1024 * 1024
+
+internal fun io.github.sadami3066.sora.runtime.ToolResultPayload?.toToolImageDtos(): List<ToolImageDto> {
+    val blocks = (this as? io.github.sadami3066.sora.runtime.ToolResultPayload.Blocks)?.blocks ?: return emptyList()
+    return blocks
+        .filterIsInstance<io.github.sadami3066.sora.runtime.ToolResultPayload.Block.Image>()
+        .asSequence()
+        .filter { it.data.isNotBlank() && it.data.length <= MAX_TOOL_IMAGE_BASE64_CHARS }
+        .take(MAX_TOOL_IMAGE_DTO_COUNT)
+        .map { block ->
+            val mime = block.mimeType.trim().ifBlank { "image/png" }
+            val trimmed = block.data.trim()
+            val dataUrl = if (trimmed.startsWith("data:")) trimmed else "data:$mime;base64,$trimmed"
+            ToolImageDto(mimeType = mime, dataUrl = dataUrl)
+        }
+        .toList()
+}
+
 internal fun ToolTrace.toDto(): ToolTraceDto = ToolTraceDto(
     id = id,
     callId = toolCallId,
@@ -1061,6 +1144,26 @@ internal fun ToolTrace.toDto(): ToolTraceDto = ToolTraceDto(
     error = error,
     startedAt = startedAt,
     durationMs = durationMs,
+    images = resultPayload.toToolImageDtos(),
+)
+
+internal fun ActiveRunSnapshot.toDto(): ActiveRunSnapshotDto = ActiveRunSnapshotDto(
+    runId = runId,
+    startedAt = startedAt,
+    text = text,
+    reasoning = reasoning,
+    activity = formatRuntimeActivity(activity),
+    tools = tools.map { it.toDto() },
+)
+
+internal fun InterruptedRun.toDto(): InterruptedRunDto = InterruptedRunDto(
+    runId = runId,
+    sessionId = sessionId,
+    startedAt = startedAt,
+    updatedAt = updatedAt,
+    lastPhase = lastPhase,
+    lastToolName = lastToolName,
+    promptPreview = promptPreview,
 )
 
 internal fun AssistantMessage.toDto(): MessageDto = MessageDto(
@@ -1076,6 +1179,7 @@ internal fun AssistantMessage.toDto(): MessageDto = MessageDto(
     reminder = reminder?.takeIf { it.isNotBlank() },
     retrying = retrying,
     notice = notice?.let(::formatTurnNotice),
+    capabilitiesDelta = (notice as? TurnNotice.CapabilitiesChanged)?.delta?.toDto(),
     summary = summary?.let { s ->
         MessageSummaryDto(
             kind = s.kind.name.lowercase(),
@@ -1097,6 +1201,7 @@ internal fun AssistantMessage.toDto(): MessageDto = MessageDto(
                 kind = "notice",
                 id = step.id,
                 text = formatTurnNotice(step.notice),
+                capabilitiesDelta = (step.notice as? TurnNotice.CapabilitiesChanged)?.delta?.toDto(),
             )
             is AssistantStep.CustomCard -> MessageStepDto(
                 kind = "custom_card",
@@ -1214,8 +1319,10 @@ internal fun BotBlueprint.toTeamDto(
         mcpServers = capabilities.mcpServers,
         screenTools = capabilities.screenTools,
         miniappTools = capabilities.miniappTools,
+        browserTools = capabilities.browserTools,
         memoryDispatch = capabilities.memoryDispatch,
         memoryScope = capabilities.memoryScope.wire.lowercase(),
+        disabledBaseTools = capabilities.disabledBaseTools,
     )
 }
 
@@ -1330,14 +1437,33 @@ internal fun List<ImageAttachmentDto>.toImageParts(): List<ImagePart> {
     }
 }
 
-private fun formatTurnNotice(notice: TurnNotice): String = when (notice) {
+internal fun formatTurnNotice(notice: TurnNotice): String = when (notice) {
     is TurnNotice.Compacted -> "已整理较早上下文"
-    is TurnNotice.GoalRound -> "目标推进第 ${notice.round}/${notice.maxRounds} 轮：${notice.objective}"
-    is TurnNotice.GoalFinished -> if (notice.completed) "目标已完成" else "目标已结束"
+    is TurnNotice.GoalRound -> if (notice.maxRounds > 0) {
+        "目标推进第 ${notice.round}/${notice.maxRounds} 轮：${notice.objective}"
+    } else {
+        "目标推进第 ${notice.round} 轮：${notice.objective}"
+    }
+    is TurnNotice.GoalFinished -> when {
+        notice.completed -> if (notice.objective.isNotBlank()) "目标已完成：${notice.objective}" else "目标已完成"
+        notice.reason == io.github.sadami3066.sora.runtime.GoalService.ROUND_LIMIT_REASON ->
+            if (notice.objective.isNotBlank()) "目标已达轮次上限：${notice.objective}" else "目标已达轮次上限"
+        !notice.reason.isNullOrBlank() -> "目标已暂停等待处理：${notice.reason}"
+        else -> "目标已结束"
+    }
     is TurnNotice.JobFinished -> if (notice.failed) "后台任务失败：${notice.label}" else "后台任务完成：${notice.label}"
     is TurnNotice.InterruptedQuestions -> "存在 ${notice.count} 个未完成的确认请求"
     is TurnNotice.InterruptedRun -> "上次运行已中断"
-    is TurnNotice.CapabilitiesChanged -> "工具能力已更新"
+    is TurnNotice.CapabilitiesChanged -> {
+        val d = notice.delta
+        val parts = buildList {
+            if (d.toolsAdded.isNotEmpty()) add("+工具 ${d.toolsAdded.take(4).joinToString(", ")}${if (d.toolsAdded.size > 4) " 等${d.toolsAdded.size}项" else ""}")
+            if (d.toolsRemoved.isNotEmpty()) add("-工具 ${d.toolsRemoved.take(4).joinToString(", ")}${if (d.toolsRemoved.size > 4) " 等${d.toolsRemoved.size}项" else ""}")
+            if (d.skillsAdded.isNotEmpty()) add("+技能 ${d.skillsAdded.take(4).joinToString(", ")}${if (d.skillsAdded.size > 4) " 等${d.skillsAdded.size}项" else ""}")
+            if (d.skillsRemoved.isNotEmpty()) add("-技能 ${d.skillsRemoved.take(4).joinToString(", ")}${if (d.skillsRemoved.size > 4) " 等${d.skillsRemoved.size}项" else ""}")
+        }
+        if (parts.isEmpty()) "工具能力已更新" else "工具能力已更新：${parts.joinToString("；")}"
+    }
 }
 
 internal fun MemoryOverview.toDto() = MemoryOverviewDto(

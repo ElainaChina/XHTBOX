@@ -13,10 +13,11 @@ class RailCardFormatTest {
         arrive: String = "13:07",
         duration: String = "06:17",
         date: String = "20261117",
+        toStation: String = "北京南",
     ) = TrainOption(
         code = "G814",
         fromStation = "杭州东",
-        toStation = "北京南",
+        toStation = toStation,
         depart = depart,
         arrive = arrive,
         duration = duration,
@@ -40,6 +41,34 @@ class RailCardFormatTest {
         assertTrue(railNextDayArrival(train(depart = "17:10", arrive = "07:09", duration = "13:59")))
         assertTrue(railNextDayArrival(train(depart = "23:30", arrive = "01:10", duration = "01:40")))
         assertTrue(railNextDayArrival(train(depart = "08:00", arrive = "17:00", duration = "33:00")))
+    }
+
+    @Test
+    fun localizesExtraStationVariants() {
+        val primary = train(toStation = "北京南")
+        val variant = train(toStation = "北京西")
+        assertEquals("杭州东 06:50 到 北京西", extraArrivalLabel(variant, primary, zh))
+        assertEquals("杭州东 06:50", extraArrivalLabel(train(toStation = "北京南"), primary, zh))
+        val en: RailTranslate = { _, text -> text }
+        assertEquals("杭州东 06:50 to 北京西", extraArrivalLabel(variant, primary, en))
+        assertEquals("杭州东 06:50", extraArrivalLabel(train(toStation = "北京南"), primary, en))
+    }
+
+    @Test
+    fun errorMessagesUsePunctuationMatchingTheLanguage() {
+        val en: RailTranslate = { _, text -> text }
+        assertEquals(
+            "12306 isn't responding right now (HTTP 503). Try again later.",
+            trainErrorMessage(TrainQueryException(TrainErrorKind.SERVICE_UNAVAILABLE, "HTTP 503"), en),
+        )
+        assertEquals(
+            "Ticket prices aren't available: 12306 returned no fare. Check on 12306.",
+            trainErrorMessage(TrainPriceUnavailableException(""), en),
+        )
+        assertEquals(
+            "12306 暂时没有响应（HTTP 503），请稍后重试。",
+            trainErrorMessage(TrainQueryException(TrainErrorKind.SERVICE_UNAVAILABLE, "HTTP 503"), zh),
+        )
     }
 
     @Test

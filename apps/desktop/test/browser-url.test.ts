@@ -13,7 +13,7 @@ describe("normalizeBrowserUrl", () => {
     expect(normalizeBrowserUrl("localhost:3000/app")).toBe("http://localhost:3000/app");
     expect(normalizeBrowserUrl("example.com:8080/api")).toBe("http://example.com:8080/api");
     expect(normalizeBrowserUrl("192.168.1.5:5173")).toBe("http://192.168.1.5:5173/");
-    expect(normalizeBrowserUrl("github.com/whywood")).toBe("https://github.com/whywood");
+    expect(normalizeBrowserUrl("github.com/Sadami3066")).toBe("https://github.com/Sadami3066");
   });
 
   it("turns plain search terms into a search URL", () => {

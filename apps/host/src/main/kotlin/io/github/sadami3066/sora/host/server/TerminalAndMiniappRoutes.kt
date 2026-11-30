@@ -119,11 +119,34 @@ internal fun Route.installTerminalAndMiniappRoutes(
             )
             return@put
         }
+        val previousMode = controller.permissionModeForBot(bot.id)
         controller.settingsStore.update { cur ->
             val nextMap = cur.botPermissionModes.toMutableMap()
             nextMap[bot.id] = mode.wire
             cur.copy(botPermissionModes = nextMap)
         }
+        if (mode.ordinal < previousMode.ordinal) {
+            runCatching {
+                val botCwds = controller.cwdsForLocalBot(bot)
+                controller.runtimeHost.allSessions()
+                    .filter { s -> runCatching { controller.paths.normalizePath(s.cwd) }.getOrNull() in botCwds }
+                    .forEach { s ->
+                        controller.toolApprovalCenter.clearSessionGrants(s.id)
+                        controller.toolApprovalCenter.cancelForSession(s.id)
+                    }
+            }
+            if (controller.isLocalWorkerPoolInitialized) {
+                runCatching {
+                    controller.localWorkerPool.list(bot.id).forEach { w ->
+                        controller.toolApprovalCenter.cancelForWorker(w.workerId)
+                        controller.toolApprovalCenter.clearSessionGrants(
+                            io.github.sadami3066.sora.runtime.SuperRuntime.workerSessionId(w.workerId),
+                        )
+                    }
+                }
+            }
+        }
+        controller.notifyBotsChanged("permission:${bot.id}:${mode.wire}")
         call.respond(HealthResponse(ok = true))
     }
 

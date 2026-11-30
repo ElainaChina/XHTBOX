@@ -32,6 +32,7 @@ import io.github.sadami3066.sora.runtime.WorkerCardRef
 import io.github.sadami3066.sora.runtime.WorkerInspectResult
 import io.github.sadami3066.sora.runtime.WorkerMilestone
 import io.github.sadami3066.sora.runtime.WorkerNotFoundException
+import io.github.sadami3066.sora.runtime.WorkerOutcome
 import io.github.sadami3066.sora.runtime.WorkerPoolFullException
 import io.github.sadami3066.sora.runtime.WorkerProgressEvent
 import io.github.sadami3066.sora.runtime.WorkerRunRecord
@@ -231,6 +232,7 @@ class SuperOrchestrator(
                     startCollectors()
                     rebuildBlueprints()
                     started.set(true)
+                    reconcileUndeliveredMilestones()
                 }
             }
         }
@@ -1587,10 +1589,45 @@ class SuperOrchestrator(
         if (message.isNotBlank()) {
             try {
                 threadEngine.followUp(message)
+                latestByWorker.keys.forEach { workerId ->
+                    runCatching { taskStore.markMilestoneDelivered(workerId) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 logWarn("SuperOrchestrator", "Failed to deliver worker update to Super thread", error)
+            }
+        }
+    }
+
+    private fun reconcileUndeliveredMilestones() {
+        if (!hostActive.get()) return
+        scope.launch {
+            val undelivered = runCatching {
+                taskStore.listUndeliveredMilestones(currentSelfDeviceId())
+            }.getOrDefault(emptyList())
+            for (item in undelivered) {
+                if (!hostActive.get()) break
+                val worker = item.worker
+                val milestone: WorkerMilestone = when (worker.lastOutcome) {
+                    WorkerOutcome.FAILED -> WorkerMilestone.Failed(
+                        workerId = worker.workerId,
+                        botRef = worker.botRef,
+                        botName = worker.botName,
+                        error = worker.lastError.orEmpty().ifBlank { "Failed." },
+                        timestamp = worker.updatedAt,
+                    )
+                    else -> WorkerMilestone.Completed(
+                        workerId = worker.workerId,
+                        botRef = worker.botRef,
+                        botName = worker.botName,
+                        summary = item.summary,
+                        artifacts = worker.artifacts,
+                        cards = worker.cards,
+                        timestamp = worker.updatedAt,
+                    )
+                }
+                enqueueMilestone(milestone)
             }
         }
     }

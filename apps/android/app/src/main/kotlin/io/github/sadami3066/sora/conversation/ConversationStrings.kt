@@ -56,40 +56,9 @@ data class ConversationStrings(
     val unsupportedImage: String = "This image format is not supported",
     val imageFailed: String = "Could not process the image; sending it as a file",
 ) {
-    fun runErrorKind(raw: String?): RunErrorKind {
-        val text = raw?.trim().orEmpty()
-        if (text.isEmpty()) return RunErrorKind.UNKNOWN
-        return when {
-            text.contains("API key", ignoreCase = true) || text.contains("401") -> RunErrorKind.INVALID_API_KEY
-            text.contains("402") ||
-                text.contains("Insufficient Balance", ignoreCase = true) ||
-                text.contains("insufficient_quota", ignoreCase = true) -> RunErrorKind.INSUFFICIENT_BALANCE
+    fun runErrorKind(raw: String?): RunErrorKind = classifyErrorKind(raw)
 
-            text.contains("429") -> RunErrorKind.RATE_LIMITED
-            text.contains("timed out", ignoreCase = true) ||
-                text.contains("timeout", ignoreCase = true) -> RunErrorKind.TIMEOUT
-
-            text.contains("Network", ignoreCase = true) -> RunErrorKind.NETWORK
-            text.contains("404") || text.contains("model not found", ignoreCase = true) -> RunErrorKind.MODEL_UNAVAILABLE
-            REQUEST_TOO_LARGE.containsMatchIn(text) -> RunErrorKind.REQUEST_TOO_LARGE
-            text.contains("tool input", ignoreCase = true) ||
-                text.contains("invalid JSON", ignoreCase = true) -> RunErrorKind.TOOL_ARGS
-
-            SERVER_ERROR.containsMatchIn(text) -> RunErrorKind.SERVER
-            else -> RunErrorKind.UNKNOWN
-        }
-    }
-
-    fun canAutoRetry(kind: RunErrorKind): Boolean = when (kind) {
-        RunErrorKind.TIMEOUT,
-        RunErrorKind.INVALID_API_KEY,
-        RunErrorKind.INSUFFICIENT_BALANCE,
-        RunErrorKind.MODEL_UNAVAILABLE,
-        RunErrorKind.REQUEST_TOO_LARGE,
-        -> false
-
-        else -> true
-    }
+    fun canAutoRetry(kind: RunErrorKind): Boolean = isAutoRetryableKind(kind)
 
     fun runError(raw: String?): String {
         val text = raw?.trim().orEmpty()
@@ -120,6 +89,43 @@ data class ConversationStrings(
             "fail to allocate|request entity too large|payload too large|request too large|\\btoo large\\b|\\b413\\b",
             RegexOption.IGNORE_CASE,
         )
+
+        fun classifyErrorKind(raw: String?): RunErrorKind {
+            val text = raw?.trim().orEmpty()
+            if (text.isEmpty()) return RunErrorKind.UNKNOWN
+            return when {
+                text.contains("API key", ignoreCase = true) || text.contains("401") -> RunErrorKind.INVALID_API_KEY
+                text.contains("402") ||
+                    text.contains("Insufficient Balance", ignoreCase = true) ||
+                    text.contains("insufficient_quota", ignoreCase = true) -> RunErrorKind.INSUFFICIENT_BALANCE
+
+                text.contains("429") -> RunErrorKind.RATE_LIMITED
+                text.contains("timed out", ignoreCase = true) ||
+                    text.contains("timeout", ignoreCase = true) -> RunErrorKind.TIMEOUT
+
+                text.contains("Network", ignoreCase = true) -> RunErrorKind.NETWORK
+                text.contains("404") || text.contains("model not found", ignoreCase = true) -> RunErrorKind.MODEL_UNAVAILABLE
+                REQUEST_TOO_LARGE.containsMatchIn(text) -> RunErrorKind.REQUEST_TOO_LARGE
+                text.contains("tool input", ignoreCase = true) ||
+                    text.contains("invalid JSON", ignoreCase = true) -> RunErrorKind.TOOL_ARGS
+
+                SERVER_ERROR.containsMatchIn(text) -> RunErrorKind.SERVER
+                else -> RunErrorKind.UNKNOWN
+            }
+        }
+
+        fun isAutoRetryableKind(kind: RunErrorKind): Boolean = when (kind) {
+            RunErrorKind.TIMEOUT,
+            RunErrorKind.INVALID_API_KEY,
+            RunErrorKind.INSUFFICIENT_BALANCE,
+            RunErrorKind.MODEL_UNAVAILABLE,
+            RunErrorKind.REQUEST_TOO_LARGE,
+            -> false
+
+            else -> true
+        }
+
+        fun canAutoRetryMessage(raw: String?): Boolean = isAutoRetryableKind(classifyErrorKind(raw))
 
         fun fallback(): ConversationStrings = ConversationStrings(
             thinking = "Thinking",

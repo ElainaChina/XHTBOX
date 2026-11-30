@@ -9,6 +9,7 @@ import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -117,9 +118,14 @@ internal class AmapMapLoader(
         prune(directory)
         val temporary = File(directory, target.name + ".part")
         temporary.delete()
-        val downloaded = runCatching {
+        val downloaded = try {
             service.download(AmapStaticMap.url(spec, key), temporary.absolutePath)
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            temporary.delete()
+            throw cancelled
+        } catch (error: Throwable) {
+            null
+        }
         if (downloaded == null || downloaded.size <= 0L || !temporary.isFile || temporary.length() <= 0L) {
             temporary.delete()
             return AmapMapLoad.Unavailable(

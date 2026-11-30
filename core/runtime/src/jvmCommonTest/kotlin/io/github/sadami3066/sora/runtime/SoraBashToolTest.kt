@@ -258,4 +258,83 @@ class SoraBashToolTest {
         assertNull(result.isError)
         assertTrue(resultText(result).contains("[exit: 0]"))
     }
+
+    @Test
+    fun supportsWorkdirAndBackgroundModeAndJsonNulls() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("bash-workdir-test").toFile()
+        val sub = dir.resolve("nested").apply { mkdirs() }
+        try {
+            var seenCwd: String? = null
+            var bgCommand: String? = null
+            var bgLabel: String? = null
+            var bgCwd: String? = null
+            var bgEnabled = true
+            val bashTool = soraBashTool(
+                shellExecutor = executor { _, _, _ -> ShellResult("default\n", 0) },
+                defaultCwd = dir.absolutePath,
+                shellExecutorForCwd = { cwd ->
+                    seenCwd = cwd
+                    executor { _, _, _ -> ShellResult("nested-ok\n", 0) }
+                },
+                backgroundStarter = { cmd, label, cwd ->
+                    bgCommand = cmd
+                    bgLabel = label
+                    bgCwd = cwd
+                    JobStart(id = "job-1234", logPath = "/tmp/job-1234.log")
+                },
+                isBackgroundEnabled = { bgEnabled },
+            )
+
+            val fg = bashTool.execute(
+                "workdir-call",
+                buildJsonObject {
+                    put("command", "pwd")
+                    put("description", "Check nested dir")
+                    put("workdir", "nested")
+                    put("timeout", kotlinx.serialization.json.JsonNull)
+                    put("run_in_background", kotlinx.serialization.json.JsonNull)
+                },
+                null,
+                null,
+            )
+            assertNull(fg.isError)
+            assertEquals(sub.canonicalPath, java.io.File(seenCwd!!).canonicalPath)
+            assertTrue(resultText(fg).contains("nested-ok"))
+
+            val bg = bashTool.execute(
+                "bg-call",
+                buildJsonObject {
+                    put("command", "./gradlew test")
+                    put("description", "Run gradle tests")
+                    put("workdir", "nested")
+                    put("run_in_background", true)
+                    put("label", "gradle-test")
+                },
+                null,
+                null,
+            )
+            assertNull(bg.isError)
+            assertEquals("./gradlew test", bgCommand)
+            assertEquals("gradle-test", bgLabel)
+            assertEquals(sub.canonicalPath, java.io.File(bgCwd!!).canonicalPath)
+            assertTrue(resultText(bg).contains("job-1234"))
+            assertTrue(resultText(bg).contains("/tmp/job-1234.log"))
+
+            bgEnabled = false
+            val bgDisabled = bashTool.execute(
+                "bg-disabled",
+                buildJsonObject {
+                    put("command", "sleep 10")
+                    put("description", "Background disabled")
+                    put("run_in_background", true)
+                },
+                null,
+                null,
+            )
+            assertEquals(true, bgDisabled.isError)
+            assertTrue(resultText(bgDisabled).contains("disabled"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

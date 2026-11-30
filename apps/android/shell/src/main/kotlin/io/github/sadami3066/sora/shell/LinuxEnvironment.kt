@@ -25,16 +25,20 @@ class LinuxEnvironment(
         expectedSha256 = LinuxRootfsInstaller.EXPECTED_SHA256,
     )
 
+    private val prootTempDir: File = File(appContext.cacheDir, "proot-tmp")
+
     private val executor = PRootExecutor(
         prootBinary = prootBinary,
         prootLoader = prootLoader,
         rootfsDir = rootfsDir,
         workspaceDir = workspaceDir,
-        tempDir = File(appContext.cacheDir, "proot-tmp"),
+        tempDir = prootTempDir,
         logDir = File(appContext.cacheDir, "tool-output"),
         sharedStorageEnabled = sharedStorageEnabled,
         extraBinds = extraBinds,
     )
+
+    fun reapOrphanProcesses(): Int = PRootExecutor.reapOrphans(prootTempDir, rootfsDir)
 
     val state: StateFlow<LinuxInstallState> = installer.state
 

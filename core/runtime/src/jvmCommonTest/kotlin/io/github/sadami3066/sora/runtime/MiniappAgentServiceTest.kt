@@ -587,7 +587,7 @@ class MiniappAgentServiceTest {
                         "write" to "{\"path\":${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive(artifact.absolutePath))},\"content\":\"retained\"}",
                         "bash" to "{\"command\":\"printf ready\",\"description\":\"Print ready\"}",
                         "current_plugin" to "{}",
-                        "job" to "{\"action\":\"start\",\"command\":\"slow command\"}",
+                        "bash" to "{\"command\":\"slow command\",\"description\":\"Run slow command in background\",\"run_in_background\":true}",
                     )
                     val toolCalls = calls.mapIndexed { index, (name, args) ->
                         "{\"index\":$index,\"id\":\"call_$index\",\"type\":\"function\",\"function\":{\"name\":\"$name\",\"arguments\":${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive(args))}}}"

@@ -149,6 +149,7 @@
     <string name="super_host_offline_banner">主设备「%1$s」当前离线，正在浏览最近记录</string>
     <string name="super_host_retry">重试</string>
     <string name="super_host_switch_action">更换主设备</string>
+    <string name="super_host_takeover_local">在本机接管</string>
     <string name="super_host_busy_title">当前主设备正在回复</string>
     <string name="super_host_busy_body">「%1$s」正在生成回复。切换主设备将中止当前回复并迁移对话与设置，是否继续？</string>
     <string name="super_host_offline_takeover_title">从最近记录接管</string>

@@ -279,7 +279,8 @@ class RelaySocket(
                 attempt = 0
                 continue
             }
-            val delayMillis = backoffSchedule[attempt.coerceAtMost(backoffSchedule.size - 1)]
+            val baseDelayMillis = backoffSchedule[attempt.coerceAtMost(backoffSchedule.size - 1)]
+            val delayMillis = jitteredBackoff(baseDelayMillis)
             attempt = (attempt + 1).coerceAtMost(backoffSchedule.size - 1)
             val wake = CompletableDeferred<Unit>()
             retryWake = wake
@@ -287,6 +288,12 @@ class RelaySocket(
             if (retryWake === wake) retryWake = null
         }
         if (_state.value != RelaySocketState.Unauthorized) _state.value = RelaySocketState.Stopped
+    }
+
+    private fun jitteredBackoff(baseMillis: Long): Long {
+        if (baseMillis <= 0L) return 0L
+        val factor = 0.75 + kotlin.random.Random.nextDouble() * 0.50
+        return (baseMillis * factor).toLong().coerceAtLeast(1L)
     }
 
     private fun shutdownClient(http: OkHttpClient) {

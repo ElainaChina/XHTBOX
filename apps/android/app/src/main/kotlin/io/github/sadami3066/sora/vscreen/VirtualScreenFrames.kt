@@ -1,5 +1,7 @@
 package io.github.sadami3066.sora.vscreen
 
+import java.nio.ByteBuffer
+
 internal const val FRAME_BLANK_ALPHA_RATIO = 0.98f
 internal const val FRAME_INCOMPLETE_ALPHA_RATIO = 0.15f
 internal const val SCREENSHOT_INPUT_GRACE_MS = 3_000L
@@ -28,6 +30,34 @@ internal fun transparentPixelRatio(
         while (x < width) {
             val offset = rowStart + x * pixelStride + 3
             if (offset < pixels.size && pixels[offset].toInt() == 0) transparent += 1
+            total += 1
+            x += stride
+        }
+        y += stride
+    }
+    return if (total == 0) 1f else transparent.toFloat() / total
+}
+
+internal fun transparentPixelRatio(
+    buffer: ByteBuffer,
+    rowStride: Int,
+    pixelStride: Int,
+    width: Int,
+    height: Int,
+    step: Int = FRAME_ALPHA_SAMPLE_STEP,
+): Float {
+    if (width <= 0 || height <= 0 || rowStride <= 0 || pixelStride < 4) return 1f
+    val stride = step.coerceAtLeast(1)
+    val limit = buffer.limit()
+    var transparent = 0
+    var total = 0
+    var y = 0
+    while (y < height) {
+        val rowStart = y * rowStride
+        var x = 0
+        while (x < width) {
+            val offset = rowStart + x * pixelStride + 3
+            if (offset < limit && buffer.get(offset).toInt() == 0) transparent += 1
             total += 1
             x += stride
         }

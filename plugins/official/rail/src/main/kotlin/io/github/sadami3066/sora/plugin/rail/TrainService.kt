@@ -431,7 +431,7 @@ internal class TrainService(private val host: PluginHost) {
                 raw = searchWire,
             )
         if (train.trainNo.isBlank() || train.fromStationNo.isBlank() || train.toStationNo.isBlank() || train.seatTypes.isBlank()) {
-            throw TrainPriceUnavailableException("车次缺少票价参数", searchWire)
+            throw TrainPriceUnavailableException(host.t("车次缺少票价参数", "Fare parameters are missing for this train"), searchWire)
         }
         val raw = RailRawLog()
         val response = try {

@@ -5,20 +5,13 @@ import io.github.sadami3066.sora.remote.RemoteAdminResult
 import io.github.sadami3066.sora.remote.RemoteControlResult
 import io.github.sadami3066.sora.remote.RemoteSessionRegistry
 import io.github.sadami3066.sora.runtime.AssistantRole
-import io.github.sadami3066.sora.runtime.BackgroundTurnStarted
 import io.github.sadami3066.sora.runtime.CompactionOutcome
 import io.github.sadami3066.sora.runtime.GoalView
 import io.github.sadami3066.sora.runtime.InputQueueKind
 import io.github.sadami3066.sora.runtime.JobSnapshot
 import io.github.sadami3066.sora.runtime.JobStatus
-import io.github.sadami3066.sora.runtime.NoticeEvent
-import io.github.sadami3066.sora.runtime.RuntimeActivity
-import io.github.sadami3066.sora.runtime.RuntimeEvent
-import io.github.sadami3066.sora.runtime.SuperRuntime
 import io.github.sadami3066.sora.runtime.ThinkingLevel
 import io.github.sadami3066.sora.runtime.ToolApprovalDecision
-import io.github.sadami3066.sora.runtime.UsageChanged
-import io.github.sadami3066.sora.runtime.WorkerProgressEvent
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
@@ -52,8 +45,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -61,7 +52,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 
 internal class SseTicketStore(
     private val ttlMs: Long = 30_000L,
@@ -94,27 +84,17 @@ internal class SseTicketStore(
     }
 }
 
-private val LOW_PRIORITY_SSE_EVENTS = setOf(
-    "text_delta",
-    "reasoning_delta",
-    "activity_changed",
-    "usage_changed",
-    "worker_progress",
-    "super_text_delta",
-    "super_reasoning_delta",
-    "super_activity_changed",
-    "super_usage_changed",
-)
-
 internal fun Route.installSseEventRoute(
-    controller: SoraController,
-    json: Json,
+    hub: SseEventHub,
     serverScope: CoroutineScope,
 ) {
     get {
+        val lastEventId = call.request.queryParameters["lastEventId"]?.trim()?.takeIf { it.isNotEmpty() }
+            ?: call.request.headers["Last-Event-ID"]?.trim()?.takeIf { it.isNotEmpty() }
         call.response.cacheControl(CacheControl.NoCache(null))
         call.response.header(HttpHeaders.Connection, "keep-alive")
         call.response.header("X-Accel-Buffering", "no")
+        hub.ensureStarted()
         call.respondBytesWriter(contentType = ContentType.Text.EventStream) {
             val controlOutbound = Channel<String>(capacity = 256, onBufferOverflow = BufferOverflow.SUSPEND)
             val deltaOutbound = Channel<String>(capacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -122,13 +102,11 @@ internal fun Route.installSseEventRoute(
                 controlOutbound.close()
                 deltaOutbound.close()
             }
-            suspend fun enqueue(eventName: String, payload: SseEventPayload) {
-                val encoded = json.encodeToString(SseEventPayload.serializer(), payload)
-                val frame = "event: $eventName\ndata: $encoded\n\n"
-                if (eventName in LOW_PRIORITY_SSE_EVENTS) {
-                    deltaOutbound.trySend(frame)
+            suspend fun enqueueFrame(frame: SseReplayFrame) {
+                if (frame.lowPriority) {
+                    deltaOutbound.trySend(frame.wireFrame)
                 } else {
-                    controlOutbound.send(frame)
+                    controlOutbound.send(frame.wireFrame)
                 }
             }
             try {
@@ -138,10 +116,58 @@ internal fun Route.installSseEventRoute(
                         closeChannels()
                         parentJob?.cancel()
                     }
-                    val collectorsReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    val replayLock = Any()
+                    var replayFinished = false
+                    var lastReplayedSeq = 0L
+                    val bufferedLive = ArrayDeque<SseReplayFrame>()
+                    val subscriberJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                        hub.liveFrames.collect { frame ->
+                            val deliverDirectly = synchronized(replayLock) {
+                                if (replayFinished) {
+                                    frame.seq > lastReplayedSeq
+                                } else {
+                                    bufferedLive.addLast(frame)
+                                    false
+                                }
+                            }
+                            if (deliverDirectly) {
+                                enqueueFrame(frame)
+                            }
+                        }
+                    }
+                    val replayOutcome = hub.replaySince(lastEventId)
+                    val initialSeq = when (replayOutcome) {
+                        is SseReplayResult.NoReplayNeeded -> replayOutcome.latestSeq
+                        is SseReplayResult.Replay -> replayOutcome.latestSeq
+                        is SseReplayResult.ResyncRequired -> replayOutcome.latestSeq
+                    }
                     val writerJob = launch {
-                        collectorsReady.await()
-                        writeStringUtf8("event: ready\ndata: {\"type\":\"ready\"}\n\n")
+                        writeStringUtf8(
+                            "event: ready\ndata: {\"type\":\"ready\",\"hostEpoch\":${hub.hostEpoch},\"seq\":$initialSeq}\n\n",
+                        )
+                        when (replayOutcome) {
+                            is SseReplayResult.NoReplayNeeded -> Unit
+                            is SseReplayResult.Replay -> {
+                                for (frame in replayOutcome.frames) {
+                                    writeStringUtf8(frame.wireFrame)
+                                }
+                            }
+                            is SseReplayResult.ResyncRequired -> {
+                                writeStringUtf8(
+                                    "event: resync_required\ndata: {\"type\":\"resync_required\",\"status\":\"${replayOutcome.reason}\"}\n\n",
+                                )
+                            }
+                        }
+                        val tailFrames = synchronized(replayLock) {
+                            lastReplayedSeq = initialSeq
+                            val drained = bufferedLive.filter { it.seq > lastReplayedSeq }
+                            bufferedLive.clear()
+                            replayFinished = true
+                            drained
+                        }
+                        for (frame in tailFrames) {
+                            writeStringUtf8(frame.wireFrame)
+                        }
                         flush()
                         while (true) {
                             val next = controlOutbound.tryReceive().getOrNull()
@@ -154,209 +180,19 @@ internal fun Route.installSseEventRoute(
                             flush()
                         }
                     }
-                    val runtimeJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.runtimeHost.events.collect { sessionEvt ->
-                            val triggerPct = controller.settingsStore.current().compactionTriggerPercent
-                            val mapped = mapRuntimeEvent(sessionEvt.sessionId, sessionEvt.event, triggerPct)
-                            if (mapped != null) {
-                                enqueue(mapped.type, mapped)
-                            }
-                        }
-                    }
-                    val passiveRemoteJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.passiveRemoteEventsFlow.collect { sessionEvt ->
-                            val triggerPct = controller.settingsStore.current().compactionTriggerPercent
-                            val mapped = mapRuntimeEvent(sessionEvt.sessionId, sessionEvt.event, triggerPct)
-                            if (mapped != null) {
-                                enqueue(mapped.type, mapped)
-                            }
-                        }
-                    }
-                    val superThreadJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.superThreadEventsFlow.collect { evt ->
-                            val triggerPct = controller.settingsStore.current().compactionTriggerPercent
-                            val mapped = mapRuntimeEvent(
-                                SuperRuntime.SUPER_THREAD_SESSION_ID,
-                                evt,
-                                triggerPct,
-                                prefix = "super_",
-                            )
-                            if (mapped != null) {
-                                enqueue(mapped.type, mapped)
-                            }
-                        }
-                    }
-                    val superQuestionJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.superQuestionChangedFlow.collect { tag ->
-                            enqueue(
-                                "questions_changed",
-                                SseEventPayload(type = "questions_changed", status = "super:$tag"),
-                            )
-                        }
-                    }
-                    val workerProgressJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.workerProgressFlow.collect { evt ->
-                            val mapped = mapWorkerProgressEvent(evt)
-                            enqueue(mapped.type, mapped)
-                        }
-                    }
-                    val questionJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.questionCenter.pending.drop(1).collect { list ->
-                            enqueue(
-                                "questions_changed",
-                                SseEventPayload(
-                                    type = "questions_changed",
-                                    status = list.size.toString(),
-                                ),
-                            )
-                        }
-                    }
-                    val approvalJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        combine(
-                            controller.toolApprovalCenter.pending,
-                            controller.superOrchestrator.pendingWorkerToolApprovals,
-                        ) { local, remote ->
-                            (local + remote).distinctBy { it.id }
-                        }.drop(1).collect { list ->
-                            enqueue(
-                                "approvals_changed",
-                                SseEventPayload(
-                                    type = "approvals_changed",
-                                    status = list.size.toString(),
-                                ),
-                            )
-                        }
-                    }
-                    val relayJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.relayDevicesChangedFlow.collect { tag ->
-                            enqueue(
-                                "devices_changed",
-                                SseEventPayload(
-                                    type = "devices_changed",
-                                    status = tag,
-                                ),
-                            )
-                        }
-                    }
-                    val superHostJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.superHostChangedFlow.collect { tag ->
-                            enqueue(
-                                "super_host_changed",
-                                SseEventPayload(
-                                    type = "super_host_changed",
-                                    status = tag,
-                                ),
-                            )
-                        }
-                    }
-                    val superStateJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.superStateChangedFlow.collect { tag ->
-                            enqueue(
-                                "super_state_changed",
-                                SseEventPayload(
-                                    type = "super_state_changed",
-                                    status = tag,
-                                ),
-                            )
-                        }
-                    }
-                    val goalJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.goalService.goals.drop(1).collect { goalsMap ->
-                            enqueue(
-                                "goal_changed",
-                                SseEventPayload(
-                                    type = "goal_changed",
-                                    status = goalsMap.size.toString(),
-                                ),
-                            )
-                        }
-                    }
-                    val jobsJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.jobRegistry.jobs.drop(1).collect { list ->
-                            enqueue(
-                                "jobs_changed",
-                                SseEventPayload(
-                                    type = "jobs_changed",
-                                    status = list.size.toString(),
-                                ),
-                            )
-                        }
-                    }
-                    val inboxJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.inboxStore.items.drop(1).collect { list ->
-                            enqueue(
-                                "inbox_changed",
-                                SseEventPayload(
-                                    type = "inbox_changed",
-                                    status = list.count { it.status == "unread" }.toString(),
-                                ),
-                            )
-                        }
-                    }
-                    val settingsJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.settingsChangedFlow.collect { tag ->
-                            enqueue(
-                                "settings_changed",
-                                SseEventPayload(
-                                    type = "settings_changed",
-                                    status = tag,
-                                ),
-                            )
-                        }
-                    }
-                    val sessionUpdatedJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.sessionUpdatedFlow.collect { sid ->
-                            enqueue(
-                                "session_updated",
-                                SseEventPayload(
-                                    type = "session_updated",
-                                    sessionId = sid,
-                                ),
-                            )
-                        }
-                    }
-                    val sessionListChangedJob = launch(start = CoroutineStart.UNDISPATCHED) {
-                        controller.sessionListChangedFlow.collect { sid ->
-                            enqueue(
-                                "session_list_changed",
-                                SseEventPayload(
-                                    type = "session_list_changed",
-                                    sessionId = sid.takeIf { it.isNotBlank() },
-                                ),
-                            )
-                        }
-                    }
                     val heartbeatJob = launch {
                         while (isActive) {
                             delay(15_000L)
                             deltaOutbound.trySend(": heartbeat\n\n")
                         }
                     }
-                    // Emit ready ONLY after all collectors are subscribed, before draining queued events.
-                    collectorsReady.complete(Unit)
                     try {
                         writerJob.join()
                     } finally {
-                        collectorsReady.cancel()
                         shutdownWatcher?.dispose()
                         closeChannels()
                         heartbeatJob.cancel()
-                        runtimeJob.cancel()
-                        passiveRemoteJob.cancel()
-                        superThreadJob.cancel()
-                        superQuestionJob.cancel()
-                        workerProgressJob.cancel()
-                        questionJob.cancel()
-                        approvalJob.cancel()
-                        relayJob.cancel()
-                        superHostJob.cancel()
-                        superStateJob.cancel()
-                        goalJob.cancel()
-                        jobsJob.cancel()
-                        inboxJob.cancel()
-                        settingsJob.cancel()
-                        sessionUpdatedJob.cancel()
-                        sessionListChangedJob.cancel()
+                        subscriberJob.cancel()
                         writerJob.cancel()
                     }
                 }
@@ -559,6 +395,13 @@ internal fun Route.installSessionRoutes(
         val pendingApprovals = controller.toolApprovalCenter.pending.value
             .filter { it.sessionId == sessionId }
             .map { it.toDto() }
+        val interruptedApprovals = controller.toolApprovalCenter.interrupted.value
+            .filter { it.sessionId == sessionId }
+            .map { it.toDto() }
+        val activeRunSnapshot = runCatching { controller.runtimeHost.liveRunSnapshot(sessionId)?.toDto() }.getOrNull()
+        val interruptedRun = controller.runtimeHost.interruptedRuns.value
+            .firstOrNull { it.sessionId == sessionId }
+            ?.toDto()
         val boundWorktree = controller.worktreeManager.findBySessionId(sessionId)
         call.respond(
             SessionDetailDto(
@@ -581,6 +424,9 @@ internal fun Route.installSessionRoutes(
                 worktreeId = boundWorktree?.id,
                 worktreeBranch = boundWorktree?.branch,
                 worktreeBaseBranch = boundWorktree?.baseBranch,
+                activeRunSnapshot = activeRunSnapshot,
+                interruptedRun = interruptedRun,
+                interruptedApprovals = interruptedApprovals,
             ),
         )
     }
@@ -930,6 +776,43 @@ internal fun Route.installSessionRoutes(
         call.respond(HealthResponse(ok = true))
     }
 
+    post("/v1/sessions/{sessionId}/resume-interrupted") {
+        val sessionId = call.parameters["sessionId"].orEmpty()
+        if (sessionId.isBlank()) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Missing sessionId"))
+            return@post
+        }
+        if (!ensureSessionOpen(controller, sessionId)) {
+            call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Session not found: $sessionId"))
+            return@post
+        }
+        if (sessionId in controller.runtimeHost.busySessionIds.value) {
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse("Agent session is busy"))
+            return@post
+        }
+        controller.toolApprovalCenter.dismissInterrupted(sessionId)
+        controller.scope.launch {
+            runCatching { controller.runtimeHost.resumeInterruptedRun(sessionId) }
+                .onFailure { err ->
+                    if (err !is CancellationException) {
+                        controller.emitSessionError(sessionId, err.message ?: "Failed to resume interrupted task")
+                    }
+                }
+        }
+        call.respond(HttpStatusCode.Accepted, HealthResponse(ok = true))
+    }
+
+    post("/v1/sessions/{sessionId}/dismiss-interrupted") {
+        val sessionId = call.parameters["sessionId"].orEmpty()
+        if (sessionId.isBlank()) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Missing sessionId"))
+            return@post
+        }
+        controller.runtimeHost.dismissInterruptedRun(sessionId)
+        controller.toolApprovalCenter.dismissInterrupted(sessionId)
+        call.respond(HealthResponse(ok = true))
+    }
+
     // ── Tool Approvals ───────────────────────────────────────────────────────
     get("/v1/approvals") {
         val sessionFilter = call.request.queryParameters["sessionId"]?.trim()?.takeIf { it.isNotEmpty() }
@@ -974,7 +857,32 @@ internal fun Route.installSessionRoutes(
                     return@post
                 }
             } else {
-                false
+                val interrupted = controller.toolApprovalCenter.resolveInterrupted(approvalId, decision)
+                if (interrupted != null) {
+                    if (decision != ToolApprovalDecision.DENY) {
+                        val sid = interrupted.sessionId
+                        controller.scope.launch {
+                            if (ensureSessionOpen(controller, sid) && sid !in controller.runtimeHost.busySessionIds.value) {
+                                runCatching {
+                                    val resumed = controller.runtimeHost.resumeInterruptedRun(sid)
+                                    if (!resumed) {
+                                        controller.runtimeHost.send(
+                                            sid,
+                                            "Approval was granted for `${interrupted.toolName}`. Please check the current workspace state and continue.",
+                                        )
+                                    }
+                                }.onFailure { err ->
+                                    if (err !is CancellationException) {
+                                        controller.emitSessionError(sid, err.message ?: "Failed to resume after approval")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    true
+                } else {
+                    false
+                }
             }
         }
         if (!resolved) {
@@ -993,6 +901,11 @@ internal fun Route.installSessionRoutes(
 
     post("/v1/sessions/{sessionId}/goal") {
         val sessionId = call.parameters["sessionId"].orEmpty().trim()
+        val sessionCwd = controller.runtimeHost.sessionCwd(sessionId)
+        if (sessionCwd != null && controller.isRemoteCwd(sessionCwd)) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Goal mode is not supported for remote bots"))
+            return@post
+        }
         val req = call.receive<CreateGoalRequest>()
         val objective = req.objective.trim()
         if (sessionId.isEmpty() || objective.isEmpty()) {
@@ -1015,8 +928,26 @@ internal fun Route.installSessionRoutes(
 
     post("/v1/sessions/{sessionId}/goal/resume") {
         val sessionId = call.parameters["sessionId"].orEmpty().trim()
-        val updated = controller.goalService.resume(sessionId)
-        call.respond(GoalResponse(goal = updated?.toDto()))
+        val sessionCwd = controller.runtimeHost.sessionCwd(sessionId)
+        if (sessionCwd != null && controller.isRemoteCwd(sessionCwd)) {
+            call.respond(HttpStatusCode.BadRequest, ApiErrorResponse("Goal mode is not supported for remote bots"))
+            return@post
+        }
+        val req = runCatching { call.receive<ResumeGoalRequest>() }.getOrNull()
+        val updated = controller.runtimeHost.resumeGoalAndRun(sessionId, req?.extraRounds)
+        if (updated == null) {
+            val current = controller.goalService.goals.value[sessionId]?.goal
+            val reason = when {
+                current == null -> "No goal exists for this session"
+                current.phase == io.github.sadami3066.sora.runtime.GoalPhase.COMPLETE -> "Goal is already complete"
+                current.maxRounds > 0 && current.roundsStarted >= current.maxRounds ->
+                    "Goal has reached its round limit (${current.roundsStarted}/${current.maxRounds}). Extend rounds to continue."
+                else -> "Goal is already active"
+            }
+            call.respond(HttpStatusCode.Conflict, ApiErrorResponse(reason))
+            return@post
+        }
+        call.respond(GoalResponse(goal = updated.toDto()))
     }
 
     delete("/v1/sessions/{sessionId}/goal") {
@@ -1051,6 +982,7 @@ internal fun Route.installSessionRoutes(
                     status = read.status.name.lowercase(),
                     exitCode = read.exitCode,
                     truncated = read.dropped,
+                    logPath = read.logPath,
                 ),
             )
         } catch (err: IllegalArgumentException) {
@@ -1202,6 +1134,7 @@ private fun JobSnapshot.toDto(): JobSnapshotDto = JobSnapshotDto(
     exitCode = exitCode,
     detail = detail,
     outputBytes = outputBytes,
+    logPath = logPath,
 )
 
 private suspend fun findLocalOrRemoteBot(
@@ -1236,179 +1169,4 @@ private suspend fun ensureSessionOpen(controller: SoraController, sessionId: Str
         }.isSuccess
     }
     return false
-}
-
-private fun mapWorkerProgressEvent(event: WorkerProgressEvent): SseEventPayload = when (event) {
-    is WorkerProgressEvent.StatusChanged -> SseEventPayload(
-        type = "worker_progress",
-        workerId = event.workerId,
-        status = event.status.name.lowercase(),
-        text = event.activeStepText,
-    )
-    is WorkerProgressEvent.StepUpdated -> SseEventPayload(
-        type = "worker_progress",
-        workerId = event.workerId,
-        callId = event.step.callId,
-        toolName = event.step.toolName,
-        status = event.step.status.name.lowercase(),
-        output = event.step.outputPreview,
-        isError = event.step.isError,
-    )
-    is WorkerProgressEvent.ApprovalRequested -> SseEventPayload(
-        type = "worker_approval",
-        workerId = event.workerId,
-        sessionId = event.question.sessionId,
-        status = "requested",
-        text = event.question.requestId,
-    )
-    is WorkerProgressEvent.ApprovalResolved -> SseEventPayload(
-        type = "worker_approval",
-        workerId = event.workerId,
-        status = "resolved",
-        text = event.requestId,
-    )
-}
-
-private fun mapRuntimeEvent(
-    sessionId: String,
-    event: RuntimeEvent,
-    compactionTriggerPercent: Int = 80,
-    prefix: String = "",
-): SseEventPayload? = when (event) {
-    is RuntimeEvent.RunStarted -> SseEventPayload(
-        type = "${prefix}run_started",
-        sessionId = sessionId,
-        runId = event.runId,
-        text = event.prompt,
-    )
-    is RuntimeEvent.ActivityChanged -> SseEventPayload(
-        type = "${prefix}activity_changed",
-        sessionId = sessionId,
-        runId = event.runId,
-        activity = when (val a = event.activity) {
-            null -> null
-            RuntimeActivity.Thinking -> "thinking"
-            is RuntimeActivity.Retrying -> "retrying:${a.attempt}"
-            RuntimeActivity.Compacting -> "compacting"
-            RuntimeActivity.CompactionFailed -> "compaction_failed"
-            is RuntimeActivity.RunningTool -> "tool:${a.name}"
-        },
-    )
-    is RuntimeEvent.TextDelta -> SseEventPayload(
-        type = "${prefix}text_delta",
-        sessionId = sessionId,
-        runId = event.runId,
-        text = event.text,
-    )
-    is RuntimeEvent.ReasoningDelta -> SseEventPayload(
-        type = "${prefix}reasoning_delta",
-        sessionId = sessionId,
-        runId = event.runId,
-        text = event.text,
-    )
-    is RuntimeEvent.ToolCallStarted -> SseEventPayload(
-        type = "${prefix}tool_call_started",
-        sessionId = sessionId,
-        runId = event.runId,
-        callId = event.callId,
-        toolName = event.name,
-    )
-    is RuntimeEvent.ToolStarted -> SseEventPayload(
-        type = "${prefix}tool_started",
-        sessionId = sessionId,
-        runId = event.runId,
-        callId = event.callId,
-        toolName = event.name,
-        arguments = event.arguments,
-    )
-    is RuntimeEvent.ToolFinished -> SseEventPayload(
-        type = "${prefix}tool_finished",
-        sessionId = sessionId,
-        runId = event.runId,
-        callId = event.callId,
-        toolName = event.name,
-        output = event.result,
-        isError = event.isError,
-        durationMs = event.durationMs,
-    )
-    is RuntimeEvent.RunFinished -> SseEventPayload(
-        type = "${prefix}run_finished",
-        sessionId = sessionId,
-        runId = event.runId,
-        text = event.text,
-        status = event.status.name.lowercase(),
-    )
-    is RuntimeEvent.RunFailed -> SseEventPayload(
-        type = "${prefix}run_failed",
-        sessionId = sessionId,
-        runId = event.runId,
-        text = event.message,
-    )
-    is RuntimeEvent.PluginCustomMessage -> SseEventPayload(
-        type = "${prefix}custom_card",
-        sessionId = sessionId,
-        runId = event.runId,
-        customType = event.customType,
-        payload = event.payload,
-        text = event.text,
-    )
-    is RuntimeEvent.QueueChanged -> SseEventPayload(
-        type = "${prefix}queue_changed",
-        sessionId = sessionId,
-        runId = event.runId,
-        steering = event.steering,
-        followUp = event.followUp,
-    )
-    is RuntimeEvent.QueuedInputsDropped -> SseEventPayload(
-        type = "${prefix}queue_dropped",
-        sessionId = sessionId,
-        runId = event.runId,
-        followUp = event.texts,
-    )
-    is RuntimeEvent.UserInputAdmitted -> SseEventPayload(
-        type = "${prefix}user_input_admitted",
-        sessionId = sessionId,
-        runId = event.runId,
-        text = event.text,
-    )
-    is RuntimeEvent.TurnInjected -> SseEventPayload(
-        type = "${prefix}turn_injected",
-        sessionId = sessionId,
-        runId = event.runId,
-        text = event.text,
-    )
-    is RuntimeEvent.SessionRemoved -> SseEventPayload(
-        type = "${prefix}session_removed",
-        sessionId = sessionId,
-    )
-    is RuntimeEvent.SessionArchived -> SseEventPayload(
-        type = "${prefix}session_archived",
-        sessionId = sessionId,
-        archived = event.archived,
-    )
-    is RuntimeEvent.SessionListChanged -> SseEventPayload(
-        type = "${prefix}session_list_changed",
-        sessionId = sessionId,
-    )
-    is RuntimeEvent.CapabilitiesChanged -> SseEventPayload(
-        type = "${prefix}capabilities_changed",
-        sessionId = sessionId,
-        runId = event.runId,
-    )
-    is UsageChanged -> SseEventPayload(
-        type = "${prefix}usage_changed",
-        sessionId = sessionId,
-        runId = event.runId,
-        usage = event.usage.toDto(compactionTriggerPercent),
-    )
-    is NoticeEvent -> SseEventPayload(
-        type = "${prefix}notice",
-        sessionId = sessionId,
-        runId = event.runId,
-    )
-    is BackgroundTurnStarted -> SseEventPayload(
-        type = "${prefix}run_started",
-        sessionId = sessionId,
-        runId = event.runId,
-    )
 }

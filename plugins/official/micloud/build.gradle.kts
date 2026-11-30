@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.sadami3066.sora.plugin.micloud"
         minSdk = 29
         targetSdk = 36
-        versionCode = 18
-        versionName = "2.7.5"
+        versionCode = 19
+        versionName = "0.1.0"
     }
 
     compileOptions {

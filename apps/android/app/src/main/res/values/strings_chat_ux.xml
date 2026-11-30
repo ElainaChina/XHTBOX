@@ -8,7 +8,10 @@
     <string name="assistant_process_calling_tool">正在调用工具</string>
     <string name="assistant_process_replying">正在回复</string>
     <string name="assistant_ux_queue_remove">撤回</string>
-    <string name="assistant_ux_queue_send">直接发送</string>
+    <string name="assistant_ux_queue_send">改为插话</string>
+    <string name="assistant_ux_queue_steer_hint">将在当前步骤后插话</string>
+    <string name="assistant_ux_queue_follow_up_hint">本轮结束后发送</string>
+    <string name="assistant_send_queue">排队</string>
     <string name="chat_message_copy">复制</string>
     <string name="chat_message_share">分享</string>
     <string name="chat_message_share_failed">无法分享</string>

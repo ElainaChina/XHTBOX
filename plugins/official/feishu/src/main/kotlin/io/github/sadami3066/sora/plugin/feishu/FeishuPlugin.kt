@@ -88,28 +88,51 @@ class FeishuPlugin : SoraPlugin {
 
     private fun promptBody(host: PluginHost): String {
         val linuxAvailable = runCatching { host.linux().available }.getOrDefault(false)
-        if (!linuxAvailable) {
-            return "飞书插件当前不可用：需要 arm64 设备并已安装、启用 Linux 运行环境。"
-        }
-        val snapshot = runtime.currentSnapshot()
-        if (snapshot == null) {
-            return "飞书插件状态尚未加载完成。"
-        }
-        val version = snapshot.installedVersion
-        if (version == null) {
-            return "飞书 CLI 尚未安装。"
-        }
-        if (!snapshot.connected) {
-            return "飞书 CLI 已安装（v$version），但尚未连接。"
-        }
-        val account = snapshot.account?.takeIf { it.isNotBlank() } ?: "当前账号"
-        return "飞书插件已连接为 $account。命令用法见 sora-feishu 技能；读取类命令直接执行，" +
-            "命令输出 JSON，自己读字段回答，不要把原始 JSON 贴给用户；发送、修改、删除前先确认。"
+        return feishuPromptBody(linuxAvailable, runtime.currentSnapshot()) { zh, en -> host.t(zh, en) }
     }
 
     private fun downloadDirectory(host: PluginHost): String {
         val workspace = runCatching { host.files().workspaceDir }.getOrNull()
         val base = workspace?.takeIf { it.isNotBlank() }?.let(::File) ?: host.dataDir
         return File(base, "tmp").absolutePath
+    }
+}
+
+internal fun feishuPromptBody(
+    linuxAvailable: Boolean,
+    snapshot: FeishuSnapshot?,
+    text: (zh: String, en: String) -> String,
+): String = when {
+    !linuxAvailable -> text(
+        "飞书插件当前不可用：需要 arm64 设备并已安装、启用 Linux 运行环境。",
+        "Feishu is unavailable: an arm64 device with the Linux environment installed and enabled is required.",
+    )
+
+    snapshot == null -> text(
+        "飞书插件状态尚未加载完成。",
+        "The Feishu plugin status is still loading.",
+    )
+
+    snapshot.installedVersion == null -> text(
+        "飞书组件尚未安装，需要用户在插件页安装。",
+        "The Feishu component isn't installed; the user needs to install it on the plugin page.",
+    )
+
+    !snapshot.connected -> text(
+        "飞书组件已安装（v${snapshot.installedVersion}），但尚未连接，需要用户在插件页登录。",
+        "The Feishu component (v${snapshot.installedVersion}) is installed but not connected; " +
+            "the user needs to sign in on the plugin page.",
+    )
+
+    else -> {
+        val account = snapshot.account?.takeIf { it.isNotBlank() }
+        val who = account ?: text("当前账号", "the current account")
+        text(
+            "飞书插件已连接为 $who。命令用法见 sora-feishu 技能；读取类命令直接执行，命令输出 JSON，" +
+                "自己读字段回答，不要把原始 JSON 贴给用户；发送、修改、删除前先确认。",
+            "Feishu is connected as $who. See the sora-feishu skill for command usage; run read-only commands " +
+                "directly, read the JSON fields yourself and never paste raw JSON to the user; " +
+                "confirm before sending, updating or deleting.",
+        )
     }
 }

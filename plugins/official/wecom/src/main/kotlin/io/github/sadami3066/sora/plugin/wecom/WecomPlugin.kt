@@ -69,7 +69,11 @@ class WecomPlugin : SoraPlugin {
     }
 
     override fun promptSections(host: PluginHost): List<PromptSection> = listOf(
-        promptSection(SECTION_ID, lastStatus?.let(::promptBody) ?: host.text(WecomTexts.statusLoading)),
+        promptSection(
+            SECTION_ID,
+            lastStatus?.let { status -> wecomPromptBody(status) { zh, en -> host.t(zh, en) } }
+                ?: host.text(WecomTexts.statusLoading),
+        ),
     )
 
     override fun ui(host: PluginHost): PluginUiContributions = object : PluginUiContributions {
@@ -87,17 +91,6 @@ class WecomPlugin : SoraPlugin {
 
     private fun linuxAvailable(host: PluginHost): Boolean =
         runCatching { host.linux().available }.getOrDefault(false)
-
-    private fun promptBody(status: WecomStatus): String = if (status.authorized) {
-        buildString {
-            append("企业微信插件已连接")
-            status.botId?.let { append("（Bot ID：$it）") }
-            appendLine("。每条 wecom-cli 命令输出 JSON，读取字段作答；先给结论与下一步，不贴原始 JSON。发送、修改、删除前先 --dry-run 预览。")
-        }
-    } else {
-        val label = if (status.installed) "企业微信未连接" else "企业微信 CLI 未安装"
-        "企业微信插件当前不可用或未连接：$label。"
-    }
 
     private companion object {
         const val SKILL_ID = WECOM_SKILL_ID
@@ -137,3 +130,31 @@ class WecomPlugin : SoraPlugin {
 }
 
 internal const val WECOM_SKILL_ID = "sora-wecom"
+
+internal fun wecomPromptBody(
+    status: WecomStatus,
+    text: (zh: String, en: String) -> String,
+): String = if (status.authorized) {
+    val botId = status.botId?.takeIf { it.isNotBlank() }
+    val botZh = botId?.let { "（Bot ID：$it）" }.orEmpty()
+    val botEn = botId?.let { " (Bot ID: $it)" }.orEmpty()
+    text(
+        "企业微信插件已连接$botZh。每条 wecom-cli 命令输出 JSON，读取字段作答；先给结论与下一步，不贴原始 JSON。" +
+            "发送、修改、删除前先确认，支持时用 --dry-run 预览。",
+        "The WeCom plugin is connected$botEn. Each wecom-cli command returns JSON; read the fields you need, " +
+            "lead with the result and next step, and don't paste raw JSON. Confirm before sending, updating or " +
+            "deleting, and preview with --dry-run when supported.",
+    )
+} else {
+    if (status.installed) {
+        text(
+            "企业微信插件已安装，但尚未连接；需要用户在插件页扫码授权。",
+            "The WeCom plugin is installed but not connected; the user needs to scan and authorize on the plugin page.",
+        )
+    } else {
+        text(
+            "企业微信插件当前不可用：组件尚未安装，需要用户在插件页安装。",
+            "The WeCom plugin is unavailable: the component isn't installed; the user needs to install it on the plugin page.",
+        )
+    }
+}

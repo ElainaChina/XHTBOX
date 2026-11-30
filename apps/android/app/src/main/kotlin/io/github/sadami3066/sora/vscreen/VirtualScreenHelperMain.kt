@@ -89,10 +89,14 @@ private class HelperServer(private val port: Int, private val nonce: String) {
     private var writerThread: Thread? = null
     private var lastFrameDropLogAt = 0L
     private var systemContext: Context? = null
+    private val audioMuter = VirtualScreenAudioMuter(execOutput = ::execWithOutput)
     @Volatile
     private var running = true
 
     fun run(): Int {
+        audioMuter.restoreStaleFromDisk()
+        val shutdownHook = Thread({ audioMuter.restoreAll() }, "vscreen-audio-restore")
+        runCatching { Runtime.getRuntime().addShutdownHook(shutdownHook) }
         val client = connectToApp() ?: run {
             Log.e(TAG, "timed out connecting to the app at 127.0.0.1:$port")
             println("VSH_EXIT pid=${Process.myPid()} reason=connect_timeout")
@@ -246,10 +250,19 @@ private class HelperServer(private val port: Int, private val nonce: String) {
         if (packageName.isEmpty()) throw IllegalArgumentException("Missing packageName")
         val conflict = occupancyConflict(packageName, display.displayId)
         if (conflict != null) throw IllegalStateException(conflict)
+        audioMuter.mutePackage(packageName)
         display.noteLaunch()
-        launchOnDisplay(packageName, display.displayId)
+        try {
+            launchOnDisplay(packageName, display.displayId)
+        } catch (t: Throwable) {
+            audioMuter.unmutePackage(packageName)
+            throw t
+        }
         val taskDisplayId = taskDisplayOf(packageName)
         val landedOnMain = taskDisplayId == Display.DEFAULT_DISPLAY
+        if (landedOnMain) {
+            audioMuter.unmutePackage(packageName)
+        }
         if (taskDisplayId != display.displayId) {
             Log.w(TAG, "$packageName did not land on the virtual screen: taskDisplayId=$taskDisplayId, displayId=${display.displayId}")
         }
@@ -572,6 +585,27 @@ private class HelperServer(private val port: Int, private val nonce: String) {
             .invoke(null)
     }
 
+    private fun execWithOutput(command: Array<String>): Pair<Int, String> {
+        val process = try {
+            ProcessBuilder(*command).redirectErrorStream(true).start()
+        } catch (t: Throwable) {
+            Log.w(TAG, "failed to start ${command.firstOrNull()}", t)
+            return -1 to ""
+        }
+        return try {
+            val out = runCatching { process.inputStream.bufferedReader().readText() }.getOrDefault("")
+            if (!process.waitFor(EXEC_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                -1 to out
+            } else {
+                process.exitValue() to out
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "failed to wait for ${command.firstOrNull()}", t)
+            -1 to ""
+        }
+    }
+
     private fun exec(vararg command: String): Int {
         val process = try {
             ProcessBuilder(*command).redirectErrorStream(true).start()
@@ -705,10 +739,13 @@ private class HelperServer(private val port: Int, private val nonce: String) {
     private fun enqueueFrame(frame: VirtualScreenFrame): Boolean {
         if (!running) return false
         if (frameQueue.offer(frame)) return true
+        // Drop the oldest queued frame so the floating preview always renders the freshest screen state.
+        frameQueue.poll()
+        if (frameQueue.offer(frame)) return true
         val now = SystemClock.uptimeMillis()
         if (now - lastFrameDropLogAt >= FRAME_DROP_LOG_INTERVAL_MS) {
             lastFrameDropLogAt = now
-            Log.w(TAG, "preview frame backlog; dropping the new frame")
+            Log.w(TAG, "preview frame backlog; dropping stale frame")
         }
         return true
     }
@@ -735,19 +772,11 @@ private class HelperServer(private val port: Int, private val nonce: String) {
         frameQueue.clear()
         session?.release()
         session = null
+        audioMuter.restoreAll()
         runCatching { socket?.close() }
     }
 
     private class TaskEntry(val displayId: Int, val visible: Boolean)
-
-    private class FrameSnapshot(
-        val width: Int,
-        val height: Int,
-        val rowStride: Int,
-        val pixelStride: Int,
-        val pixels: ByteArray,
-        val transparentRatio: Float,
-    )
 
     private class ShellContext(base: Context) : ContextWrapper(base) {
         override fun getPackageName(): String = SHELL_PACKAGE
@@ -776,12 +805,15 @@ private class HelperServer(private val port: Int, private val nonce: String) {
         private val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
         private val imageLock = Any()
         private var display: VirtualDisplay? = null
-        private var snapshot: FrameSnapshot? = null
+        private var snapshotWidth = 0
+        private var snapshotHeight = 0
+        private var snapshotTransparentRatio: Float? = null
         private var snapshotAtUptime = 0L
         private var lastInputAtUptime = 0L
         private var lastLaunchAtUptime = 0L
         private var frameBuffer: Bitmap? = null
         private var previewBuffer: Bitmap? = null
+        private val jpegOut = ByteArrayOutputStream(64 * 1024)
 
         val displayId: Int
             get() = display?.display?.displayId ?: -1
@@ -814,46 +846,37 @@ private class HelperServer(private val port: Int, private val nonce: String) {
         }
 
         fun streamJpeg(targetWidth: Int): ByteArray? {
-            val image = tryAcquire() ?: return null
-            return try {
-                cacheSnapshot(image)
-                encodeJpeg(image, targetWidth)
-            } finally {
-                image.close()
+            val previewCopy = synchronized(imageLock) {
+                val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return null
+                try {
+                    val frame = updateFrameBufferLocked(image)
+                    val outWidth = targetWidth.coerceAtMost(image.width).coerceAtLeast(1)
+                    val outHeight = (image.height * outWidth / image.width).coerceAtLeast(1)
+                    val preview = previewBuffer?.takeIf { it.width == outWidth && it.height == outHeight }
+                        ?: Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888).also {
+                            previewBuffer?.recycle()
+                            previewBuffer = it
+                        }
+                    preview.eraseColor(Color.TRANSPARENT)
+                    Canvas(preview).drawBitmap(
+                        frame,
+                        Rect(0, 0, image.width, image.height),
+                        Rect(0, 0, outWidth, outHeight),
+                        SCALE_PAINT,
+                    )
+                    jpegOut.reset()
+                    preview.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, jpegOut)
+                    jpegOut.toByteArray()
+                } finally {
+                    image.close()
+                }
             }
-        }
-
-        private fun encodeJpeg(image: Image, maxWidth: Int): ByteArray {
-            val plane = image.planes[0]
-            val paddedWidth = plane.rowStride / plane.pixelStride
-            val frame = frameBuffer?.takeIf { it.width == paddedWidth && it.height == image.height }
-                ?: Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888).also {
-                    frameBuffer?.recycle()
-                    frameBuffer = it
-                }
-            frame.copyPixelsFromBuffer(plane.buffer.rewind())
-            val targetWidth = maxWidth.coerceAtMost(image.width).coerceAtLeast(1)
-            val targetHeight = (image.height * targetWidth / image.width).coerceAtLeast(1)
-            val preview = previewBuffer?.takeIf { it.width == targetWidth && it.height == targetHeight }
-                ?: Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888).also {
-                    previewBuffer?.recycle()
-                    previewBuffer = it
-                }
-            preview.eraseColor(Color.TRANSPARENT)
-            Canvas(preview).drawBitmap(
-                frame,
-                Rect(0, 0, image.width, image.height),
-                Rect(0, 0, targetWidth, targetHeight),
-                SCALE_PAINT,
-            )
-            val out = ByteArrayOutputStream()
-            preview.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            return out.toByteArray()
+            return previewCopy
         }
 
         fun screenshotPng(): ByteArray {
             val startedAt = SystemClock.uptimeMillis()
-            val initialRatio = synchronized(imageLock) { snapshot?.transparentRatio }
+            val initialRatio = synchronized(imageLock) { snapshotTransparentRatio }
             val wait = screenshotWait(
                 nowMs = startedAt,
                 lastInputAtMs = lastInputAtUptime,
@@ -863,20 +886,26 @@ private class HelperServer(private val port: Int, private val nonce: String) {
             val deadline = startedAt + wait.timeoutMs
             val neededAfter = if (wait == ScreenshotWait.SETTLE) lastInputAtUptime else startedAt
             while (true) {
-                acquireLatestFrame()
-                val current = synchronized(imageLock) { snapshot }
+                acquireLatestIntoBuffer()
+                val ratio = synchronized(imageLock) { snapshotTransparentRatio }
                 val capturedAt = synchronized(imageLock) { snapshotAtUptime }
                 val satisfied = when (wait) {
                     ScreenshotWait.NONE -> true
                     ScreenshotWait.SETTLE -> capturedAt >= neededAfter
-                    ScreenshotWait.CONTENT -> current != null && frameIsComplete(current.transparentRatio)
+                    ScreenshotWait.CONTENT -> ratio != null && frameIsComplete(ratio)
                 }
                 if (satisfied || SystemClock.uptimeMillis() >= deadline) break
                 Thread.sleep(SCREENSHOT_POLL_MS)
             }
-            val frame = synchronized(imageLock) { snapshot } ?: throw IllegalStateException(missingFrameMessage())
-            if (frameIsBlank(frame.transparentRatio)) throw IllegalStateException(blankFrameMessage())
-            val bitmap = bitmapFromSnapshot(frame)
+            val bitmap = synchronized(imageLock) {
+                val ratio = snapshotTransparentRatio ?: throw IllegalStateException(missingFrameMessage())
+                if (frameIsBlank(ratio)) throw IllegalStateException(blankFrameMessage())
+                val frame = frameBuffer?.takeUnless { it.isRecycled }
+                    ?: throw IllegalStateException(missingFrameMessage())
+                val w = snapshotWidth.coerceIn(1, frame.width)
+                val h = snapshotHeight.coerceIn(1, frame.height)
+                Bitmap.createBitmap(frame, 0, 0, w, h)
+            }
             return try {
                 encodePng(bitmap)
             } finally {
@@ -884,51 +913,40 @@ private class HelperServer(private val port: Int, private val nonce: String) {
             }
         }
 
-        private fun acquireLatestFrame(): FrameSnapshot? {
-            val image = tryAcquire() ?: return null
-            return try {
-                cacheSnapshot(image)
+        private fun acquireLatestIntoBuffer(): Boolean = synchronized(imageLock) {
+            val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return@synchronized false
+            try {
+                updateFrameBufferLocked(image)
+                true
             } finally {
                 image.close()
             }
         }
 
-        private fun cacheSnapshot(image: Image): FrameSnapshot {
+        private fun updateFrameBufferLocked(image: Image): Bitmap {
             val plane = image.planes[0]
             val buffer = plane.buffer
-            val bytes = ByteArray(buffer.remaining())
-            buffer.get(bytes)
             buffer.rewind()
-            val now = SystemClock.uptimeMillis()
-            val frame = FrameSnapshot(
-                width = image.width,
-                height = image.height,
+            val transparentRatio = transparentPixelRatio(
+                buffer = buffer,
                 rowStride = plane.rowStride,
                 pixelStride = plane.pixelStride,
-                pixels = bytes,
-                transparentRatio = transparentPixelRatio(
-                    pixels = bytes,
-                    rowStride = plane.rowStride,
-                    pixelStride = plane.pixelStride,
-                    width = image.width,
-                    height = image.height,
-                ),
+                width = image.width,
+                height = image.height,
             )
-            synchronized(imageLock) {
-                snapshot = frame
-                snapshotAtUptime = now
-            }
+            buffer.rewind()
+            val paddedWidth = plane.rowStride / plane.pixelStride
+            val frame = frameBuffer?.takeIf { !it.isRecycled && it.width == paddedWidth && it.height == image.height }
+                ?: Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888).also {
+                    frameBuffer?.recycle()
+                    frameBuffer = it
+                }
+            frame.copyPixelsFromBuffer(buffer)
+            snapshotWidth = image.width
+            snapshotHeight = image.height
+            snapshotTransparentRatio = transparentRatio
+            snapshotAtUptime = SystemClock.uptimeMillis()
             return frame
-        }
-
-        private fun bitmapFromSnapshot(value: FrameSnapshot): Bitmap {
-            val paddedWidth = value.rowStride / value.pixelStride
-            val padded = Bitmap.createBitmap(paddedWidth, value.height, Bitmap.Config.ARGB_8888)
-            padded.copyPixelsFromBuffer(ByteBuffer.wrap(value.pixels))
-            if (paddedWidth == value.width) return padded
-            val cropped = Bitmap.createBitmap(padded, 0, 0, value.width, value.height)
-            padded.recycle()
-            return cropped
         }
 
         private fun encodePng(bitmap: Bitmap): ByteArray {
@@ -940,16 +958,16 @@ private class HelperServer(private val port: Int, private val nonce: String) {
         fun release() {
             runCatching { display?.release() }
             display = null
-            runCatching { reader.close() }
-            frameBuffer?.recycle()
-            frameBuffer = null
-            previewBuffer?.recycle()
-            previewBuffer = null
-            synchronized(imageLock) { snapshot = null }
-        }
-
-        private fun tryAcquire(): Image? = synchronized(imageLock) {
-            runCatching { reader.acquireLatestImage() }.getOrNull()
+            synchronized(imageLock) {
+                runCatching { reader.close() }
+                frameBuffer?.recycle()
+                frameBuffer = null
+                previewBuffer?.recycle()
+                previewBuffer = null
+                snapshotTransparentRatio = null
+                snapshotWidth = 0
+                snapshotHeight = 0
+            }
         }
 
         private fun displayFlags(): Int {
@@ -973,7 +991,7 @@ private class HelperServer(private val port: Int, private val nonce: String) {
 
         private companion object {
             const val DISPLAY_NAME = "sora-vscreen"
-            const val JPEG_QUALITY = 70
+            const val JPEG_QUALITY = 85
             const val DISPLAY_IME_POLICY_LOCAL = 0
             const val FLAG_PUBLIC = 1 shl 0
             const val FLAG_OWN_CONTENT_ONLY = 1 shl 3
@@ -995,9 +1013,9 @@ private class HelperServer(private val port: Int, private val nonce: String) {
         const val INVALID_TASK_DISPLAY = -1
         const val TASK_DISPLAY_RETRIES = 3
         const val TASK_DISPLAY_RETRY_MS = 120L
-        const val FRAME_INTERVAL_MS = 200L
+        const val FRAME_INTERVAL_MS = 42L
         const val FRAME_QUEUE_CAPACITY = 2
-        const val FRAME_WRITE_POLL_MS = 200L
+        const val FRAME_WRITE_POLL_MS = 100L
         const val FRAME_DROP_LOG_INTERVAL_MS = 5000L
         const val FRAME_THREAD_JOIN_MS = 1000L
         const val EXEC_TIMEOUT_SECONDS = 10L

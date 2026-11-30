@@ -25,13 +25,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 enum class RelayLiveState {
@@ -299,6 +302,8 @@ class RelayLive(
         }
     }
 
+    fun isRemoteControlledSession(sessionId: String): Boolean = server.isRemoteControlledSession(sessionId)
+
     fun refreshBots() {
         if (!started || account == null) return
         scope.launch { reconcile() }
@@ -464,6 +469,37 @@ class RelayLive(
         timeoutMillis: Long = CALL_TIMEOUT_MILLIS,
         onRouteId: (String) -> Unit = {},
     ): RemoteCallOutcome {
+        val hasIdempotencyKey = (params["clientRequestId"] as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true
+        val first = executeCallOnce(to, method, params, timeoutMillis, onRouteId)
+        if (!hasIdempotencyKey || first !is RemoteCallOutcome.Failed) {
+            return first
+        }
+        val retryableCode = first.error.code == RemoteCallCodes.NOT_CONNECTED ||
+            first.error.code == RemoteCallCodes.DISCONNECTED
+        if (!retryableCode || !started || account == null) {
+            return first
+        }
+        val reconnected = withTimeoutOrNull(IDEMPOTENT_RECONNECT_WAIT_MILLIS) {
+            _state.first { state ->
+                state == RelayLiveState.Online ||
+                    !started ||
+                    state == RelayLiveState.Unauthorized ||
+                    state == RelayLiveState.Disabled
+            }
+        }
+        if (reconnected != RelayLiveState.Online) {
+            return first
+        }
+        return executeCallOnce(to, method, params, timeoutMillis, onRouteId)
+    }
+
+    private suspend fun executeCallOnce(
+        to: String,
+        method: String,
+        params: JsonObject,
+        timeoutMillis: Long,
+        onRouteId: (String) -> Unit,
+    ): RemoteCallOutcome {
         if (socket.state.value != RelaySocketState.Online) {
             val error = RemoteCallError(RemoteCallCodes.NOT_CONNECTED, "relay is not connected")
             _lastCallError.value = error
@@ -616,6 +652,7 @@ class RelayLive(
                 policy.effectiveBrowserTools(defaultEnabled = true),
             memoryScope = policy.effectiveMemoryScope().wire,
             memoryDispatch = policy.effectiveMemoryDispatch(isHome = workspace.isHome),
+            disabledBaseTools = policy.disabledBaseTools.sorted(),
         )
     }
 
@@ -850,6 +887,7 @@ class RelayLive(
 
     private companion object {
         private const val CALL_TIMEOUT_MILLIS = 15_000L
+        private const val IDEMPOTENT_RECONNECT_WAIT_MILLIS = 20_000L
         private const val REMOTE_EVENT_BUFFER = 2_048
         private const val SYNC_EVENT_BUFFER = 256
         private const val CAPABILITY_BOT_SESSIONS = "bot-sessions"

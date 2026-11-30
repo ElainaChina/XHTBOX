@@ -112,7 +112,7 @@ export class MockHostClient extends HostClient {
       this.data.superHost.status = {
         mode: "local_host",
         hostDeviceId: MOCK_SELF_DEVICE_ID,
-        hostDeviceName: "Whywood",
+        hostDeviceName: "Studio",
         hostPlatform: "linux",
         epoch: this.data.superHost.status.epoch + 1,
         hostOnline: true,
@@ -269,7 +269,7 @@ export class MockHostClient extends HostClient {
     const created: HostBotDto = {
       id,
       name: body.name?.trim() || "新 Bot",
-      cwd: body.dir?.trim() || "/home/whywood/workspace",
+      cwd: body.dir?.trim() || "/home/sora/workspace",
       isHome: false,
       avatar: body.avatar || null,
       intro: body.intro?.trim() || "",
@@ -420,7 +420,7 @@ export class MockHostClient extends HostClient {
   override async createSession(botId: string): Promise<{ sessionId: string; cwd: string }> {
     const bot = this.data.bots.find((b) => b.id === botId) ?? this.data.bots[0];
     const sessionId = `mock-sess-${++this.nextId}`;
-    const cwd = bot?.cwd || "/home/whywood";
+    const cwd = bot?.cwd || "/home/sora";
     const summary: HostSessionSummaryDto = {
       id: sessionId,
       title: "新对话",
@@ -457,7 +457,7 @@ export class MockHostClient extends HostClient {
       return {
         sessionId,
         title: "",
-        cwd: "/home/whywood",
+        cwd: "/home/sora",
         busy: false,
         usage: null,
         messages: [],
@@ -797,7 +797,7 @@ export class MockHostClient extends HostClient {
     });
     const runId = `sr-${++this.nextId}`;
     this.emit({ type: "super_run_started", runId });
-    const reply = `已收到调度指令「${trimmed.slice(0, 28)}」，已按当前团队配置协调 Whywood 与 phone 节点执行。`;
+    const reply = `已收到调度指令「${trimmed.slice(0, 28)}」，已按当前团队配置协调 Studio 与 phone 节点执行。`;
     setTimeout(() => {
       this.emit({ type: "super_text_delta", runId, text: reply });
     }, 180);

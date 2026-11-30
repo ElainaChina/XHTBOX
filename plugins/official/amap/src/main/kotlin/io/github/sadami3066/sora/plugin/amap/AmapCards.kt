@@ -96,9 +96,13 @@ internal fun regeoCardPhase(result: PluginToolResult?): AmapCardPhase = when {
 internal fun routeCardPhase(result: PluginToolResult?): AmapCardPhase = when {
     result == null -> AmapCardPhase.LOADING
     result.isError -> AmapCardPhase.ERROR
-    decodeRouteDetails(result.details) == null -> AmapCardPhase.EMPTY
-    else -> AmapCardPhase.READY
+    decodeRouteDetails(result.details).hasRouteContent() -> AmapCardPhase.READY
+    else -> AmapCardPhase.EMPTY
 }
+
+private fun AmapRouteDetails?.hasRouteContent(): Boolean = this != null &&
+    (paths.isNotEmpty() || steps.isNotEmpty() || transitLines.isNotEmpty() ||
+        distanceMeters != null || durationSeconds != null)
 
 internal fun weatherCardPhase(result: PluginToolResult?): AmapCardPhase = when {
     result == null -> AmapCardPhase.LOADING

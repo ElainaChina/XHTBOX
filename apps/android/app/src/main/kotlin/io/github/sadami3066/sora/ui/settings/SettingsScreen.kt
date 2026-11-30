@@ -48,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.sadami3066.sora.R
 import io.github.sadami3066.sora.data.AppLanguage
@@ -539,21 +538,39 @@ private fun AccountCard(
 @Composable
 private fun NotificationRow() {
     val context = LocalContext.current
-    var enabled by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    var health by remember { mutableStateOf(io.github.sadami3066.sora.service.NotificationCenter.inspectHealth(context)) }
     LifecycleResumeEffect(Unit) {
-        enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        health = io.github.sadami3066.sora.service.NotificationCenter.inspectHealth(context)
         onPauseOrDispose {}
+    }
+    val valueText = when (health.status) {
+        io.github.sadami3066.sora.service.NotificationHealthStatus.HEALTHY ->
+            stringResource(R.string.settings_notifications_on)
+        io.github.sadami3066.sora.service.NotificationHealthStatus.CHANNELS_MUTED ->
+            stringResource(R.string.settings_notifications_partial)
+        io.github.sadami3066.sora.service.NotificationHealthStatus.PERMISSION_MISSING,
+        io.github.sadami3066.sora.service.NotificationHealthStatus.APP_DISABLED,
+        -> stringResource(R.string.settings_notifications_off)
     }
     DdListRow(
         icon = DdIcons.Volume,
         title = stringResource(R.string.settings_notifications),
-        value = stringResource(
-            if (enabled) R.string.settings_notifications_on else R.string.settings_notifications_off,
-        ),
+        value = valueText,
         onClick = {
-            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            context.startActivity(intent)
+            val mutedChannel = health.mutedChannelId
+            val intent = if (mutedChannel != null) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, mutedChannel)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            runCatching { context.startActivity(intent) }.onFailure {
+                val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                runCatching { context.startActivity(fallback) }
+            }
         },
         showChevron = true,
         modifier = Modifier.testTag("settings_notifications"),

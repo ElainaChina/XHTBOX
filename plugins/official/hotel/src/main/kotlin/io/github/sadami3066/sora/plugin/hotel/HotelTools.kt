@@ -421,7 +421,7 @@ private suspend fun book(host: PluginHost, toolState: HotelToolState, call: Plug
                 ?: return textResult(host.t("没有找到所选价格方案，请重新查看房型。", "That rate plan wasn't found. Look up the rooms again."), isError = true)
         }
         is HotelPlanSelection.MissingRoom -> {
-            val known = detail.rooms.map { it.name }.distinct().joinToString("、")
+            val known = detail.rooms.map { it.name }.distinct().joinToString(host.t("、", ", "))
             return textResult(
                 host.t("没有找到这个房型，请从房型列表里选一个：$known", "That room wasn't found. Choose one of: $known"),
                 isError = true,
@@ -439,7 +439,7 @@ private suspend fun book(host: PluginHost, toolState: HotelToolState, call: Plug
     if (checkIn.isNullOrBlank() || checkOut.isNullOrBlank()) {
         return textResult(host.t("缺少入离日期，请重新查看房型。", "The dates are missing. Look up the rooms again."), isError = true)
     }
-    val confirmed = runCatching {
+    val confirmed = try {
         host.ui().confirm(
             uiConfirmRequest(
                 title = host.t("确认预订", "Confirm booking"),
@@ -448,7 +448,11 @@ private suspend fun book(host: PluginHost, toolState: HotelToolState, call: Plug
                 destructive = true,
             ),
         )
-    }.getOrDefault(false)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        false
+    }
     if (!confirmed) {
         return textResult(host.t("已取消预订。", "Booking cancelled."), isError = true)
     }
@@ -493,7 +497,8 @@ private suspend fun book(host: PluginHost, toolState: HotelToolState, call: Plug
             totalPrice = booking.totalPrice ?: plan.priceText,
             totalDerived = booking.totalPrice == null && plan.totalDerived,
             currency = plan.currency ?: booking.currency,
-            cancellation = plan.cancellations.ifEmpty { listOfNotNull(plan.cancellation) }.joinToString("；").takeIf { it.isNotBlank() },
+            cancellation = plan.cancellations.ifEmpty { listOfNotNull(plan.cancellation) }
+                .joinToString(translate("；", "; ")).takeIf { it.isNotBlank() },
             contactName = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ")
                 .ifBlank { guests.firstOrNull()?.let { listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") }.orEmpty() },
             contactEmail = email,
@@ -562,7 +567,7 @@ private suspend fun cancelHotel(
     if (call.args.boolean("confirm") != true) {
         return execute(host, call) { service ->
             val output = service.cancelQuote(orderNo)
-            val quote = markAlreadyCancelled(service, output.details)
+            val quote = markAlreadyCancelled(service, output.details, translate)
             toolState.rememberCancel(call.sessionId, quote)
             textResult(
                 text = "",
@@ -581,7 +586,7 @@ private suspend fun cancelHotel(
         toolState.rememberCancel(call.sessionId, output.details)
         output.details
     }
-    val resolvedQuote = markAlreadyCancelled(HotelService(host), quote)
+    val resolvedQuote = markAlreadyCancelled(HotelService(host), quote, translate)
     if (!resolvedQuote.canCancel) {
         return textResult(
             hotelCancelQuoteGuidance(resolvedQuote, translate),
@@ -611,7 +616,7 @@ private suspend fun cancelHotel(
         quote.feeText?.let { host.t("取消罚金 $it", "Cancellation fee $it") },
         quote.policy,
     ).joinToString("\n")
-    val confirmed = runCatching {
+    val confirmed = try {
         host.ui().confirm(
             uiConfirmRequest(
                 title = host.t("确认取消订单", "Confirm cancellation"),
@@ -621,7 +626,11 @@ private suspend fun cancelHotel(
                 destructive = true,
             ),
         )
-    }.getOrDefault(false)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        false
+    }
     if (!confirmed) {
         return textResult(
             host.t("已取消取消操作，订单没有变动。", "Cancellation aborted; the order is unchanged."),
@@ -644,15 +653,25 @@ private suspend fun cancelHotel(
     }
 }
 
-private suspend fun markAlreadyCancelled(service: HotelService, quote: HotelCancelQuote): HotelCancelQuote {
+private suspend fun markAlreadyCancelled(
+    service: HotelService,
+    quote: HotelCancelQuote,
+    translate: HotelTranslate,
+): HotelCancelQuote {
     if (quote.canCancel || quote.alreadyCancelled) return quote
-    val detail = runCatching { service.orderDetail(quote.orderNo).details }.getOrNull() ?: return quote
+    val detail = try {
+        service.orderDetail(quote.orderNo).details
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        return quote
+    }
     val cancelled = detail.orderStatus?.contains("cancel", ignoreCase = true) == true ||
         detail.message?.contains("已取消") == true
     if (!cancelled) return quote
     return quote.copy(
         alreadyCancelled = true,
-        message = "该订单已取消，无需操作",
+        message = translate("该订单已取消，无需操作", "This order is already cancelled; no action needed"),
         hotelName = detail.hotelName ?: quote.hotelName,
     )
 }

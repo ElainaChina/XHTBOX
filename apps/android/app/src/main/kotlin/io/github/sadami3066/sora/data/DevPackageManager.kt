@@ -26,12 +26,29 @@ data class DevPackageOperation(
 
 data class DevPackagesState(
     val installed: Set<String> = emptySet(),
+    val installedDownloads: Set<String> = emptySet(),
     val checking: Boolean = false,
     val operation: DevPackageOperation? = null,
     val error: String? = null,
 ) {
     val busy: Boolean get() = operation != null
+
+    fun installedItemCount(bundle: DevBundle): Int =
+        bundle.packageIds.count { it in installed } + bundle.downloads.count { it.id in installedDownloads }
+
+    fun totalItemCount(bundle: DevBundle): Int =
+        bundle.packageIds.size + bundle.downloads.size
+
+    fun isBundleInstalled(bundle: DevBundle): Boolean {
+        val total = totalItemCount(bundle)
+        return total > 0 && installedItemCount(bundle) == total
+    }
 }
+
+private data class InstalledInventory(
+    val packages: Set<String>,
+    val downloads: Set<String>,
+)
 
 fun interface DevPackageStrings {
     fun text(@StringRes resId: Int, vararg args: Any): String
@@ -70,8 +87,14 @@ class DevPackageManager(
         _state.update { it.copy(checking = true, error = null) }
         scope.launch {
             try {
-                val installed = queryInstalled(environment)
-                _state.update { it.copy(installed = installed, checking = false) }
+                val inventory = queryInstalled(environment)
+                _state.update {
+                    it.copy(
+                        installed = inventory.packages,
+                        installedDownloads = inventory.downloads,
+                        checking = false,
+                    )
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (unavailable: HostAccessUnavailableException) {
@@ -132,7 +155,13 @@ class DevPackageManager(
                 if (result.exitCode != 0) {
                     _state.update { it.copy(error = failureMessage(result)) }
                 } else {
-                    _state.update { it.copy(installed = queryInstalled(environment)) }
+                    val inventory = queryInstalled(environment)
+                    _state.update {
+                        it.copy(
+                            installed = inventory.packages,
+                            installedDownloads = inventory.downloads,
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -222,8 +251,14 @@ class DevPackageManager(
                     val post = execute(environment, postInstall, TIMEOUT_POST_SECONDS)
                     if (post.exitCode != 0) throw IllegalStateException(failureMessage(post))
                 }
-                val installed = queryInstalled(environment)
-                _state.update { it.copy(installed = installed, operation = null) }
+                val inventory = queryInstalled(environment)
+                _state.update {
+                    it.copy(
+                        installed = inventory.packages,
+                        installedDownloads = inventory.downloads,
+                        operation = null,
+                    )
+                }
                 notifier.notifyInstallFinished(label, success = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -233,7 +268,15 @@ class DevPackageManager(
                 notifier.notifyInstallFinished(label, success = false, error = message)
             } catch (error: Exception) {
                 val message = error.message ?: error.javaClass.simpleName
-                _state.update { it.copy(error = message, operation = null) }
+                val partial = runCatching { queryInstalled(environment) }.getOrNull()
+                _state.update {
+                    it.copy(
+                        installed = partial?.packages ?: it.installed,
+                        installedDownloads = partial?.downloads ?: it.installedDownloads,
+                        error = message,
+                        operation = null,
+                    )
+                }
                 notifier.notifyInstallFinished(label, success = false, error = message)
             } finally {
                 running.set(false)
@@ -241,16 +284,31 @@ class DevPackageManager(
         }
     }
 
-    private suspend fun queryInstalled(environment: HostEnvironment): Set<String> {
+    private suspend fun queryInstalled(environment: HostEnvironment): InstalledInventory {
         val names = DevPackageCatalog.packages.joinToString(" ") { it.id }
-        val command = "for p in $names; do apk info -e \"\$p\" >/dev/null 2>&1 && echo \"\$p\"; done; true"
+        val downloadChecks = DevPackageCatalog.buildTools.joinToString("; ") { download ->
+            "if ${download.installedCheckExpr()}; then echo \"$DOWNLOAD_LINE_PREFIX${download.id}\"; fi"
+        }
+        val command = "for p in $names; do apk info -e \"\$p\" >/dev/null 2>&1 && echo \"\$p\"; done; $downloadChecks; true"
         val result = execute(environment, command, TIMEOUT_QUERY_SECONDS)
-        if (result.exitCode != 0) return emptySet()
-        return result.output.lineSequence()
+        if (result.exitCode != 0) return InstalledInventory(emptySet(), emptySet())
+        val knownPackages = DevPackageCatalog.packages.mapTo(mutableSetOf()) { it.id }
+        val knownDownloads = DevPackageCatalog.buildTools.mapTo(mutableSetOf()) { it.id }
+        val packages = LinkedHashSet<String>()
+        val downloads = LinkedHashSet<String>()
+        result.output.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .toSet()
-            .intersect(DevPackageCatalog.packages.mapTo(mutableSetOf()) { it.id })
+            .forEach { line ->
+                when {
+                    line.startsWith(DOWNLOAD_LINE_PREFIX) -> {
+                        val id = line.removePrefix(DOWNLOAD_LINE_PREFIX)
+                        if (id in knownDownloads) downloads += id
+                    }
+                    line in knownPackages -> packages += line
+                }
+            }
+        return InstalledInventory(packages = packages, downloads = downloads)
     }
 
     private suspend fun execute(environment: HostEnvironment, command: String, timeoutSeconds: Long): ShellResult =
@@ -274,6 +332,7 @@ class DevPackageManager(
     private fun shellQuote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
 
     companion object {
+        internal const val DOWNLOAD_LINE_PREFIX = "download:"
         private const val TIMEOUT_QUERY_SECONDS = 60L
         private const val TIMEOUT_UPDATE_SECONDS = 120L
         private const val TIMEOUT_INSTALL_SECONDS = 600L

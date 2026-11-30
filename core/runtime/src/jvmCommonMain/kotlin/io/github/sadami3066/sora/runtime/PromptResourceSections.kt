@@ -10,10 +10,19 @@ internal class PromptResourceSections(
     private val cwd: Path,
     private val agentDir: Path,
     private val fs: FileSystem,
-    private val excludedSkills: Set<String>,
+    private val excludedSkillsProvider: suspend () -> Set<String>,
     private val selectedTools: List<String> = emptyList(),
     private val extraSkillDirs: List<SkillSourceDir> = emptyList(),
 ) {
+    constructor(
+        cwd: Path,
+        agentDir: Path,
+        fs: FileSystem,
+        excludedSkills: Set<String>,
+        selectedTools: List<String> = emptyList(),
+        extraSkillDirs: List<SkillSourceDir> = emptyList(),
+    ) : this(cwd, agentDir, fs, { excludedSkills }, selectedTools, extraSkillDirs)
+
     private val trackedKeys = setOf("skills", "project_context", "addendum")
     @Volatile
     private var baseKeys: Set<String>? = null
@@ -33,19 +42,20 @@ internal class PromptResourceSections(
     }
 
     private suspend fun rendered(): Map<String, String>? = runCatching {
+        val currentExcluded = excludedSkillsProvider()
         val resources = loadPromptResources(
             cwd = cwd,
             agentDir = agentDir,
             fs = fs,
             projectTrusted = true,
-            excludedSkills = excludedSkills,
+            excludedSkills = currentExcluded,
         )
         val extraSkills = if (fs === FileSystem.SYSTEM) {
             discoverMergedSkills(
                 cwd = cwd.toFile(),
                 agentDir = agentDir.toFile(),
                 extraGlobalDirs = extraSkillDirs,
-            ).map { it.skill }.filterNot { it.name in excludedSkills }
+            ).map { it.skill }.filterNot { it.name in currentExcluded }
         } else {
             emptyList()
         }

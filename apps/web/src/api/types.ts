@@ -88,6 +88,16 @@ export interface HostBotPluginDto {
   name: string;
 }
 
+export interface HostBaseToolDescriptorDto {
+  id: string;
+  group: string;
+  tier: string;
+  kind: string;
+  risk: string;
+  platform: string;
+  available: boolean;
+}
+
 export interface HostBotPolicyDto {
   allCapabilities: boolean;
   skills: string[];
@@ -107,6 +117,8 @@ export interface HostBotPolicyDto {
   memoryScope: string;
   memoryDispatch: boolean;
   superEnabled: boolean;
+  disabledBaseTools?: string[];
+  availableBaseTools?: HostBaseToolDescriptorDto[];
 }
 
 export interface HostSessionSummaryDto {
@@ -123,6 +135,11 @@ export interface HostSessionSummaryDto {
   worktreeBranch?: string | null;
 }
 
+export interface ToolImageItem {
+  mimeType: string;
+  dataUrl: string;
+}
+
 export interface HostToolTraceDto {
   id: number;
   callId: string;
@@ -133,6 +150,14 @@ export interface HostToolTraceDto {
   error?: string | null;
   startedAt: number;
   durationMs?: number | null;
+  images?: ToolImageItem[] | null;
+}
+
+export interface HostCapabilitiesDeltaDto {
+  toolsAdded: string[];
+  toolsRemoved: string[];
+  skillsAdded: string[];
+  skillsRemoved: string[];
 }
 
 export interface HostMessageStepDto {
@@ -142,6 +167,7 @@ export interface HostMessageStepDto {
   tool?: HostToolTraceDto | null;
   customType?: string | null;
   payload?: string | null;
+  capabilitiesDelta?: HostCapabilitiesDeltaDto | null;
 }
 
 export interface HostMessageSummaryDto {
@@ -165,6 +191,7 @@ export interface HostMessageDto {
   reminder?: string | null;
   retrying: boolean;
   notice?: string | null;
+  capabilitiesDelta?: HostCapabilitiesDeltaDto | null;
   summary?: HostMessageSummaryDto | null;
   customType?: string | null;
   customPayload?: string | null;
@@ -232,6 +259,25 @@ export interface HostPendingToolApprovalDto {
   createdAt: number;
 }
 
+export interface HostActiveRunSnapshotDto {
+  runId: string;
+  startedAt: number;
+  text: string;
+  reasoning: string;
+  activity?: string | null;
+  tools: HostToolTraceDto[];
+}
+
+export interface HostInterruptedRunDto {
+  runId: string;
+  sessionId: string;
+  startedAt: number;
+  updatedAt?: number;
+  lastPhase?: string | null;
+  lastToolName?: string | null;
+  promptPreview?: string | null;
+}
+
 export interface HostSessionDetailDto {
   sessionId: string;
   title?: string | null;
@@ -254,6 +300,9 @@ export interface HostSessionDetailDto {
   worktreeId?: string | null;
   worktreeBranch?: string | null;
   worktreeBaseBranch?: string | null;
+  activeRunSnapshot?: HostActiveRunSnapshotDto | null;
+  interruptedRun?: HostInterruptedRunDto | null;
+  interruptedApprovals?: HostPendingToolApprovalDto[];
 }
 
 export interface HostCompactResponse {
@@ -363,6 +412,7 @@ export interface HostSseEvent {
   toolName?: string | null;
   arguments?: Record<string, string> | null;
   output?: string | null;
+  images?: ToolImageItem[] | null;
   isError?: boolean | null;
   durationMs?: number | null;
   status?: string | null;
@@ -374,6 +424,7 @@ export interface HostSseEvent {
   archived?: boolean | null;
   deviceId?: string | null;
   usage?: HostUsageDto | null;
+  capabilitiesDelta?: HostCapabilitiesDeltaDto | null;
   timestamp?: number;
 }
 
@@ -384,6 +435,7 @@ export interface ToolTraceItem {
   rawArgs: Record<string, string>;
   argsText: string;
   output: string;
+  images?: ToolImageItem[];
   status: "running" | "done" | "failed";
   durationMs: number;
 }
@@ -503,6 +555,7 @@ export interface ChatTurn {
   role: "user" | "assistant";
   rawText: string;
   timestamp: string;
+  timestampMs?: number;
   durationMs?: number;
   status: "done" | "stopped" | "failed";
   failed: boolean;
@@ -542,6 +595,8 @@ export interface SessionTranscript {
   queuedInputs: HostQueuedInputDto[];
   pendingQuestion: HostPendingQuestionDto | null;
   pendingApprovals?: HostPendingToolApprovalDto[];
+  interruptedRun?: HostInterruptedRunDto | null;
+  interruptedApprovals?: HostPendingToolApprovalDto[];
   totalMessages?: number;
   hasMore?: boolean;
   nextBefore?: number | null;
@@ -1079,6 +1134,7 @@ export interface HostJobSnapshotDto {
   exitCode?: number | null;
   detail?: string | null;
   outputBytes: number;
+  logPath?: string | null;
 }
 
 export interface HostJobOutputDto {
@@ -1087,6 +1143,7 @@ export interface HostJobOutputDto {
   status: string;
   exitCode?: number | null;
   truncated: boolean;
+  logPath?: string | null;
 }
 
 export interface HostWebSearchProviderDto {

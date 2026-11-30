@@ -27,7 +27,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "sora-official-plugins"
 include(
-    ":feishu", ":mail", ":mcpui-demo", ":micloud", ":themes", ":wecom",
+    ":feishu", ":mail", ":mcpui-demo", ":micloud", ":wecom",
     ":rail", ":hotel", ":ride", ":amap",
 )
 include(":cli-common")

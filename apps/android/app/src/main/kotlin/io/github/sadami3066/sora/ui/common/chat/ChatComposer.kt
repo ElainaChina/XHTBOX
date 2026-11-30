@@ -146,6 +146,7 @@ data class ChatComposerActions(
     val onSendQueued: (QueuedInput) -> Unit,
     val onModelsOpenChange: (Boolean) -> Unit,
     val onOpenPluginPage: (String, String) -> Unit,
+    val onSendFollowUp: (() -> Unit)? = null,
 )
 
 @Composable
@@ -203,7 +204,6 @@ internal fun ChatComposer(
         value.isNotBlank() ||
         state.quote != null ||
         state.attachments.isNotEmpty() ||
-        state.queuedInputs.isNotEmpty() ||
         state.importingAttachment ||
         state.sending ||
         voice.failure != null
@@ -569,14 +569,6 @@ private fun ChatComposerExpandedContent(
             .padding(start = DdSpacing.Lg, end = DdSpacing.Lg, top = DdSpacing.Md, bottom = DdSpacing.Xxs),
     ) {
         Column {
-            if (state.queuedInputs.isNotEmpty()) {
-                QueuedInputBuffer(
-                    queuedInputs = state.queuedInputs,
-                    onRemove = actions.onRemoveQueued,
-                    onSend = actions.onSendQueued,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
-            }
             if (state.importingAttachment) {
                 Text(
                     text = stringResource(R.string.assistant_importing_image),
@@ -749,10 +741,31 @@ private fun ChatComposerExpandedContent(
                 )
             }
         }
-        if (state.inputEnabled) {
+        if (state.sending && canSend && actions.onSendFollowUp != null) {
+            DdPressable(
+                onClick = actions.onSendFollowUp,
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("assistant_send_queue"),
+                shape = DdShapes.Small,
+                contentDescription = stringResource(R.string.assistant_send_queue),
+            ) {
+                Text(
+                    text = stringResource(R.string.assistant_send_queue),
+                    modifier = Modifier.padding(horizontal = DdSpacing.Sm),
+                    style = DdType.chip,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+        } else if (state.inputEnabled) {
             ComposerMicButton(onClick = onStartVoice)
+            Spacer(Modifier.width(6.dp))
+        } else {
+            Spacer(Modifier.width(6.dp))
         }
-        Spacer(Modifier.width(6.dp))
         ComposerSendButton(
             canSend = canSend,
             contentDescription = sendDescription,

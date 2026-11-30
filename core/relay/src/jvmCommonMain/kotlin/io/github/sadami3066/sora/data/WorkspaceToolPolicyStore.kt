@@ -1,13 +1,18 @@
 package io.github.sadami3066.sora.data
 
+import io.github.sadami3066.sora.runtime.BaseToolCatalog
 import io.github.sadami3066.sora.runtime.MemoryAccessScope
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,18 +38,22 @@ data class WorkspaceToolPolicy(
     val browserTools: Boolean? = null,
     val memoryScope: MemoryAccessScope? = null,
     val memoryDispatch: Boolean? = null,
+    val disabledBaseTools: Set<String> = emptySet(),
 ) {
     val isEmpty: Boolean
         get() = !allCapabilities && skills.isEmpty() && plugins.isEmpty() &&
             mcpServers.isEmpty() && !screenTools && !miniappTools &&
             browserTools == null &&
-            memoryScope == null && memoryDispatch == null
+            memoryScope == null && memoryDispatch == null &&
+            disabledBaseTools.isEmpty()
 
     fun enabledSkills(installed: Set<String>): Set<String> = resolve(installed, skills)
 
     fun enabledPlugins(installed: Set<String>): Set<String> = resolve(installed, plugins)
 
     fun enabledMcpServers(installed: Set<String>): Set<String> = resolve(installed, mcpServers)
+
+    fun isBaseToolEnabled(toolName: String): Boolean = BaseToolCatalog.isEnabled(toolName, disabledBaseTools)
 
     fun effectiveBrowserTools(defaultEnabled: Boolean = false): Boolean = browserTools ?: defaultEnabled
 
@@ -68,6 +77,13 @@ class WorkspaceToolPolicyStore(private val file: File) {
 
     val changes: StateFlow<Long> = _changes.asStateFlow()
 
+    private val _cwdChanges = MutableSharedFlow<String>(
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    val cwdChanges: SharedFlow<String> = _cwdChanges.asSharedFlow()
+
     fun policyForCwd(cwd: String): WorkspaceToolPolicy {
         if (cwd.isBlank()) return WorkspaceToolPolicy()
         return cache[key(cwd)] ?: WorkspaceToolPolicy()
@@ -82,14 +98,25 @@ class WorkspaceToolPolicyStore(private val file: File) {
         }
     }
 
-    suspend fun update(cwd: String, policy: WorkspaceToolPolicy) = withContext(Dispatchers.IO) {
+    suspend fun update(
+        cwd: String,
+        policy: WorkspaceToolPolicy,
+        emitCwdChange: Boolean = true,
+    ) = withContext(Dispatchers.IO) {
         if (cwd.isBlank()) return@withContext
         mutex.withLock {
+            val sanitized = policy.copy(
+                disabledBaseTools = BaseToolCatalog.sanitizeDisabled(policy.disabledBaseTools),
+            )
             val latest = readFromDisk()
-            val next = if (policy.isEmpty) latest - key(cwd) else latest + (key(cwd) to policy)
+            val key = key(cwd)
+            val next = if (sanitized.isEmpty) latest - key else latest + (key to sanitized)
             writeToDisk(next)
             cache = next
             _changes.value += 1
+            if (emitCwdChange) {
+                _cwdChanges.tryEmit(key)
+            }
         }
     }
 
@@ -117,6 +144,7 @@ class WorkspaceToolPolicyStore(private val file: File) {
                                 ?.takeIf { it.isNotBlank() }
                                 ?.let { MemoryAccessScope.fromWire(it) },
                             memoryDispatch = (item["memoryDispatch"] as? JsonPrimitive)?.booleanOrNull,
+                            disabledBaseTools = BaseToolCatalog.sanitizeDisabled(item.stringSet("disabledBaseTools")),
                         ),
                     )
                 }
@@ -139,6 +167,12 @@ class WorkspaceToolPolicyStore(private val file: File) {
                         policy.browserTools?.let { put("browserTools", it) }
                         policy.memoryScope?.let { put("memoryScope", it.wire) }
                         policy.memoryDispatch?.let { put("memoryDispatch", it) }
+                        if (policy.disabledBaseTools.isNotEmpty()) {
+                            put(
+                                "disabledBaseTools",
+                                buildJsonArray { policy.disabledBaseTools.sorted().forEach { add(JsonPrimitive(it)) } },
+                            )
+                        }
                     },
                 )
             }

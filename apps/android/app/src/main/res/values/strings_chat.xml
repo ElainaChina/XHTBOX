@@ -167,6 +167,11 @@
     <string name="chat_notice_goal_blocked">目标已阻塞</string>
     <string name="chat_notice_interrupted_questions">上次有 %1$d 个提问未完成，已失效；可以让我继续</string>
     <string name="chat_notice_interrupted_run">上次有 %1$d 次运行被中断，结果未知；可以让我继续</string>
+    <string name="chat_interrupted_card_title">上次任务已中断</string>
+    <string name="chat_interrupted_card_desc">应用上次意外停止，执行结果尚未确认。你可以让助手先检查现状再继续，或忽略此提示。</string>
+    <string name="chat_interrupted_card_resume">检查现状并继续</string>
+    <string name="chat_interrupted_card_resuming">正在继续…</string>
+    <string name="chat_interrupted_card_dismiss">忽略</string>
     <string name="chat_notice_capabilities_changed">工具与技能已更新</string>
     <string name="chat_notice_capabilities_tools_added">+%1$d 工具</string>
     <string name="chat_notice_capabilities_tools_removed">−%1$d 工具</string>

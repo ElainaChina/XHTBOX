@@ -61,6 +61,7 @@ internal fun visibleMiniappAgentTools(tools: List<CodingTool>): List<CodingTool>
 internal fun miniappAgentToolVisible(name: String): Boolean = name !in ONE_SHOT_UNAVAILABLE_TOOLS
 
 internal fun oneShotToolContext(context: AppToolContext, registry: JobRegistry): AppToolContext = context.copy(
+    jobRegistryProvider = { registry },
     pluginTools = { binding ->
         context.pluginTools(binding).filter { isOneShotAllowedTool(it.name) } + jobTools(binding, registry)
     },

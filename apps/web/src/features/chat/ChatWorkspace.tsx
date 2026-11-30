@@ -115,6 +115,8 @@ export function ChatWorkspace({
   const answerQuestion = useSessionStore((s) => s.answerQuestion);
   const dismissQuestion = useSessionStore((s) => s.dismissQuestion);
   const resolveToolApproval = useSessionStore((s) => s.resolveToolApproval);
+  const resumeInterruptedRun = useSessionStore((s) => s.resumeInterruptedRun);
+  const dismissInterruptedRun = useSessionStore((s) => s.dismissInterruptedRun);
   const clearSlashStatus = useSessionStore((s) => s.clearSlashStatus);
   const renameSession = useSessionStore((s) => s.renameSession);
 
@@ -228,9 +230,18 @@ export function ChatWorkspace({
   const activeApprovals = useMemo(() => {
     if (!activeSessionId) return [];
     const live = pendingApprovals.filter((a) => a.sessionId === activeSessionId);
-    if (live.length > 0) return live;
-    return transcript?.pendingApprovals ?? [];
-  }, [activeSessionId, pendingApprovals, transcript?.pendingApprovals]);
+    const fromTranscript = transcript?.pendingApprovals ?? [];
+    const interrupted = transcript?.interruptedApprovals ?? [];
+    const base = live.length > 0 ? live : fromTranscript;
+    if (interrupted.length === 0) return base;
+    const seen = new Set(base.map((a) => a.id));
+    return [...base, ...interrupted.filter((a) => !seen.has(a.id))];
+  }, [
+    activeSessionId,
+    pendingApprovals,
+    transcript?.interruptedApprovals,
+    transcript?.pendingApprovals,
+  ]);
 
   const foreignPendingSessionId = useMemo(
     () =>
@@ -386,7 +397,7 @@ export function ChatWorkspace({
       remoteOffline={remoteOffline}
       isBusy={Boolean(summary?.busy)}
       sendKey={hostSettings?.sendKey === "mod_enter" ? "mod_enter" : "enter"}
-      sendWhileRunning={hostSettings?.sendWhileRunning === "queue" ? "queue" : "steer"}
+      sendWhileRunning="steer"
       onChangePermissionMode={async (mode) => {
         if (client) await setPermissionMode(client, activeBot.id, mode);
       }}
@@ -404,19 +415,24 @@ export function ChatWorkspace({
           sessionId: activeSessionId,
           botId: activeBot.id,
           locale,
-          sendWhileRunning: hostSettings?.sendWhileRunning === "queue" ? "queue" : "steer",
+          sendWhileRunning: "steer",
+          overrideText,
+          attachments: atts,
+        });
+      }}
+      onSendFollowUp={(overrideText, atts) => {
+        if (!client) return false;
+        return sendMessage(client, {
+          sessionId: activeSessionId,
+          botId: activeBot.id,
+          locale,
+          sendWhileRunning: "queue",
           overrideText,
           attachments: atts,
         });
       }}
       onStop={() => {
         if (client && activeSessionId) void stopSession(client, activeSessionId);
-      }}
-      onRemoveQueued={async (kind, text) => {
-        if (client && activeSessionId) await removeQueuedInput(client, activeSessionId, kind, text);
-      }}
-      onPromoteQueued={async (text) => {
-        if (client && activeSessionId) await promoteQueuedInput(client, activeSessionId, text);
       }}
       onSnapToBottom={() => snapToBottomRef.current?.()}
       attachFilesRef={attachFilesRef}
@@ -664,8 +680,10 @@ export function ChatWorkspace({
           <MessageList
             sessionId={activeSessionId}
             turns={turns}
+            queuedInputs={transcript?.queuedInputs ?? []}
             pendingQuestion={activeQuestion}
             pendingApprovals={activeApprovals}
+            interruptedRun={transcript?.interruptedRun ?? null}
             compactProcess={hostSettings?.processDetail === "compact"}
             dark={dark}
             canBranchOrRewind={!activeBot.isRemote && Boolean(activeSessionId)}
@@ -691,6 +709,26 @@ export function ChatWorkspace({
             onAnswerQuestion={handleAnswerQuestion}
             onDismissQuestion={handleDismissQuestion}
             onResolveApproval={handleResolveApproval}
+            onResumeInterrupted={
+              client && activeSessionId
+                ? () => resumeInterruptedRun(client, activeSessionId, locale)
+                : undefined
+            }
+            onDismissInterrupted={
+              client && activeSessionId
+                ? () => dismissInterruptedRun(client, activeSessionId)
+                : undefined
+            }
+            onWithdrawQueued={
+              client && activeSessionId
+                ? (kind, text) => removeQueuedInput(client, activeSessionId, kind, text)
+                : undefined
+            }
+            onPromoteQueued={
+              client && activeSessionId
+                ? (text) => promoteQueuedInput(client, activeSessionId, text)
+                : undefined
+            }
             footerSlot={slashStatusBar}
             scrollRefOut={snapToBottomRef}
           />

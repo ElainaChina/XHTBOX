@@ -199,6 +199,12 @@ object SuperWireCodec {
                 put("browserTools", bp.capabilities.browserTools)
                 put("memoryDispatch", bp.capabilities.memoryDispatch)
                 put("memoryScope", bp.capabilities.memoryScope.name)
+                if (bp.capabilities.disabledBaseTools.isNotEmpty()) {
+                    put(
+                        "disabledBaseTools",
+                        buildJsonArray { bp.capabilities.disabledBaseTools.forEach { add(JsonPrimitive(it)) } },
+                    )
+                }
             },
         )
     }
@@ -218,6 +224,7 @@ object SuperWireCodec {
                 memoryDispatch = capsObj.bool("memoryDispatch") ?: false,
                 memoryScope = capsObj.str("memoryScope")?.let { runCatching { MemoryAccessScope.valueOf(it) }.getOrNull() }
                     ?: MemoryAccessScope.PERSONAL,
+                disabledBaseTools = capsObj.stringList("disabledBaseTools"),
             )
         } else {
             BotCapabilitiesSummary()

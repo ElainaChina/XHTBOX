@@ -30,7 +30,7 @@ const ANON_AVATAR_SVG =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f9a8d4"/><stop offset="100%" stop-color="#f472b6"/></linearGradient></defs><rect width="64" height="64" rx="32" fill="url(#g)"/><circle cx="32" cy="26" r="11" fill="#fff5f7"/><path d="M16 54c3-11 10-16 16-16s13 5 16 16" fill="#fff5f7"/></svg>`,
   );
 
-export const MOCK_SELF_DEVICE_ID = "dev-whywood-pc";
+export const MOCK_SELF_DEVICE_ID = "dev-studio-pc";
 export const MOCK_PHONE_DEVICE_ID = "dev-phone-main";
 export const MOCK_ROOT_DEVICE_ID = "dev-root-lab";
 export const MOCK_MAC_DEVICE_ID = "dev-macbook-air";
@@ -134,7 +134,7 @@ export function createMockDataBundle(): MockDataBundle {
   const relayDevices: HostRelayDeviceDto[] = [
     {
       deviceId: MOCK_SELF_DEVICE_ID,
-      name: "Whywood",
+      name: "Studio",
       platform: "linux",
       online: true,
       lastSeen: NOW - 8_000,
@@ -191,7 +191,7 @@ export function createMockDataBundle(): MockDataBundle {
       isRemote: false,
       online: true,
       deviceId: MOCK_SELF_DEVICE_ID,
-      deviceName: "Whywood",
+      deviceName: "Studio",
     },
     {
       id: "bot-arch",
@@ -205,7 +205,7 @@ export function createMockDataBundle(): MockDataBundle {
       isRemote: false,
       online: true,
       deviceId: MOCK_SELF_DEVICE_ID,
-      deviceName: "Whywood",
+      deviceName: "Studio",
     },
     {
       id: `remote:${MOCK_PHONE_DEVICE_ID}:bot-anon`,
@@ -266,7 +266,7 @@ export function createMockDataBundle(): MockDataBundle {
         id: richSessionId,
         title: "桌面端去 AI 味视觉方案对比",
         updatedAt: NOW - 4 * MIN,
-        filePath: "/home/whywood/.sora/sessions/mock-sess-design-review.jsonl",
+        filePath: "/home/sora/.sora/sessions/mock-sess-design-review.jsonl",
         cwd: "/workspace/sora",
         pinned: true,
         archived: false,
@@ -278,7 +278,7 @@ export function createMockDataBundle(): MockDataBundle {
         id: quickSessionId,
         title: "跨端 Super 主设备切换状态确认",
         updatedAt: NOW - 48 * MIN,
-        filePath: "/home/whywood/.sora/sessions/mock-sess-mesh-sync.jsonl",
+        filePath: "/home/sora/.sora/sessions/mock-sess-mesh-sync.jsonl",
         cwd: "/workspace/sora",
         pinned: false,
         archived: false,
@@ -291,7 +291,7 @@ export function createMockDataBundle(): MockDataBundle {
         id: archSessionId,
         title: "排版行高与无边框层次审阅",
         updatedAt: NOW - 2 * HOUR,
-        filePath: "/home/whywood/.sora/sessions/mock-sess-type-scale.jsonl",
+        filePath: "/home/sora/.sora/sessions/mock-sess-type-scale.jsonl",
         cwd: "/workspace/sora/apps/web",
         pinned: false,
         archived: false,
@@ -457,7 +457,7 @@ export function createMockDataBundle(): MockDataBundle {
         {
           id: 1,
           role: "user",
-          text: "现在三台设备（Whywood、phone、root）都已经连上，帮我确认一下当前谁是主设备？",
+          text: "现在三台设备（Studio、phone、root）都已经连上，帮我确认一下当前谁是主设备？",
           streaming: false,
           status: "done",
           startedAt: NOW - 50 * MIN,
@@ -469,7 +469,7 @@ export function createMockDataBundle(): MockDataBundle {
         {
           id: 2,
           role: "assistant",
-          text: "当前 Super 主设备是 **Whywood**（本机），`phone` 和 `root` 均在线并作为协作节点就绪。如需随时把主设备切到手机，打开「设备与互联」直接点击切换即可。",
+          text: "当前 Super 主设备是 **Studio**（本机），`phone` 和 `root` 均在线并作为协作节点就绪。如需随时把主设备切到手机，打开「设备与互联」直接点击切换即可。",
           streaming: false,
           status: "done",
           startedAt: NOW - 49 * MIN,
@@ -568,7 +568,7 @@ export function createMockDataBundle(): MockDataBundle {
       avatar: null,
       intro: "主力开发与日常协作 Bot",
       deviceId: MOCK_SELF_DEVICE_ID,
-      deviceName: "Whywood",
+      deviceName: "Studio",
       isRemote: false,
       online: true,
       supportsSuperWorker: true,
@@ -586,7 +586,7 @@ export function createMockDataBundle(): MockDataBundle {
       avatar: null,
       intro: "专注桌面端信息架构与无障碍审查",
       deviceId: MOCK_SELF_DEVICE_ID,
-      deviceName: "Whywood",
+      deviceName: "Studio",
       isRemote: false,
       online: true,
       supportsSuperWorker: true,
@@ -670,7 +670,7 @@ export function createMockDataBundle(): MockDataBundle {
       updatedAt: NOW - 12_000,
       activeStepText: "正在检查 RelaySettings 与 GeneralSettings 的行内元信息排版…",
       deviceId: MOCK_SELF_DEVICE_ID,
-      deviceName: "Whywood",
+      deviceName: "Studio",
       isRemote: false,
       steps: [
         {
@@ -735,7 +735,7 @@ export function createMockDataBundle(): MockDataBundle {
       turnCount: 1,
       createdAt: NOW - 40 * MIN,
       updatedAt: NOW - 35 * MIN,
-      lastSummary: "Whywood、phone、root 连接正常，主设备切换通道就绪。",
+      lastSummary: "Studio、phone、root 连接正常，主设备切换通道就绪。",
       deviceId: MOCK_ROOT_DEVICE_ID,
       deviceName: "root",
       isRemote: true,
@@ -755,7 +755,7 @@ export function createMockDataBundle(): MockDataBundle {
     status: {
       mode: "local_host",
       hostDeviceId: MOCK_SELF_DEVICE_ID,
-      hostDeviceName: "Whywood",
+      hostDeviceName: "Studio",
       hostPlatform: "linux",
       epoch: 4,
       hostOnline: true,
@@ -813,7 +813,7 @@ export function createMockDataBundle(): MockDataBundle {
       {
         id: 2,
         role: "assistant",
-        text: "已分派两项协作任务：\n\n1. **前端架构师**（Whywood）正在扫描设置与主界面的胶囊和副标题占用，稍后汇总清单。\n2. **千早爱音**（phone）已定位到 3 张设计截图，正在等待你确认相册读取授权。",
+        text: "已分派两项协作任务：\n\n1. **前端架构师**（Studio）正在扫描设置与主界面的胶囊和副标题占用，稍后汇总清单。\n2. **千早爱音**（phone）已定位到 3 张设计截图，正在等待你确认相册读取授权。",
         streaming: false,
         status: "done",
         startedAt: NOW - 15 * MIN,
@@ -908,7 +908,7 @@ export function createMockDataBundle(): MockDataBundle {
         {
           id: 2,
           role: "assistant",
-          text: "三台设备（Whywood、phone、root）均在线，状态正常。",
+          text: "三台设备（Studio、phone、root）均在线，状态正常。",
           streaming: false,
           status: "done",
           startedAt: NOW - 36 * MIN,
@@ -932,7 +932,7 @@ export function createMockDataBundle(): MockDataBundle {
 
   return {
     settings: {
-      deviceName: "Whywood",
+      deviceName: "Studio",
       defaultProvider: "anthropic",
       defaultModel: "claude-sonnet-4-5",
       defaultThinkingLevel: "MEDIUM",
@@ -947,13 +947,13 @@ export function createMockDataBundle(): MockDataBundle {
       backgroundJobWake: true,
       autoSessionTitle: true,
       sessionTitleModel: "",
-      userNickname: "Whywood",
+      userNickname: "Studio",
       userAvatar: "",
       customSystemInstruction: "回答直接给结论，避免多余寒暄与套话。",
       osName: "Linux",
       arch: "x86_64",
       shellName: "bash",
-      homeDir: "/home/whywood",
+      homeDir: "/home/sora",
     },
     providers,
     webSearchProviders: [
@@ -965,7 +965,7 @@ export function createMockDataBundle(): MockDataBundle {
       state: "connected",
       origin: "https://relay.sora.space",
       deviceId: MOCK_SELF_DEVICE_ID,
-      deviceName: "Whywood",
+      deviceName: "Studio",
       allowRemote: true,
       superHostDeviceId: MOCK_SELF_DEVICE_ID,
     },
@@ -998,7 +998,7 @@ export function createMockDataBundle(): MockDataBundle {
       workerCompactionTriggerPercent: 75,
     },
     superAgentsDoc:
-      "# Orbit Orch 协作规则\n\n- 涉及代码改动与编译优先委派给 Whywood 本机 Bot。\n- 涉及手机端应用或截屏操作委派给 phone / root 设备。\n",
+      "# Orbit Orch 协作规则\n\n- 涉及代码改动与编译优先委派给 Studio 本机 Bot。\n- 涉及手机端应用或截屏操作委派给 phone / root 设备。\n",
     workerDetails,
     skills: [
       {
@@ -1080,7 +1080,7 @@ export function createMockDataBundle(): MockDataBundle {
           slug: "devices-topology",
           title: "多端设备分工",
           purpose: "常用设备与角色",
-          content: "Whywood 为主力 Linux 开发机；phone 为日常主力安卓机；root 为自动化测试机。",
+          content: "Studio 为主力 Linux 开发机；phone 为日常主力安卓机；root 为自动化测试机。",
           domain: "PERSONAL",
           pinned: false,
           owner: "USER",
@@ -1102,7 +1102,7 @@ export function createMockDataBundle(): MockDataBundle {
         },
         {
           id: "ent-2",
-          canonicalName: "Whywood",
+          canonicalName: "Studio",
           entityType: "DEVICE",
           aliases: ["主力机"],
           summary: "Linux 桌面开发主机",
@@ -1125,7 +1125,7 @@ export function createMockDataBundle(): MockDataBundle {
         {
           id: "rel-1",
           fromEntityId: "ent-2",
-          fromEntityName: "Whywood",
+          fromEntityName: "Studio",
           relationType: "hosts",
           toEntityId: "ent-1",
           toEntityName: "Orbit",
@@ -1217,7 +1217,7 @@ export function createMockDataBundle(): MockDataBundle {
     ],
     doctor: {
       version: "2.0.3-preview",
-      homeDir: "/home/whywood/.sora",
+      homeDir: "/home/sora/.sora",
       os: "Linux x86_64",
       checks: [
         { category: "Host", name: "本地预览模式", status: "PASS", summary: "零后端模拟引擎运行正常" },

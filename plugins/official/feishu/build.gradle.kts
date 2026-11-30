@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.sadami3066.sora.plugin.feishu"
         minSdk = 29
         targetSdk = 36
-        versionCode = 22
-        versionName = "2.7.2"
+        versionCode = 23
+        versionName = "0.1.0"
     }
 
     compileOptions {

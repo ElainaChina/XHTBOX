@@ -196,9 +196,12 @@ internal object WindowsServiceManager : HostServiceManager {
         execPrefix: List<String> = LauncherLocator.resolveExecutable(windows = true),
     ): String {
         val executable = execPrefix.firstOrNull().orEmpty()
-        val trailingArgs = (execPrefix.drop(1) +
-            listOf("--home", paths.homeDir.absolutePath, "serve") +
-            if (port > 0) listOf("--port", port.toString()) else emptyList())
+        val trailingArgs = (
+            execPrefix.drop(1) +
+                listOf("--home", paths.homeDir.absolutePath, "serve") +
+                (if (port > 0) listOf("--port", port.toString()) else emptyList()) +
+                listOf("--attach-or-serve")
+            )
         val comspec = System.getenv("ComSpec")?.takeIf { it.isNotBlank() } ?: "cmd.exe"
         val innerCmd = (listOf(executable) + trailingArgs).joinToString(" ") { quoteWinArg(it) }
         val logPath = HostServiceManagers.defaultLogFile(paths).absolutePath

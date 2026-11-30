@@ -441,14 +441,14 @@ describe('Super Host coordination and snapshots', () => {
     const putNew = await fetch(`${h.baseUrl}/v1/profile`, {
       method: 'PUT',
       headers: { authorization: `Bearer ${devA.token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ nickname: 'Whywood', avatarDataUrl: avatar, updatedAt: 2000 }),
+      body: JSON.stringify({ nickname: 'SoraUser', avatarDataUrl: avatar, updatedAt: 2000 }),
     })
     expect(putNew.status).toBe(200)
     const putBody = (await putNew.json()) as { profile: { nickname: string; avatarDataUrl: string | null; updatedAt: number } }
-    expect(putBody.profile).toEqual({ nickname: 'Whywood', avatarDataUrl: avatar, updatedAt: 2000 })
+    expect(putBody.profile).toEqual({ nickname: 'SoraUser', avatarDataUrl: avatar, updatedAt: 2000 })
 
     const notif = await wsB.nextFrame((f) => f.type === 'profile_changed')
-    expect(notif).toMatchObject({ type: 'profile_changed', profile: { nickname: 'Whywood', avatarDataUrl: avatar, updatedAt: 2000 } })
+    expect(notif).toMatchObject({ type: 'profile_changed', profile: { nickname: 'SoraUser', avatarDataUrl: avatar, updatedAt: 2000 } })
 
     // Stale updatedAt must NOT overwrite newer profile (LWW)
     const putStale = await fetch(`${h.baseUrl}/v1/profile`, {
@@ -458,11 +458,11 @@ describe('Super Host coordination and snapshots', () => {
     })
     expect(putStale.status).toBe(200)
     const staleBody = (await putStale.json()) as { profile: { nickname: string; updatedAt: number } }
-    expect(staleBody.profile.nickname).toBe('Whywood')
+    expect(staleBody.profile.nickname).toBe('SoraUser')
     expect(staleBody.profile.updatedAt).toBe(2000)
 
     // Fresh WS connection receives current profile in hello_ok
     const { helloOk } = await connectWs(h, devA)
-    expect(helloOk.profile).toEqual({ nickname: 'Whywood', avatarDataUrl: avatar, updatedAt: 2000 })
+    expect(helloOk.profile).toEqual({ nickname: 'SoraUser', avatarDataUrl: avatar, updatedAt: 2000 })
   })
 })

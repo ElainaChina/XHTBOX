@@ -140,6 +140,16 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
     )
     private val memoryDreamScheduler = MemoryDreamScheduler(deps.appContext)
     private val idleDebounceJobs = ConcurrentHashMap<String, Job>()
+    @Volatile
+    private var autoRetryEnabled: Boolean = true
+
+    init {
+        deps.scope.launch {
+            deps.appPreferences.preferences.collect { prefs ->
+                autoRetryEnabled = prefs.autoRetry
+            }
+        }
+    }
 
     val appToolContext: AppToolContext by lazy {
         AppToolContext(
@@ -151,30 +161,55 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                 deps.pluginManager().deferredTools(binding, excludedPluginsFor(binding))
             },
             extraToolFactories = listOf({ _, binding -> builtInTools(binding) }),
+            jobRegistryProvider = { deps.jobRegistry() },
+            goalServiceProvider = { deps.goalService },
+            isBaseToolEnabled = { binding, toolName ->
+                policyFor(binding).isBaseToolEnabled(toolName)
+            },
         )
     }
 
     private fun builtInTools(binding: SessionBinding): List<CodingTool> = buildList {
         val policy = policyFor(binding)
-        add(
-            presentTool(
-                miniappLookup = miniappLookup(deps.miniappStore),
-                session = { binding.current() },
-                cardExists = { cardId -> binding.hasCardToolResult(cardId) },
-            ),
-        )
-        if (deps.hostEnvironment.current().system != null) {
+        if (policy.isBaseToolEnabled("present")) {
+            add(
+                presentTool(
+                    miniappLookup = miniappLookup(deps.miniappStore),
+                    session = { binding.current() },
+                    cardExists = { cardId -> binding.hasCardToolResult(cardId) },
+                ),
+            )
+        }
+        if (deps.hostEnvironment.current().system != null && policy.isBaseToolEnabled("system_shell")) {
             add(systemShellTool { deps.hostEnvironment.current().system })
         }
-        add(todoWriteTool(
-            sessionId = { binding.current()?.sessionId },
-            post = deps.postCustomMessage,
-        ))
-        addAll(webTools(webProvider))
-        addAll(arrangeTools(arrangeCalendar))
-        addAll(goalTools(binding, deps.goalService))
-        addAll(jobTools(binding, deps.jobRegistry()))
-        addAll(timerTools(deps.timerService(), binding))
+        if (policy.isBaseToolEnabled("todo_write")) {
+            add(
+                todoWriteTool(
+                    sessionId = { binding.current()?.sessionId },
+                    post = deps.postCustomMessage,
+                ),
+            )
+        }
+        addAll(webTools(webProvider).filter { policy.isBaseToolEnabled(it.name) })
+        if (policy.isBaseToolEnabled("calendar")) {
+            addAll(arrangeTools(arrangeCalendar))
+        }
+        if (policy.isBaseToolEnabled("goal")) {
+            addAll(
+                goalTools(
+                    binding = binding,
+                    service = deps.goalService,
+                    runningJobsCount = { sid -> deps.jobRegistry().runningSnapshots(sid).size },
+                ),
+            )
+        }
+        if (policy.isBaseToolEnabled("job")) {
+            addAll(jobTools(binding, deps.jobRegistry()))
+        }
+        if (policy.isBaseToolEnabled("timer")) {
+            addAll(timerTools(deps.timerService(), binding, hasCalendarTool = policy.isBaseToolEnabled("calendar")))
+        }
         if (policy.miniappTools) {
             addAll(miniappTools(deps.miniappStore, binding.supportsChatDelivery))
             add(miniappDataTool(deps.miniappStore))
@@ -375,11 +410,14 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
             pluginPromptOverrides = { deps.pluginManager().promptOverrides(exclusions.plugins) },
             excludedSkills = exclusions.skills,
             excludedMcpServers = exclusions.mcpServers,
+            excludedSkillsProvider = { exclusionsFor(cwd.absolutePath).skills },
+            excludedMcpServersProvider = { exclusionsFor(cwd.absolutePath).mcpServers },
             toolContext = appToolContext,
             memory = memoryStore,
             memoryScope = { resolvedPolicy(cwd.absolutePath).effectiveMemoryScope() },
             awaitMemoryReady = { memoryAgentService.awaitHighPriority(1_500L) },
             hooks = pluginRuntimeHooks(),
+            enableReadOnlyQueryTools = true,
             compactionSettingsProvider = {
                 CompactionSettings(enabled = true, triggerRatio = compactionTriggerPercent / 100.0)
             },
@@ -434,7 +472,10 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                 deps.jobRegistry().clearSession(sessionId)
                 deps.scope.launch { deps.goalService.clearSession(sessionId) }
             },
-            sessionArchived = { sessionId -> deps.jobRegistry().clearSession(sessionId) },
+            sessionArchived = { sessionId ->
+                deps.jobRegistry().clearSession(sessionId)
+                deps.scope.launch { deps.goalService.pauseOnStop(sessionId) }
+            },
             remoteWorkspaces = { deps.remoteWorkspaces() },
             runLedger = RunLedger(File(deps.appContext.filesDir, "tasks")),
             keepHandleAlive = { sessionId ->
@@ -458,6 +499,14 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                         entries = branch?.second,
                     )
                 }
+            },
+            hasRunningWakeableJobs = { sessionId ->
+                deps.jobRegistry().hasRunningWakeableJobs(sessionId)
+            },
+            willAutoRetryFailure = { _, message ->
+                autoRetryEnabled &&
+                    !message.isNullOrBlank() &&
+                    io.github.sadami3066.sora.conversation.ConversationStrings.canAutoRetryMessage(message)
             },
         )
     }
@@ -520,6 +569,7 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
             wakeEnabled = { currentSuperSettings().workerJobWake },
             runnerFactory = { cwd -> LinuxJobRunner(deps.hostEnvironment, cwd) },
             maxRunningPerSession = { 6 },
+            directory = File(deps.appContext.filesDir, "state/worker-jobs"),
         )
     }
 
@@ -550,6 +600,8 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                     pluginPromptOverrides = { deps.pluginManager().promptOverrides(exclusions.plugins) },
                     excludedSkills = exclusions.skills,
                     excludedMcpServers = exclusions.mcpServers,
+                    excludedSkillsProvider = { exclusionsFor(spec.cwd.absolutePath).skills },
+                    excludedMcpServersProvider = { exclusionsFor(spec.cwd.absolutePath).mcpServers },
                     toolContext = toolContext,
                     supportsChatDelivery = true,
                     memory = memoryStore,
@@ -559,6 +611,7 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                     compactionSettingsProvider = { currentWorkerCompactionSettings() },
                     promptResourceCwd = spec.cwd.absolutePath.toPath(),
                     captureMemoryOnClose = false,
+                    enableReadOnlyQueryTools = true,
                 )
                 engine.create(file = sessionFile.absolutePath, config = spec.defaultModel)
             },
@@ -575,7 +628,34 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         )
     }
 
+    @Volatile
+    private var localSuperThreadEngine: SuperThreadEngine? = null
+
     val localWorkerPool: LocalWorkerPool by localWorkerPoolLazy
+    val isLocalWorkerPoolInitialized: Boolean get() = localWorkerPoolLazy.isInitialized()
+    val isSuperRuntimeInitialized: Boolean get() = superRuntimeLazy.isInitialized()
+
+    suspend fun invalidateWorkerBot(botId: String?) {
+        if (localWorkerPoolLazy.isInitialized()) {
+            localWorkerPool.invalidateBot(botId)
+        }
+    }
+
+    suspend fun removeWorkersForBot(botId: String) {
+        if (localWorkerPoolLazy.isInitialized()) {
+            localWorkerPool.removeAllForBot(botId)
+        }
+    }
+
+    suspend fun syncCustomProviders(providers: List<io.github.sadami3066.sora.sdk.ai.Provider>) {
+        if (localWorkerPoolLazy.isInitialized()) {
+            localWorkerPool.syncCustomProviders(providers)
+        }
+        localSuperThreadEngine?.let { engine ->
+            engine.syncCustomProviders(providers)
+            engine.reconfigure()
+        }
+    }
 
     private val superRuntimeLazy = lazy {
         val superDir = File(deps.agentDir, "super")
@@ -679,7 +759,7 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                     multiDeviceModeProvider = deps.multiDeviceSuperModeProvider,
                     hostDeviceNameProvider = deps.activeSuperHostNameProvider,
                     selfDeviceIdProvider = deps.selfDeviceIdProvider,
-                )
+                ).also { localSuperThreadEngine = it }
             },
         )
     }
@@ -903,6 +983,7 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                     miniappTools = policy.miniappTools,
                     memoryDispatch = policy.effectiveMemoryDispatch(),
                     memoryScope = policy.effectiveMemoryScope(),
+                    disabledBaseTools = policy.disabledBaseTools.sorted(),
                 ),
                 supportsSuperWorker = true,
                 enabledInSuper = superTaskStore.isBotEnabled(canonicalRef, selfId),
@@ -929,6 +1010,10 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         }
         return AppToolContext(
             questionCenter = approvalCenter,
+            jobRegistryProvider = { workerJobRegistry },
+            isBaseToolEnabled = { _, toolName ->
+                resolvedPolicy(botCwd).isBaseToolEnabled(toolName)
+            },
             pluginTools = { binding ->
                 deps.pluginManager().tools(binding, excludedPluginsForCwd(botCwd))
             },
@@ -939,28 +1024,38 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                 { _, binding ->
                     val policy = resolvedPolicy(botCwd)
                     buildList {
-                        add(
-                            presentTool(
-                                miniappLookup = miniappLookup(deps.miniappStore),
-                                session = { binding.current() },
-                                cardExists = { cardId -> binding.hasCardToolResult(cardId) },
-                            ),
-                        )
-                        if (deps.hostEnvironment.current().system != null) {
+                        if (policy.isBaseToolEnabled("present")) {
+                            add(
+                                presentTool(
+                                    miniappLookup = miniappLookup(deps.miniappStore),
+                                    session = { binding.current() },
+                                    cardExists = { cardId -> binding.hasCardToolResult(cardId) },
+                                ),
+                            )
+                        }
+                        if (deps.hostEnvironment.current().system != null && policy.isBaseToolEnabled("system_shell")) {
                             add(systemShellTool { deps.hostEnvironment.current().system })
                         }
-                        add(
-                            todoWriteTool(
-                                sessionId = { binding.current()?.sessionId },
-                                post = { sid, type, payload, text ->
-                                    localWorkerPool.postCustomMessage(sid, type, payload, text)
-                                },
-                            ),
-                        )
-                        addAll(timerTools(deps.timerService(), workerTimerBinding))
-                        addAll(webTools(webProvider))
-                        addAll(arrangeTools(arrangeCalendar))
-                        addAll(jobTools(binding, workerJobRegistry))
+                        if (policy.isBaseToolEnabled("todo_write")) {
+                            add(
+                                todoWriteTool(
+                                    sessionId = { binding.current()?.sessionId },
+                                    post = { sid, type, payload, text ->
+                                        localWorkerPool.postCustomMessage(sid, type, payload, text)
+                                    },
+                                ),
+                            )
+                        }
+                        if (policy.isBaseToolEnabled("timer")) {
+                            addAll(timerTools(deps.timerService(), workerTimerBinding, hasCalendarTool = policy.isBaseToolEnabled("calendar")))
+                        }
+                        addAll(webTools(webProvider).filter { policy.isBaseToolEnabled(it.name) })
+                        if (policy.isBaseToolEnabled("calendar")) {
+                            addAll(arrangeTools(arrangeCalendar))
+                        }
+                        if (policy.isBaseToolEnabled("job")) {
+                            addAll(jobTools(binding, workerJobRegistry))
+                        }
                         if (policy.miniappTools) {
                             addAll(miniappTools(deps.miniappStore, supportsChatDelivery = true))
                             add(miniappDataTool(deps.miniappStore))

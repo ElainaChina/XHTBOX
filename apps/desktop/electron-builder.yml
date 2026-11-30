@@ -27,6 +27,8 @@ linux:
   target:
     - AppImage
     - deb
+    - rpm
+    - tar.gz
 mac:
   icon: assets/icons/icon.icns
   category: public.app-category.developer-tools
@@ -37,6 +39,10 @@ win:
   icon: assets/icons/icon.ico
   target:
     - nsis
+    - portable
 nsis:
+  artifactName: "Sora-${version}-${arch}-setup.${ext}"
   oneClick: false
   allowToChangeInstallationDirectory: true
+portable:
+  artifactName: "Sora-${version}-${arch}-portable.${ext}"

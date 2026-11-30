@@ -230,7 +230,11 @@ class MiCloudPlugin : SoraPlugin {
         return listOf(
             promptSection(
                 id = PROMPT_ID,
-                body = miCloudPromptBody(content.lastStatus, content.preferences.snapshot()),
+                body = miCloudPromptBody(
+                    content.lastStatus,
+                    content.preferences.snapshot(),
+                    host.miCloudText(),
+                ),
             ),
         )
     }
@@ -342,36 +346,70 @@ class MiCloudPlugin : SoraPlugin {
     }
 }
 
-internal fun miCloudPromptBody(view: MiCloudSessionView?, capabilities: MiCloudCapabilities): String {
-    val enabled = enabledFeatureLabels(capabilities)
+internal fun miCloudPromptBody(
+    view: MiCloudSessionView?,
+    capabilities: MiCloudCapabilities,
+    text: MiCloudText,
+): String {
+    val enabled = enabledFeatureLabels(capabilities, text)
     return buildString {
         when (view?.state) {
             MiCloudSessionState.VERIFIED, MiCloudSessionState.UNVERIFIED -> {
-                append("小米云插件已登录")
-                view.nickname?.takeIf { it.isNotBlank() }?.let { append("（").append(it).append("）") }
-                appendLine("。")
+                val nickname = view.nickname?.takeIf { it.isNotBlank() }
+                if (nickname == null) {
+                    appendLine(text("小米云插件已登录。", "Signed in to Xiaomi Cloud."))
+                } else {
+                    appendLine(text("小米云插件已登录（$nickname）。", "Signed in to Xiaomi Cloud ($nickname)."))
+                }
             }
 
-            MiCloudSessionState.EXPIRED -> appendLine("小米云插件登录已失效，请用户在插件页面重新登录。")
-            MiCloudSessionState.SIGNED_OUT -> appendLine("小米云插件未登录，请用户在插件页面登录。")
-            null -> appendLine("小米云插件登录状态未知；需要时请用户在插件页面登录或刷新登录状态。")
+            MiCloudSessionState.EXPIRED -> appendLine(
+                text(
+                    "小米云插件登录已失效，请用户在插件页面重新登录。",
+                    "Xiaomi Cloud sign-in expired; ask the user to sign in again on the plugin page.",
+                ),
+            )
+
+            MiCloudSessionState.SIGNED_OUT -> appendLine(
+                text(
+                    "小米云插件未登录，请用户在插件页面登录。",
+                    "Not signed in to Xiaomi Cloud; ask the user to sign in on the plugin page.",
+                ),
+            )
+
+            null -> appendLine(
+                text(
+                    "小米云插件登录状态未知；需要时请用户在插件页面登录或刷新登录状态。",
+                    "Xiaomi Cloud sign-in status is unknown; ask the user to sign in or refresh on the plugin page when needed.",
+                ),
+            )
         }
         if (enabled.isEmpty()) {
-            appendLine("所有小米云功能当前关闭；需要使用时请用户在插件页面打开对应开关。")
+            appendLine(
+                text(
+                    "所有小米云功能当前关闭；需要使用时请用户在插件页面打开对应开关。",
+                    "All Xiaomi Cloud features are off; ask the user to turn on the needed switches on the plugin page.",
+                ),
+            )
         } else {
-            appendLine("已开启：${enabled.joinToString("、")}。")
+            appendLine(
+                text(
+                    "已开启：${enabled.joinToString("、")}。",
+                    "Enabled: ${enabled.joinToString(", ")}.",
+                ),
+            )
         }
     }
 }
 
-internal fun enabledFeatureLabels(capabilities: MiCloudCapabilities): List<String> = buildList {
-    if (capabilities.accountRead) add("账号与空间")
-    if (capabilities.notesRead) add("笔记读取")
-    if (capabilities.notesWrite) add("笔记写入")
-    if (capabilities.todosRead) add("待办读取")
-    if (capabilities.todosWrite) add("待办写入")
-    if (capabilities.smsRead) add("短信读取")
-    if (capabilities.contactsRead) add("联系人读取")
-    if (capabilities.galleryRead) add("相册读取")
-    if (capabilities.recordingsRead) add("录音读取")
+internal fun enabledFeatureLabels(capabilities: MiCloudCapabilities, text: MiCloudText): List<String> = buildList {
+    if (capabilities.accountRead) add(text("账号与空间", "account and storage"))
+    if (capabilities.notesRead) add(text("笔记读取", "notes read"))
+    if (capabilities.notesWrite) add(text("笔记写入", "notes write"))
+    if (capabilities.todosRead) add(text("待办读取", "to-dos read"))
+    if (capabilities.todosWrite) add(text("待办写入", "to-dos write"))
+    if (capabilities.smsRead) add(text("短信读取", "SMS read"))
+    if (capabilities.contactsRead) add(text("联系人读取", "contacts read"))
+    if (capabilities.galleryRead) add(text("相册读取", "gallery read"))
+    if (capabilities.recordingsRead) add(text("录音读取", "recordings read"))
 }

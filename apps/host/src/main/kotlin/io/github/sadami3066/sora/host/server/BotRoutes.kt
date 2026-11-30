@@ -106,7 +106,8 @@ internal fun Route.installBotRoutes(controller: SoraController) {
                 avatar = req.avatar,
             )
             if (controller.isRelayLiveInitialized) controller.relayLive.refreshBots()
-            runCatching { controller.superOrchestrator.refreshBlueprints() }
+            if (controller.isSuperOrchestratorInitialized) runCatching { controller.superOrchestrator.refreshBlueprints() }
+            controller.notifyBotsChanged("created:${added.id}")
             call.respond(HttpStatusCode.Created, toLocalBotDto(controller, added))
         } catch (err: IllegalArgumentException) {
             call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(err.message ?: "Invalid request"))
@@ -184,7 +185,8 @@ internal fun Route.installBotRoutes(controller: SoraController) {
                 return@patch
             }
             if (controller.isRelayLiveInitialized) controller.relayLive.refreshBots()
-            runCatching { controller.superOrchestrator.refreshBlueprints() }
+            if (controller.isSuperOrchestratorInitialized) runCatching { controller.superOrchestrator.refreshBlueprints() }
+            controller.notifyBotsChanged("updated:${updated.id}")
             call.respond(toLocalBotDto(controller, updated))
         } catch (err: IllegalArgumentException) {
             call.respond(HttpStatusCode.BadRequest, ApiErrorResponse(err.message ?: "Invalid request"))
@@ -202,20 +204,41 @@ internal fun Route.installBotRoutes(controller: SoraController) {
             return@delete
         }
         try {
+            val targetBot = controller.botRegistry.findBotById(id)
+            if (targetBot == null) {
+                call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Bot not found: $id"))
+                return@delete
+            }
+            require(!targetBot.isHome) { "Cannot remove the default Home bot." }
+            // Snapshot and clean up all sessions, timers, goals, worktrees, workers, and permissions
+            // BEFORE removing the bot from BotRegistry (otherwise visibleCwds() hides its sessions).
+            val botCwds = controller.cwdsForLocalBot(targetBot)
+            runCatching {
+                controller.runtimeHost.allSessions()
+                    .filter { s -> runCatching { controller.paths.normalizePath(s.cwd) }.getOrNull() in botCwds }
+                    .forEach { s ->
+                        controller.autoRetryController.cancel(s.id)
+                        runCatching { controller.runtimeHost.stop(s.id) }
+                        runCatching { controller.runtimeHost.deleteSession(s.id) }
+                    }
+            }
+            if (controller.isLocalWorkerPoolInitialized) {
+                runCatching { controller.localWorkerPool.removeAllForBot(targetBot.id) }
+            }
+            runCatching { controller.worktreeManager.removeAllForBot(targetBot.id) }
+            runCatching {
+                controller.settingsStore.update { cur ->
+                    if (targetBot.id in cur.botPermissionModes) {
+                        cur.copy(botPermissionModes = cur.botPermissionModes - targetBot.id)
+                    } else {
+                        cur
+                    }
+                }
+            }
             val removed = controller.botRegistry.removeBot(id, byIdOnly = true)
             if (removed == null) {
                 call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Bot not found: $id"))
             } else {
-                // Stop active sessions bound to this bot's cwd and disable it in Sora.
-                runCatching {
-                    val normRemoved = controller.paths.normalizePath(removed.cwd)
-                    controller.runtimeHost.allSessions()
-                        .filter { runCatching { controller.paths.normalizePath(it.cwd) }.getOrNull() == normRemoved }
-                        .forEach { s ->
-                            runCatching { controller.runtimeHost.stop(s.id) }
-                            runCatching { controller.runtimeHost.closeSession(s.id) }
-                        }
-                }
                 if (controller.isSuperOrchestratorInitialized) {
                     runCatching {
                         controller.superOrchestrator.setBotEnabledInSuper(
@@ -223,9 +246,10 @@ internal fun Route.installBotRoutes(controller: SoraController) {
                             false,
                         )
                     }
+                    runCatching { controller.superOrchestrator.refreshBlueprints() }
                 }
                 if (controller.isRelayLiveInitialized) controller.relayLive.refreshBots()
-                runCatching { controller.superOrchestrator.refreshBlueprints() }
+                controller.notifyBotsChanged("deleted:${removed.id}")
                 call.respond(HealthResponse(ok = true))
             }
         } catch (err: IllegalArgumentException) {
@@ -376,6 +400,8 @@ internal fun Route.installBotRoutes(controller: SoraController) {
                             memoryScope = snap.policy.effectiveMemoryScope().wire.lowercase(),
                             memoryDispatch = snap.policy.effectiveMemoryDispatch(snap.isHome),
                             superEnabled = superEnabled,
+                            disabledBaseTools = snap.policy.disabledBaseTools.sorted(),
+                            availableBaseTools = snap.availableBaseTools,
                         ),
                     )
                 }
@@ -420,6 +446,9 @@ internal fun Route.installBotRoutes(controller: SoraController) {
                     req.memoryDispatch != null -> req.memoryDispatch
                     else -> snap.policy.memoryDispatch
                 },
+                disabledBaseTools = req.disabledBaseTools?.let {
+                    io.github.sadami3066.sora.runtime.BaseToolCatalog.sanitizeDisabled(it)
+                } ?: snap.policy.disabledBaseTools,
             )
             when (val setRes = controller.remoteBotControlClient.setCapabilities(remote.deviceId, remote.botId, nextPolicy)) {
                 is RemoteControlResult.Ok -> {
@@ -458,6 +487,8 @@ internal fun Route.installBotRoutes(controller: SoraController) {
                             memoryScope = updated.policy.effectiveMemoryScope().wire.lowercase(),
                             memoryDispatch = updated.policy.effectiveMemoryDispatch(updated.isHome),
                             superEnabled = superEnabled,
+                            disabledBaseTools = updated.policy.disabledBaseTools.sorted(),
+                            availableBaseTools = updated.availableBaseTools,
                         ),
                     )
                 }
@@ -492,8 +523,11 @@ internal fun Route.installBotRoutes(controller: SoraController) {
             browserTools = req.browserTools ?: existing.browserTools,
             memoryScope = nextScope,
             memoryDispatch = nextDispatch,
+            disabledBaseTools = req.disabledBaseTools?.let {
+                io.github.sadami3066.sora.runtime.BaseToolCatalog.sanitizeDisabled(it)
+            } ?: existing.disabledBaseTools,
         )
-        controller.botRegistry.policyStore.update(bot.cwd, updatedPolicy)
+        controller.botRegistry.policyStore.update(bot.cwd, updatedPolicy, emitCwdChange = false)
         if (req.superEnabled != null) {
             val canonicalRef = SuperRuntime.canonicalBotRef(controller.currentSelfDeviceId(), bot.id)
             runCatching {
@@ -501,9 +535,7 @@ internal fun Route.installBotRoutes(controller: SoraController) {
                 controller.superOrchestrator.setBotEnabledInSuper(canonicalRef, req.superEnabled)
             }
         }
-        runCatching { controller.runtimeHost.reconfigure() }
-        if (controller.isRelayLiveInitialized) controller.relayLive.refreshBots()
-        runCatching { controller.superOrchestrator.refreshBlueprints() }
+        controller.applyPolicyChangeForCwd(bot.cwd, emitRelaySync = true)
         call.respond(buildBotPolicyDto(controller, bot))
     }
 
@@ -613,7 +645,7 @@ internal fun Route.installBotRoutes(controller: SoraController) {
         val enabledSkills = policy.enabledSkills(ext.skills.map { it.name }.toSet())
         val commands = buildList {
             add(SlashCommandDto(name = "compact", description = "Compact conversation context", source = "builtin"))
-            if ("builtin:planning" !in disabled) {
+            if ("builtin:planning" !in disabled && policy.isBaseToolEnabled("goal")) {
                 add(SlashCommandDto(name = "goal", description = "Start a multi-step autonomous goal", source = "builtin"))
             }
             ext.skills
@@ -709,6 +741,10 @@ private suspend fun buildBotPolicyDto(controller: SoraController, bot: RuntimeWo
         memoryScope = stored.effectiveMemoryScope().wire.lowercase(),
         memoryDispatch = stored.effectiveMemoryDispatch(bot.isHome),
         superEnabled = superEnabled,
+        disabledBaseTools = stored.disabledBaseTools.sorted(),
+        availableBaseTools = io.github.sadami3066.sora.runtime.BaseToolCatalog.availableFor(
+            platform = io.github.sadami3066.sora.runtime.BaseToolPlatform.DESKTOP,
+        ),
     )
 }
 

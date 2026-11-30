@@ -167,6 +167,7 @@ internal fun SuperChatScreen(
 
     var overlayHeightPx by remember { mutableIntStateOf(0) }
     var archiveConfirmOpen by rememberSaveable { mutableStateOf(false) }
+    var takeoverConfirmOpen by rememberSaveable { mutableStateOf(false) }
     var usageSheetOpen by remember { mutableStateOf(false) }
     var pendingLocalSend by remember { mutableStateOf(false) }
     var attachmentSheetOpen by remember { mutableStateOf(false) }
@@ -295,6 +296,8 @@ internal fun SuperChatScreen(
             },
         )
         if (ui.hostStatus.mode == io.github.sadami3066.sora.runtime.SuperHostMode.REMOTE_OFFLINE) {
+            val takingOver = ui.draft.takingOverHost
+            val canTakeOver = viewModel.canTakeOverLocally
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -315,13 +318,24 @@ internal fun SuperChatScreen(
                 DdTextAction(
                     text = stringResource(R.string.super_host_retry),
                     onClick = viewModel::retryHostConnection,
+                    enabled = !takingOver,
                     color = colors.inkSecondary,
                 )
-                DdTextAction(
-                    text = stringResource(R.string.super_host_switch_action),
-                    onClick = onOpenSettings,
-                    color = colors.accent,
-                )
+                if (takingOver) {
+                    DdSpinner(size = 14.dp, strokeWidth = 1.8.dp, color = colors.accent)
+                } else if (canTakeOver) {
+                    DdTextAction(
+                        text = stringResource(R.string.super_host_takeover_local),
+                        onClick = { takeoverConfirmOpen = true },
+                        color = colors.accent,
+                    )
+                } else {
+                    DdTextAction(
+                        text = stringResource(R.string.super_host_switch_action),
+                        onClick = onOpenSettings,
+                        color = colors.accent,
+                    )
+                }
             }
         } else if (ui.hostStatus.mode == io.github.sadami3066.sora.runtime.SuperHostMode.HANDOVER_SWITCHING) {
             Row(
@@ -669,6 +683,35 @@ internal fun SuperChatScreen(
         exportDone = exportDone,
         exportDonePathFormat = exportDonePathFormat,
     )
+
+    if (takeoverConfirmOpen) {
+        val selfLabel = stringResource(R.string.super_host_self_tag)
+        DdDialog(
+            onDismissRequest = { takeoverConfirmOpen = false },
+            title = stringResource(R.string.super_host_offline_takeover_title),
+            content = {
+                DdText(
+                    text = stringResource(R.string.super_host_offline_takeover_body, selfLabel),
+                    style = DdType.body,
+                    color = colors.inkSecondary,
+                )
+            },
+            actions = {
+                DdTextAction(
+                    text = stringResource(R.string.super_worker_cancel),
+                    onClick = { takeoverConfirmOpen = false },
+                )
+                DdTextAction(
+                    text = stringResource(R.string.super_host_takeover_local),
+                    color = colors.accent,
+                    onClick = {
+                        takeoverConfirmOpen = false
+                        viewModel.takeOverAsLocalHost()
+                    },
+                )
+            },
+        )
+    }
 
     if (archiveConfirmOpen) {
         DdDialog(

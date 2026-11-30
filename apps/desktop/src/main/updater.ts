@@ -52,9 +52,12 @@ export function selectPlatformAsset(
   if (valid.length === 0) return null;
 
   const archToken = arch === "arm64" ? "arm64" : "x64";
-  const pickByExt = (exts: string[]): string | null => {
+  const pickByExt = (exts: string[], excludeSubstrings: string[] = []): string | null => {
     for (const ext of exts) {
-      const matching = valid.filter((a) => a.name.toLowerCase().endsWith(ext));
+      const matching = valid.filter((a) => {
+        const lower = a.name.toLowerCase();
+        return lower.endsWith(ext) && !excludeSubstrings.some((ex) => lower.includes(ex));
+      });
       if (matching.length === 0) continue;
       const archHit = matching.find((a) => a.name.toLowerCase().includes(archToken));
       return (archHit ?? matching[0]).browser_download_url;
@@ -62,9 +65,11 @@ export function selectPlatformAsset(
     return null;
   };
 
-  if (platform === "linux") return pickByExt([".appimage", ".deb"]);
+  if (platform === "linux") return pickByExt([".appimage", ".deb", ".rpm"]);
   if (platform === "darwin") return pickByExt([".dmg", ".zip"]);
-  if (platform === "win32") return pickByExt([".exe", ".msi"]);
+  if (platform === "win32") {
+    return pickByExt([".exe", ".msi"], ["portable"]) ?? pickByExt([".exe", ".msi"]);
+  }
   return null;
 }
 

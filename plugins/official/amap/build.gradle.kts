@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.sadami3066.sora.plugin.amap"
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.5.4"
+        versionCode = 13
+        versionName = "0.1.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

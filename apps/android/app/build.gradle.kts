@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.sadami3066.sora"
         minSdk = 29
         targetSdk = 36
-        versionCode = 20003
-        versionName = "2.0.3"
+        versionCode = 100
+        versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

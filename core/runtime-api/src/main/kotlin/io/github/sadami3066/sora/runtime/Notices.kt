@@ -27,7 +27,11 @@ sealed interface TurnNotice {
 
     data class GoalRound(val round: Int, val maxRounds: Int, val objective: String) : TurnNotice
 
-    data class GoalFinished(val completed: Boolean) : TurnNotice
+    data class GoalFinished(
+        val completed: Boolean,
+        val objective: String = "",
+        val reason: String? = null,
+    ) : TurnNotice
 
     data class JobFinished(val label: String, val failed: Boolean) : TurnNotice
 

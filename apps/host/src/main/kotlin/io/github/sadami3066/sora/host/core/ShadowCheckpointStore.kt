@@ -311,22 +311,11 @@ class ShadowCheckpointStore(
     }
 
     private fun writeIndexLocked(sDir: File, records: List<CheckpointRecord>) {
-        sDir.mkdirs()
         val indexFile = File(sDir, "index.json")
-        val tmp = Files.createTempFile(sDir.toPath(), ".cp-index.", ".tmp")
-        try {
-            tmp.toFile().writeText(
-                json.encodeToString(ListSerializer(CheckpointRecord.serializer()), records) + "\n",
-                Charsets.UTF_8,
-            )
-            try {
-                Files.move(tmp, indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp, indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-        } finally {
-            runCatching { Files.deleteIfExists(tmp) }
-        }
+        io.github.sadami3066.sora.runtime.AtomicFileIo.writeTextAtomicallySync(
+            indexFile,
+            json.encodeToString(ListSerializer(CheckpointRecord.serializer()), records) + "\n",
+        )
     }
 
     private suspend fun runPlainGit(args: List<String>, timeoutMs: Long = 5_000L): Triple<Int, String, Boolean> {

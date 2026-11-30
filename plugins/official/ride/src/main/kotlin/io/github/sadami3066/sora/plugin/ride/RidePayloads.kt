@@ -515,7 +515,11 @@ internal fun rideStatusLabel(
     }
     val label = apiText ?: mapped ?: return null
     val numericCode = rawCode != null && rawCode.all { it.isDigit() }
-    return if (includeCode && numericCode) "$label（$rawCode）" else label
+    return if (includeCode && numericCode) {
+        label + translate("（$rawCode）", " ($rawCode)")
+    } else {
+        label
+    }
 }
 
 internal fun parseRideDriverLocation(root: JsonObject?): RideDriverLocation {

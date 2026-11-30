@@ -238,54 +238,13 @@ class PRootExecutor(
 
     private fun killTree(process: Process, pid: Long) {
         if (pid > 0) {
-            val descendants = mutableListOf<Long>()
-            collectChildren(pid, descendants, mutableSetOf())
-            val targets = listOf(pid) + descendants
-            signalPids(targets, SIGSTOP)
-            signalPids(targets, SIGKILL)
+            killPidTree(pid)
         }
         runCatching { process.destroy() }
         runCatching { process.waitFor(500, TimeUnit.MILLISECONDS) }
         if (process.isAlive) {
             if (pid > 0) killPid(pid)
             runCatching { process.destroyForcibly() }
-        }
-    }
-
-    private fun collectChildren(pid: Long, output: MutableList<Long>, visited: MutableSet<Long>) {
-        if (!visited.add(pid)) return
-        childPids(pid).forEach { child ->
-            collectChildren(child, output, visited)
-            output += child
-        }
-    }
-
-    private fun childPids(pid: Long): List<Long> {
-        val childrenFile = File("/proc/$pid/task/$pid/children")
-        if (childrenFile.isFile) {
-            val direct = runCatching {
-                childrenFile.readText().trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
-            }.getOrDefault(emptyList())
-            if (direct.isNotEmpty()) return direct
-        }
-
-        return File("/proc").listFiles().orEmpty().mapNotNull { entry ->
-            val childPid = entry.name.toLongOrNull() ?: return@mapNotNull null
-            val stat = runCatching { File(entry, "stat").readText() }.getOrNull() ?: return@mapNotNull null
-            val close = stat.lastIndexOf(')')
-            if (close < 0) return@mapNotNull null
-            val fields = stat.substring(close + 2).split(' ')
-            if (fields.getOrNull(1)?.toLongOrNull() == pid) childPid else null
-        }
-    }
-
-    private fun signalPids(pids: List<Long>, signal: Int) {
-        if (pids.isEmpty()) return
-        val killBinary = listOf("/system/bin/kill", "/bin/kill").firstOrNull { File(it).isFile } ?: "kill"
-        runCatching {
-            ProcessBuilder(listOf(killBinary, signal.toString()) + pids.map { it.toString() })
-                .start()
-                .waitFor(500, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -298,6 +257,87 @@ class PRootExecutor(
         val pid: Long,
         val pidFile: File,
     )
+
+    companion object {
+        /**
+         * Reaps orphaned PRoot processes left behind after an abrupt app kill or crash.
+         * Verifies `/proc/<pid>/cmdline` belongs to this PRoot/rootfs before signalling to avoid
+         * killing an unrelated process if Linux reused the PID.
+         */
+        fun reapOrphans(tempDir: File, rootfsDir: File): Int {
+            if (!tempDir.isDirectory) return 0
+            val pidFiles = tempDir.listFiles { file ->
+                file.isFile && file.name.startsWith("proot-") && file.name.endsWith(".pid")
+            }.orEmpty()
+            var reaped = 0
+            val rootfsPath = rootfsDir.absolutePath
+            for (pidFile in pidFiles) {
+                val pid = runCatching { pidFile.readText().trim().toLong() }.getOrNull()
+                if (pid != null && pid > 0 && isMatchingProotProcess(pid, rootfsPath)) {
+                    killPidTree(pid)
+                    reaped++
+                }
+                runCatching { pidFile.delete() }
+            }
+            return reaped
+        }
+
+        internal fun isMatchingProotProcess(pid: Long, rootfsPath: String): Boolean {
+            val cmdlineFile = File("/proc/$pid/cmdline")
+            if (!cmdlineFile.isFile) return false
+            val raw = runCatching { cmdlineFile.readBytes() }.getOrNull() ?: return false
+            if (raw.isEmpty()) return false
+            val cmdline = String(raw, Charsets.UTF_8).replace('\u0000', ' ')
+            return cmdline.contains(rootfsPath) ||
+                cmdline.contains("libproot") ||
+                cmdline.contains("/proot")
+        }
+
+        private fun killPidTree(pid: Long) {
+            val descendants = mutableListOf<Long>()
+            collectChildren(pid, descendants, mutableSetOf())
+            val targets = listOf(pid) + descendants
+            signalPids(targets, SIGSTOP)
+            signalPids(targets, SIGKILL)
+        }
+
+        private fun collectChildren(pid: Long, output: MutableList<Long>, visited: MutableSet<Long>) {
+            if (!visited.add(pid)) return
+            childPids(pid).forEach { child ->
+                collectChildren(child, output, visited)
+                output += child
+            }
+        }
+
+        private fun childPids(pid: Long): List<Long> {
+            val childrenFile = File("/proc/$pid/task/$pid/children")
+            if (childrenFile.isFile) {
+                val direct = runCatching {
+                    childrenFile.readText().trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
+                }.getOrDefault(emptyList())
+                if (direct.isNotEmpty()) return direct
+            }
+
+            return File("/proc").listFiles().orEmpty().mapNotNull { entry ->
+                val childPid = entry.name.toLongOrNull() ?: return@mapNotNull null
+                val stat = runCatching { File(entry, "stat").readText() }.getOrNull() ?: return@mapNotNull null
+                val close = stat.lastIndexOf(')')
+                if (close < 0) return@mapNotNull null
+                val fields = stat.substring(close + 2).split(' ')
+                if (fields.getOrNull(1)?.toLongOrNull() == pid) childPid else null
+            }
+        }
+
+        private fun signalPids(pids: List<Long>, signal: Int) {
+            if (pids.isEmpty()) return
+            val killBinary = listOf("/system/bin/kill", "/bin/kill").firstOrNull { File(it).isFile } ?: "kill"
+            runCatching {
+                ProcessBuilder(listOf(killBinary, signal.toString()) + pids.map { it.toString() })
+                    .start()
+                    .waitFor(500, TimeUnit.MILLISECONDS)
+            }
+        }
+    }
 }
 
 internal class LineChunkBuffer(private val limit: Int = LINE_CHUNK_LIMIT) {

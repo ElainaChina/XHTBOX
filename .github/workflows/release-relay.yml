@@ -1,13 +1,10 @@
-name: Release · Relay
+name: Release · Relay (Manual Fallback)
 
 on:
-  push:
-    tags:
-      - "relay-v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: Relay release tag (e.g. relay-v0.2.0)
+        description: Relay release tag (e.g. v0.1.0 or relay-v0.1.0)
         required: true
 
 permissions:

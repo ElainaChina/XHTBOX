@@ -79,6 +79,10 @@ data class SessionRuntimeEvent(
 data class ActiveRunSnapshot(
     val runId: String,
     val startedAt: Long,
+    val text: String = "",
+    val reasoning: String = "",
+    val activity: RuntimeActivity? = null,
+    val tools: List<ToolTrace> = emptyList(),
 )
 
 data class SessionModelSnapshot(
@@ -92,6 +96,10 @@ data class InterruptedRun(
     val runId: String,
     val startedAt: Long,
     val source: TurnSource,
+    val lastPhase: String? = null,
+    val lastToolName: String? = null,
+    val promptPreview: String? = null,
+    val updatedAt: Long = startedAt,
 )
 
 data class InterruptedQuestion(
@@ -470,6 +478,8 @@ interface Maintenance {
     suspend fun ensureStarted()
 
     suspend fun dismissInterruptedRun(sessionId: String)
+
+    suspend fun resumeInterruptedRun(sessionId: String): Boolean = false
 
     suspend fun compact(sessionId: String): CompactionOutcome = CompactionOutcome.Unavailable
 

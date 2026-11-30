@@ -110,7 +110,10 @@ internal fun ToolCard(
         if (tool.expanded) R.string.assistant_step_expanded else R.string.assistant_step_collapsed,
     )
     val rawArguments = tool.rawArguments
-    val output = tool.resultText()
+    val payloadIdentity = tool.resultPayload?.let { System.identityHashCode(it) } ?: 0
+    val output = remember(tool.id, tool.status, tool.error, tool.output, tool.resultDetails, payloadIdentity) {
+        tool.resultText()
+    }
     val toolUsedFormat = stringResource(R.string.chat_process_tool_used)
     val compactTitle = if (compact) toolUsedLabel(toolUsedFormat, tool.name) else null
     val isFailed = tool.status == ToolActivityStatus.FAILED
@@ -250,8 +253,10 @@ private fun ToolCardDefaultBody(
 ) {
     val colors = soraColors()
     val rawArguments = tool.rawArguments
+    val payloadIdentity = tool.resultPayload?.let { System.identityHashCode(it) } ?: 0
     val argumentsText = remember(rawArguments, tool.arguments) { formatToolArguments(rawArguments, tool.arguments) }
-    val fileRefs = remember(tool.resultPayload) { tool.resultPayload.fileRefs() }
+    val fileRefs = remember(tool.id, payloadIdentity) { tool.resultPayload.fileRefs() }
+    val imageBlocks = remember(tool.id, payloadIdentity) { tool.resultPayload.imageBlocks() }
     Column(
         Modifier
             .fillMaxWidth()
@@ -329,8 +334,15 @@ private fun ToolCardDefaultBody(
                 color = colors.inkSecondary,
             )
         }
-        if (fileRefs.isNotEmpty()) {
+        if (imageBlocks.isNotEmpty()) {
             if (argumentsText.isNotEmpty() || output != null) Spacer(Modifier.height(DdSpacing.Sm))
+            ToolImageThumbnailRow(
+                toolId = tool.id,
+                images = imageBlocks,
+            )
+        }
+        if (fileRefs.isNotEmpty()) {
+            if (argumentsText.isNotEmpty() || output != null || imageBlocks.isNotEmpty()) Spacer(Modifier.height(DdSpacing.Sm))
             Column(verticalArrangement = Arrangement.spacedBy(DdSpacing.Xs)) {
                 fileRefs.forEachIndexed { index, fileRef ->
                     ToolFileRefRow(

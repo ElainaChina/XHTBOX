@@ -289,6 +289,7 @@ class MiniappAgentService(
         fs = miniappResourceFileSystem(workspace, agentDir, tempAgentDir),
         toolFs = FileSystem.SYSTEM,
         supportsChatDelivery = false,
+        enableReadOnlyQueryTools = true,
         hooks = hooks,
         promptAppDataDir = agentDir.parentFile?.parentFile ?: agentDir.parentFile ?: agentDir,
     )

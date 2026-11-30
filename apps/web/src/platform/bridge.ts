@@ -8,6 +8,26 @@ export interface DesktopHostConnection {
   source: "electron" | "hash" | "storage" | "manual";
 }
 
+export interface DesktopHostStatusEvent {
+  status: "restarting" | "restarted" | "crashed";
+  attempt?: number;
+  connection?: {
+    baseUrl: string;
+    token: string;
+    port: number;
+    pid: number;
+    ownedSidecar: boolean;
+    homeDir: string;
+  };
+  error?: string;
+}
+
+export interface DesktopAutoStartState {
+  supported: boolean;
+  enabled: boolean;
+  reason?: string;
+}
+
 export interface DesktopEnv {
   isElectron: boolean;
   version: string;
@@ -211,12 +231,16 @@ interface ElectronPreloadBridge {
   windowIsMaximized(): Promise<boolean>;
   getCloseToTray(): Promise<boolean>;
   setCloseToTray(enabled: boolean): Promise<boolean>;
+  getAutoStart?(): Promise<DesktopAutoStartState>;
+  setAutoStart?(enabled: boolean): Promise<DesktopAutoStartState>;
   getNotificationsEnabled(): Promise<boolean>;
   setNotificationsEnabled(enabled: boolean): Promise<boolean>;
   showNotification(payload: DesktopNotificationPayload): Promise<void>;
   updateTrayState(payload: DesktopTrayStatePayload): Promise<void>;
   consumePendingNavigateCommand(): Promise<DesktopNavigateCommand | null>;
   onNavigateCommand(cb: (cmd: DesktopNavigateCommand) => void): () => void;
+  onHostStatus?(cb: (event: DesktopHostStatusEvent) => void): () => void;
+  onSystemResumed?(cb: () => void): () => void;
   checkForUpdates(): Promise<DesktopUpdateCheckResult>;
   listCrashLogs(): Promise<DesktopCrashRecord[]>;
   clearCrashLogs(): Promise<void>;
@@ -446,6 +470,32 @@ export async function setDesktopCloseToTray(enabled: boolean): Promise<boolean> 
   const native = getElectronBridge();
   if (!native) return false;
   return native.setCloseToTray(enabled);
+}
+
+export async function getDesktopAutoStart(): Promise<DesktopAutoStartState> {
+  const native = getElectronBridge();
+  if (!native?.getAutoStart) return { supported: false, enabled: false };
+  return native.getAutoStart();
+}
+
+export async function setDesktopAutoStart(enabled: boolean): Promise<DesktopAutoStartState> {
+  const native = getElectronBridge();
+  if (!native?.setAutoStart) return { supported: false, enabled: false };
+  return native.setAutoStart(enabled);
+}
+
+export function subscribeDesktopHostStatus(
+  cb: (event: DesktopHostStatusEvent) => void,
+): () => void {
+  const native = getElectronBridge();
+  if (!native?.onHostStatus) return () => {};
+  return native.onHostStatus(cb);
+}
+
+export function subscribeDesktopSystemResumed(cb: () => void): () => void {
+  const native = getElectronBridge();
+  if (!native?.onSystemResumed) return () => {};
+  return native.onSystemResumed(cb);
 }
 
 export function subscribeWindowMaximized(cb: (maximized: boolean) => void): () => void {

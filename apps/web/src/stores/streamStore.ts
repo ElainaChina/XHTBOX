@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { parsePresentedItemsFromOutput, parseQuestionEntriesFromTool } from "../api/mappers";
-import type { ActivityStep, CustomCardItem, ToolTraceItem, TurnBlock } from "../api/types";
+import type {
+  ActivityStep,
+  CustomCardItem,
+  HostActiveRunSnapshotDto,
+  ToolTraceItem,
+  TurnBlock,
+} from "../api/types";
 
 export interface LiveRunState {
   sessionId: string;
@@ -139,6 +145,7 @@ export interface StreamStoreState {
     output: string,
     isError: boolean,
     durationMs: number,
+    images?: import("../api/types").ToolImageItem[] | null,
   ) => void;
   addCustomCard: (
     sessionId: string,
@@ -149,6 +156,7 @@ export interface StreamStoreState {
   ) => void;
   finishRun: (sessionId: string, runId: string, status?: string | null, fallbackText?: string | null) => void;
   failRun: (sessionId: string, runId: string, message: string) => void;
+  hydrateFromSnapshot: (sessionId: string, snapshot: HostActiveRunSnapshotDto) => void;
   clearRun: (sessionId: string, expectedRunId?: string) => void;
   flushPending: () => void;
   resetAll: () => void;
@@ -319,7 +327,7 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
     });
   },
 
-  finishTool: (sessionId, runId, callId, toolName, output, isError, durationMs) => {
+  finishTool: (sessionId, runId, callId, toolName, output, isError, durationMs, images) => {
     get().flushPending();
     set((s) => {
       const cur = ensureTargetRun(s.activeBySession, sessionId, runId);
@@ -337,6 +345,7 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
           name: toolName || existing.tool.name,
           status: isError ? "failed" : "done",
           output,
+          images: images && images.length > 0 ? images : existing.tool.images,
           durationMs,
         };
         const steps = [...blk.steps];
@@ -474,6 +483,68 @@ export const useStreamStore = create<StreamStoreState>((set, get) => ({
             activityText: null,
             failed: true,
             error: message,
+            blocks,
+          },
+        },
+      };
+    });
+  },
+
+  hydrateFromSnapshot: (sessionId, snapshot) => {
+    set((s) => {
+      const existing = s.activeBySession[sessionId];
+      if (existing && existing.runId === snapshot.runId && existing.streaming && existing.blocks.length > 0) {
+        return s;
+      }
+      const blocks: TurnBlock[] = [];
+      const activitySteps: ActivityStep[] = [];
+      if (snapshot.reasoning) {
+        activitySteps.push({ id: "r-0", kind: "thinking", text: snapshot.reasoning });
+      }
+      for (const tool of snapshot.tools ?? []) {
+        const rawArgs = tool.arguments ?? {};
+        const argsText = Object.entries(rawArgs)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\n");
+        const summary = rawArgs.description ?? rawArgs.command ?? rawArgs.path ?? tool.name;
+        const normalizedStatus: ToolTraceItem["status"] =
+          tool.status === "failed" || tool.status === "error"
+            ? "failed"
+            : tool.status === "done" || tool.status === "succeeded"
+              ? "done"
+              : "running";
+        activitySteps.push({
+          id: `t-${tool.callId || tool.id}`,
+          kind: "tool",
+          tool: {
+            id: tool.callId || String(tool.id),
+            name: tool.name,
+            summary,
+            rawArgs,
+            argsText,
+            output: tool.output ?? tool.error ?? "",
+            status: normalizedStatus,
+            durationMs: tool.durationMs ?? 0,
+          },
+        });
+      }
+      if (activitySteps.length > 0) {
+        blocks.push({ key: "act-0", kind: "activity", steps: activitySteps });
+      }
+      if (snapshot.text) {
+        blocks.push({ key: `txt-${blocks.length}`, kind: "text", text: snapshot.text });
+      }
+      return {
+        activeBySession: {
+          ...s.activeBySession,
+          [sessionId]: {
+            sessionId,
+            runId: snapshot.runId,
+            startedAt: snapshot.startedAt || Date.now(),
+            activityText: snapshot.activity ?? null,
+            retrying: Boolean(snapshot.activity?.startsWith("retrying:")),
+            streaming: true,
+            failed: false,
             blocks,
           },
         },

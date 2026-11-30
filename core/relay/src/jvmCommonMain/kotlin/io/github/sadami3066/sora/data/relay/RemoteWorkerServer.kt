@@ -39,11 +39,21 @@ internal class RemoteWorkerServer(
     private val scope: CoroutineScope,
     private val presentedArtifacts: PresentedArtifactRegistry,
     private val resolveBotCwd: suspend (String) -> String? = { null },
+    private val hostEpoch: Long = System.currentTimeMillis(),
 ) {
     private val streamLock = Any()
     private val routesByWorker = ConcurrentHashMap<String, MutableMap<String, StreamSubscriber>>()
     private val routeToWorker = ConcurrentHashMap<String, String>()
     private val botCwds = ConcurrentHashMap<String, String>()
+    private val idempotencyLock = Any()
+    private val idempotencyCache = LinkedHashMap<String, IdempotencyEntry>(64, 0.75f, true)
+
+    private data class IdempotencyEntry(
+        val response: JsonObject,
+        val workerId: String? = null,
+        val baselineSeq: Long = 0L,
+        val recordedAt: Long,
+    )
 
     private data class StreamSubscriber(
         val routeId: String,
@@ -97,6 +107,7 @@ internal class RemoteWorkerServer(
             routeToWorker.clear()
         }
         botCwds.clear()
+        synchronized(idempotencyLock) { idempotencyCache.clear() }
     }
 
     fun onPeerOffline(deviceId: String) {
@@ -186,6 +197,17 @@ internal class RemoteWorkerServer(
     }
 
     private suspend fun handleStart(frame: RelayServerFrame.Route) {
+        lookupIdempotent(frame)?.let { cached ->
+            val cachedWorkerId = cached.workerId
+            if (cachedWorkerId != null) {
+                registerSubscriber(cachedWorkerId, frame.id, frame.from, persistent = false)
+            }
+            respondOk(frame.id, cached.response)
+            if (cachedWorkerId != null) {
+                markReadyAndFlush(cachedWorkerId, frame.id, afterSeq = cached.baselineSeq)
+            }
+            return
+        }
         val botId = requireBotAvailable(frame) ?: return
         val task = frame.params.string("task").trim()
         val images = parseImageParts(frame.params)
@@ -221,21 +243,31 @@ internal class RemoteWorkerServer(
             throw error
         }
 
-        respondOk(
-            frame.id,
-            buildJsonObject {
-                put("workerId", created.workerId)
-                put("botId", created.botId)
-                put("status", created.status.name)
-                put("usedSlots", pool.usedSlotsForBot(botId))
-                put("maxSlots", pool.maxSlotsPerBot())
-                put("worker", serializeWorkerSummary(created))
-            },
-        )
+        val response = buildJsonObject {
+            put("workerId", created.workerId)
+            put("botId", created.botId)
+            put("status", created.status.name)
+            put("usedSlots", pool.usedSlotsForBot(botId))
+            put("maxSlots", pool.maxSlotsPerBot())
+            put("worker", serializeWorkerSummary(created))
+        }
+        recordIdempotent(frame, response, workerId = created.workerId, baselineSeq = 0L)
+        respondOk(frame.id, response)
         markReadyAndFlush(created.workerId, frame.id, afterSeq = 0L)
     }
 
     private suspend fun handleContinue(frame: RelayServerFrame.Route) {
+        lookupIdempotent(frame)?.let { cached ->
+            val cachedWorkerId = cached.workerId
+            if (cachedWorkerId != null) {
+                registerSubscriber(cachedWorkerId, frame.id, frame.from, persistent = false)
+            }
+            respondOk(frame.id, cached.response)
+            if (cachedWorkerId != null) {
+                markReadyAndFlush(cachedWorkerId, frame.id, afterSeq = cached.baselineSeq)
+            }
+            return
+        }
         val botId = requireBotAvailable(frame) ?: return
         val workerId = frame.params.optionalString("workerId") ?: run {
             reject(frame, "bad_request", "workerId is required")
@@ -261,17 +293,16 @@ internal class RemoteWorkerServer(
             unregisterSubscriber(workerId, frame.id)
             throw error
         }
-        respondOk(
-            frame.id,
-            buildJsonObject {
-                put("workerId", updated.workerId)
-                put("botId", updated.botId)
-                put("status", updated.status.name)
-                put("turnCount", updated.turnCount)
-                put("seq", baselineSeq)
-                put("worker", serializeWorkerSummary(updated))
-            },
-        )
+        val response = buildJsonObject {
+            put("workerId", updated.workerId)
+            put("botId", updated.botId)
+            put("status", updated.status.name)
+            put("turnCount", updated.turnCount)
+            put("seq", baselineSeq)
+            put("worker", serializeWorkerSummary(updated))
+        }
+        recordIdempotent(frame, response, workerId = updated.workerId, baselineSeq = baselineSeq)
+        respondOk(frame.id, response)
         markReadyAndFlush(updated.workerId, frame.id, afterSeq = baselineSeq)
     }
 
@@ -301,6 +332,7 @@ internal class RemoteWorkerServer(
                 put("status", replay.record.status.name)
                 put("seq", replay.seq)
                 put("evictedBefore", replay.evictedBefore)
+                put("hostEpoch", hostEpoch)
                 put("worker", serializeWorkerSummary(replay.record))
             },
         )
@@ -352,6 +384,10 @@ internal class RemoteWorkerServer(
     }
 
     private suspend fun handleApproval(frame: RelayServerFrame.Route) {
+        lookupIdempotent(frame)?.let { cached ->
+            respondOk(frame.id, cached.response)
+            return
+        }
         val botId = requireBotAvailable(frame) ?: return
         val workerId = frame.params.optionalString("workerId") ?: run {
             reject(frame, "bad_request", "workerId is required")
@@ -372,14 +408,13 @@ internal class RemoteWorkerServer(
             val answers = RelayFrames.parseQuestionAnswers(frame.params["answers"])
             pool.answerQuestion(workerId, requestId, answers)
         }
-        respondOk(
-            frame.id,
-            buildJsonObject {
-                put("workerId", workerId)
-                put("requestId", requestId)
-                put("resolved", true)
-            },
-        )
+        val response = buildJsonObject {
+            put("workerId", workerId)
+            put("requestId", requestId)
+            put("resolved", true)
+        }
+        recordIdempotent(frame, response, workerId = workerId)
+        respondOk(frame.id, response)
     }
 
     private suspend fun handleInspect(frame: RelayServerFrame.Route) {
@@ -874,9 +909,58 @@ internal class RemoteWorkerServer(
     private fun JsonObject.optionalString(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
+    private fun idempotencyKey(frame: RelayServerFrame.Route): String? {
+        val requestId = frame.params.optionalString("clientRequestId") ?: return null
+        return "${frame.from}:${frame.method}:$requestId"
+    }
+
+    private fun lookupIdempotent(frame: RelayServerFrame.Route): IdempotencyEntry? {
+        val key = idempotencyKey(frame) ?: return null
+        val now = System.currentTimeMillis()
+        return synchronized(idempotencyLock) {
+            pruneIdempotencyLocked(now)
+            idempotencyCache[key]
+        }
+    }
+
+    private fun recordIdempotent(
+        frame: RelayServerFrame.Route,
+        response: JsonObject,
+        workerId: String? = null,
+        baselineSeq: Long = 0L,
+    ) {
+        val key = idempotencyKey(frame) ?: return
+        val now = System.currentTimeMillis()
+        synchronized(idempotencyLock) {
+            pruneIdempotencyLocked(now)
+            idempotencyCache[key] = IdempotencyEntry(
+                response = response,
+                workerId = workerId,
+                baselineSeq = baselineSeq,
+                recordedAt = now,
+            )
+            while (idempotencyCache.size > MAX_IDEMPOTENCY_ENTRIES) {
+                val eldest = idempotencyCache.entries.firstOrNull()?.key ?: break
+                idempotencyCache.remove(eldest)
+            }
+        }
+    }
+
+    private fun pruneIdempotencyLocked(now: Long) {
+        val cutoff = now - IDEMPOTENCY_TTL_MS
+        val iter = idempotencyCache.entries.iterator()
+        while (iter.hasNext()) {
+            if (iter.next().value.recordedAt < cutoff) {
+                iter.remove()
+            }
+        }
+    }
+
     private companion object {
         private val JSON = Json { ignoreUnknownKeys = true }
         private val PRESENT_ARTIFACT_TYPES = setOf("file", "image", "video", "html")
         private const val MAX_PENDING_SUBSCRIBER_EVENTS = 512
+        private const val MAX_IDEMPOTENCY_ENTRIES = 256
+        private const val IDEMPOTENCY_TTL_MS = 10 * 60 * 1000L
     }
 }

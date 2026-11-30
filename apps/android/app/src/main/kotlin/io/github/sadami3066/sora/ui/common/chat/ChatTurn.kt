@@ -56,6 +56,8 @@ import io.github.sadami3066.sora.design.DdType
 import io.github.sadami3066.sora.design.LocalDdMotionEnabled
 import io.github.sadami3066.sora.design.soraColors
 import io.github.sadami3066.sora.runtime.AssistantMessage
+import io.github.sadami3066.sora.runtime.InputQueueKind
+import io.github.sadami3066.sora.runtime.QueuedInput
 import io.github.sadami3066.sora.runtime.TurnSource
 import io.github.sadami3066.sora.runtime.AssistantRole
 import io.github.sadami3066.sora.runtime.AssistantStep
@@ -150,10 +152,17 @@ internal fun ChatTurn(
     remotePresentContext: RemotePresentContext? = null,
     onRewind: ((Long) -> Unit)? = null,
     onFork: ((Long) -> Unit)? = null,
+    onResumeInterruptedRun: (() -> Unit)? = null,
+    onDismissInterruptedRun: (() -> Unit)? = null,
 ) {
     val notice = message.notice
     if (notice != null) {
-        NoticeRow(notice, message.id)
+        NoticeRow(
+            notice = notice,
+            messageId = message.id,
+            onResumeInterruptedRun = onResumeInterruptedRun,
+            onDismissInterruptedRun = onDismissInterruptedRun,
+        )
         return
     }
     val summary = message.summary
@@ -311,7 +320,12 @@ private fun MessageSummaryCard(messageId: Long, summary: MessageSummary) {
 }
 
 @Composable
-private fun NoticeRow(notice: TurnNotice, messageId: Long) {
+private fun NoticeRow(
+    notice: TurnNotice,
+    messageId: Long,
+    onResumeInterruptedRun: (() -> Unit)? = null,
+    onDismissInterruptedRun: (() -> Unit)? = null,
+) {
     when (notice) {
         is TurnNotice.GoalRound -> GoalRoundNotice(notice)
 
@@ -343,9 +357,98 @@ private fun NoticeRow(notice: TurnNotice, messageId: Long) {
             stringResource(R.string.chat_notice_interrupted_questions, notice.count),
         )
 
-        is TurnNotice.InterruptedRun -> NoticeText(
-            stringResource(R.string.chat_notice_interrupted_run, notice.count),
+        is TurnNotice.InterruptedRun -> if (onResumeInterruptedRun != null || onDismissInterruptedRun != null) {
+            InterruptedRunCard(
+                messageId = messageId,
+                onResume = onResumeInterruptedRun,
+                onDismiss = onDismissInterruptedRun,
+            )
+        } else {
+            NoticeText(stringResource(R.string.chat_notice_interrupted_run, notice.count))
+        }
+    }
+}
+
+@Composable
+private fun InterruptedRunCard(
+    messageId: Long,
+    onResume: (() -> Unit)?,
+    onDismiss: (() -> Unit)?,
+) {
+    val colors = soraColors()
+    var busy by remember(messageId) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DdShapes.Row)
+            .background(colors.surface)
+            .border(0.5.dp, colors.hairline, DdShapes.Row)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("chat_interrupted_run_card"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DdSpacing.Sm),
+        ) {
+            DdIcon(
+                icon = DdIcons.Info,
+                tint = colors.warning,
+                size = 15.dp,
+            )
+            Text(
+                text = stringResource(R.string.chat_interrupted_card_title),
+                style = DdType.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                color = colors.ink,
+            )
+        }
+        Text(
+            text = stringResource(R.string.chat_interrupted_card_desc),
+            style = DdType.bodySmall.copy(fontSize = 12.sp, lineHeight = 19.sp),
+            color = colors.inkSecondary,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onDismiss != null) {
+                DdTextAction(
+                    text = stringResource(R.string.chat_interrupted_card_dismiss),
+                    onClick = {
+                        if (!busy) onDismiss()
+                    },
+                    enabled = !busy,
+                    color = colors.inkSecondary,
+                )
+            }
+            if (onResume != null) {
+                if (onDismiss != null) Spacer(Modifier.width(DdSpacing.Sm))
+                if (busy) {
+                    Row(
+                        modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        DdSpinner(size = 14.dp, strokeWidth = 1.8.dp, color = colors.accent)
+                        Text(
+                            text = stringResource(R.string.chat_interrupted_card_resuming),
+                            style = DdType.bodySmall,
+                            color = colors.accent,
+                        )
+                    }
+                } else {
+                    DdTextAction(
+                        text = stringResource(R.string.chat_interrupted_card_resume),
+                        onClick = {
+                            busy = true
+                            onResume()
+                        },
+                        color = colors.accent,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -590,6 +693,89 @@ private fun UserBubble(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun QueuedUserBubble(
+    input: QueuedInput,
+    onRemove: (QueuedInput) -> Unit,
+    onPromote: (QueuedInput) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = soraColors()
+    val parsed = remember(input.text) { parseAttachmentBlock(input.text) }
+    val content = remember(parsed.text) { splitQuoted(parsed.text) }
+    val body = content.body.trim().ifEmpty { input.text.trim() }
+    val isFollowUp = input.kind == InputQueueKind.FOLLOW_UP
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("chat_queued_bubble"),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(0.7f),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Column(
+                Modifier
+                    .graphicsLayer { alpha = 0.88f }
+                    .clip(UserBubbleShape)
+                    .background(colors.userBubble)
+                    .border(
+                        width = 0.75.dp,
+                        color = colors.userBubbleBorder,
+                        shape = UserBubbleShape,
+                    )
+                    .padding(horizontal = 15.dp, vertical = 11.dp),
+            ) {
+                if (content.quote != null) {
+                    QuoteContext(content.quote)
+                    if (body.isNotEmpty()) Spacer(Modifier.height(6.dp))
+                }
+                if (body.isNotEmpty()) {
+                    Text(
+                        text = body,
+                        style = DdType.body,
+                        color = colors.onUserBubble,
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (isFollowUp) {
+                            R.string.assistant_ux_queue_follow_up_hint
+                        } else {
+                            R.string.assistant_ux_queue_steer_hint
+                        },
+                    ),
+                    style = DdType.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                    color = colors.inkTertiary,
+                )
+                if (isFollowUp) {
+                    Spacer(Modifier.width(DdSpacing.Xs))
+                    DdTextAction(
+                        text = stringResource(R.string.assistant_ux_queue_send),
+                        onClick = { onPromote(input) },
+                        color = colors.accent,
+                        modifier = Modifier.testTag("chat_queued_promote"),
+                    )
+                }
+                Spacer(Modifier.width(DdSpacing.Xxs))
+                DdTextAction(
+                    text = stringResource(R.string.assistant_ux_queue_remove),
+                    onClick = { onRemove(input) },
+                    color = colors.inkSecondary,
+                    modifier = Modifier.testTag("chat_queued_remove"),
+                )
             }
         }
     }

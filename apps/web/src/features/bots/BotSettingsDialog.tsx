@@ -20,11 +20,14 @@ import {
   Textarea,
 } from "../../ui";
 import { BotAvatarPicker } from "./BotAvatarPicker";
+import { BrandIcon } from "../shared/BrandAssets";
 import {
   convertSelectionForMode,
   resolveEnabledCapabilities,
   toggleCapabilitySelection,
 } from "./botPolicyHelpers";
+
+const BASE_TOOL_GROUP_ORDER = ["web", "planning", "delivery", "platform"] as const;
 
 export function BotSettingsDialog({
   bot,
@@ -57,6 +60,7 @@ export function BotSettingsDialog({
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [baseToolsOpen, setBaseToolsOpen] = useState(false);
 
   const fetchDetails = (targetBot: HostBotDto) => {
     if (!client) return;
@@ -82,6 +86,7 @@ export function BotSettingsDialog({
     setDefaultModel(bot.defaultModel ?? "");
     setPermMode((bot.permissionMode as PermissionMode) || "workspace_auto");
     setSaveError(null);
+    setBaseToolsOpen(false);
     setPolicy(null);
     fetchDetails(bot);
   }, [bot, client, loadBotDetails]);
@@ -150,7 +155,7 @@ export function BotSettingsDialog({
           ...(policy.browserToolsSupported ? { browserTools: Boolean(policy.browserTools) } : {}),
           memoryScope: policy.memoryScope,
           memoryDispatch: policy.memoryDispatch,
-          superEnabled: policy.superEnabled,
+          disabledBaseTools: policy.disabledBaseTools ?? [],
         });
       }
       onClose();
@@ -463,11 +468,46 @@ export function BotSettingsDialog({
                   );
                 })()}
 
-                {(policy.browserToolsSupported || policy.screenToolsSupported || policy.miniappToolsSupported) && (
+                {((policy.availableBaseTools?.length ?? 0) > 0 ||
+                  policy.browserToolsSupported ||
+                  policy.screenToolsSupported ||
+                  policy.miniappToolsSupported) && (
                   <div className="space-y-2.5 pt-2">
                     <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-tertiary)" }}>
                       {t("bot.toolsSection")}
                     </div>
+
+                    {(policy.availableBaseTools?.length ?? 0) > 0 && (() => {
+                      const available = (policy.availableBaseTools ?? []).filter((item) => item.available);
+                      const disabledSet = new Set(policy.disabledBaseTools ?? []);
+                      const enabledCount = available.filter((item) => !disabledSet.has(item.id)).length;
+                      const summary =
+                        available.length === 0 || enabledCount >= available.length
+                          ? t("bot.baseToolsAllOn")
+                          : t("bot.baseToolsRatio", { enabled: enabledCount, total: available.length });
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setBaseToolsOpen(true)}
+                          className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2 text-left transition-colors"
+                          style={{
+                            background: "var(--pi-paper)",
+                            border: "0.5px solid var(--pi-hairline)",
+                          }}
+                        >
+                          <span className="text-[13.5px] font-medium" style={{ color: "var(--pi-ink)" }}>
+                            {t("bot.toolsBase")}
+                          </span>
+                          <span
+                            className="flex items-center gap-1.5 text-[12.5px]"
+                            style={{ color: "var(--pi-ink-tertiary)" }}
+                          >
+                            <span>{summary}</span>
+                            <BrandIcon name="navigation/chevron_right" size={12} />
+                          </span>
+                        </button>
+                      );
+                    })()}
 
                     {policy.browserToolsSupported && (
                       <div className="space-y-1">
@@ -588,6 +628,112 @@ export function BotSettingsDialog({
             </Button>
           </div>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={baseToolsOpen && Boolean(policy)}
+        onOpenChange={(v) => {
+          if (!v) setBaseToolsOpen(false);
+        }}
+        title={t("bot.toolsBase")}
+        maxWidthClass="max-w-[500px]"
+      >
+        {policy && (() => {
+          const allItems = policy.availableBaseTools ?? [];
+          const disabledSet = new Set(policy.disabledBaseTools ?? []);
+          const hasDisabled = allItems.some((item) => item.available && disabledSet.has(item.id));
+          const groups = BASE_TOOL_GROUP_ORDER.map((group) => ({
+            group,
+            items: allItems.filter((item) => item.group === group),
+          })).filter((entry) => entry.items.length > 0);
+          return (
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--pi-ink-secondary)" }}>
+                  {t("bot.baseToolsCoreNote")}
+                </p>
+                {hasDisabled && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setPolicy({ ...policy, disabledBaseTools: [] })}
+                  >
+                    {t("bot.baseToolsEnableAll")}
+                  </Button>
+                )}
+              </div>
+
+              <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
+                {groups.map(({ group, items }) => (
+                  <div key={group} className="space-y-2">
+                    <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-tertiary)" }}>
+                      {t(`bot.baseToolsGroup.${group}` as Parameters<typeof t>[0])}
+                    </div>
+                    <div
+                      className="divide-y rounded-[12px]"
+                      style={{
+                        background: "var(--pi-paper)",
+                        border: "0.5px solid var(--pi-hairline)",
+                        borderColor: "var(--pi-hairline)",
+                      }}
+                    >
+                      {items.map((item) => {
+                        const checked = item.available && !disabledSet.has(item.id);
+                        const subtitle =
+                          !item.available && item.id === "system_shell"
+                            ? t("bot.toolsScreenPermission")
+                            : t(`bot.baseTool.${item.id}.desc` as Parameters<typeof t>[0]);
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex min-h-[48px] items-center justify-between gap-3 px-3.5 py-2.5"
+                            style={{ borderColor: "var(--pi-hairline)" }}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className="text-[13.5px] font-medium"
+                                style={{
+                                  color: item.available ? "var(--pi-ink)" : "var(--pi-ink-tertiary)",
+                                }}
+                              >
+                                {t(`bot.baseTool.${item.id}.title` as Parameters<typeof t>[0])}
+                              </div>
+                              <div className="text-[12px]" style={{ color: "var(--pi-ink-tertiary)" }}>
+                                {subtitle}
+                              </div>
+                            </div>
+                            <Switch
+                              checked={checked}
+                              disabled={!item.available}
+                              onCheckedChange={(nextChecked) => {
+                                const next = new Set(policy.disabledBaseTools ?? []);
+                                if (nextChecked) {
+                                  next.delete(item.id);
+                                } else {
+                                  next.add(item.id);
+                                }
+                                setPolicy({
+                                  ...policy,
+                                  disabledBaseTools: Array.from(next).sort(),
+                                });
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <Button variant="primary" size="sm" onClick={() => setBaseToolsOpen(false)}>
+                  {t("common.done")}
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
       </Dialog>
 
       <ConfirmDialog

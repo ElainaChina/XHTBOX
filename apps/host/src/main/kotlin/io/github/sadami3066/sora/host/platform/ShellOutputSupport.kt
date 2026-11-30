@@ -553,6 +553,7 @@ private class ShellOutputCollector(
         if (spillWriter != null) return spillWriter
         return runCatching {
             if (!logsDir.exists()) logsDir.mkdirs()
+            pruneShellLogsDir(logsDir)
             val file = File(logsDir, "shell-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.log")
             val writer = file.bufferedWriter(Charsets.UTF_8)
             val bufferedTail = tailBuilder.toString()
@@ -566,8 +567,23 @@ private class ShellOutputCollector(
         }.getOrNull()
     }
 
+    private fun pruneShellLogsDir(dir: File) {
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".log") }
+            ?.sortedByDescending { it.lastModified() }
+            ?: return
+        var totalBytes = 0L
+        files.forEachIndexed { idx, file ->
+            totalBytes += file.length()
+            if (idx >= MAX_SHELL_LOG_FILES || totalBytes > MAX_SHELL_LOG_DIR_BYTES) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
     private companion object {
         const val MAX_LINE_BUFFER_CHARS = 65_536
+        const val MAX_SHELL_LOG_FILES = 50
+        const val MAX_SHELL_LOG_DIR_BYTES = 50L * 1024 * 1024
     }
 }
 

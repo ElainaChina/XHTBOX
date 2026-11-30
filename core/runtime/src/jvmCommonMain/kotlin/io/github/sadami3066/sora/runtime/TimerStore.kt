@@ -1,9 +1,6 @@
 package io.github.sadami3066.sora.runtime
 
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -408,18 +405,7 @@ class TimerStore(
             put(ZONE_ID_KEY, zoneId)
             putJsonArray("timers") { timers.forEach { add(it.toJsonObject()) } }
         }
-        val temp = File(directory, "$FILE_NAME.tmp")
-        temp.writeText(root.toString())
-        try {
-            Files.move(
-                temp.toPath(),
-                file.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
+        AtomicFileIo.writeTextAtomicallySync(file, root.toString())
         cachedTimers = timers.toList()
         cachedZoneId = zoneId
         cachedSignature = currentSignature()

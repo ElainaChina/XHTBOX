@@ -448,7 +448,7 @@ internal fun Route.installWorktreeAndCheckpointRoutes(controller: SoraController
             existing.sessionId?.let { sid ->
                 controller.autoRetryController.cancel(sid)
                 runCatching { controller.runtimeHost.stop(sid) }
-                runCatching { controller.runtimeHost.closeSession(sid) }
+                runCatching { controller.runtimeHost.deleteSession(sid) }
                 if (!capturedSafetyBackup) {
                     runCatching { controller.checkpointStore.deleteSession(sid) }
                 }
@@ -458,6 +458,7 @@ internal fun Route.installWorktreeAndCheckpointRoutes(controller: SoraController
         if (!ok) {
             call.respond(HttpStatusCode.NotFound, ApiErrorResponse("Worktree not found: $wtId"))
         } else {
+            controller.notifyBotsChanged("worktree_deleted:$wtId")
             call.respond(HealthResponse(ok = true))
         }
     }

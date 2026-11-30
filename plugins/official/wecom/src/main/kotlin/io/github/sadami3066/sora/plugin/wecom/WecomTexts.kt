@@ -123,7 +123,7 @@ internal object WecomTexts {
     val actionOpenPage = literal("打开插件页", "Open plugin page")
     val notifyTitle = literal("企业微信组件已就绪", "WeCom component is ready")
     val notifyBody = literal(
-        "组件安装完成。",
+        "组件安装完成。打开插件页扫码连接企业微信。",
         "The component is installed. Open the plugin page to scan and connect WeCom.",
     )
 

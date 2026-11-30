@@ -42,8 +42,12 @@ enum class PermissionMode(val wire: String) {
  */
 object ToolPermissionGuard {
     private val FILE_MUTATION_TOOLS = setOf("write", "edit")
-    private val SHELL_TOOLS = setOf("bash", "job", "job_start")
-    private val GUARDED_TOOLS = FILE_MUTATION_TOOLS + SHELL_TOOLS
+    private val SHELL_TOOLS = setOf("bash", "job")
+    private val READ_ONLY_MUTATING_TOOLS = setOf("timer", "goal", "memory_dispatch", "browser", "tool_execute")
+    private val READ_ONLY_BROWSER_ACTIONS = setOf(
+        "read", "snapshot", "screenshot", "list_tabs", "tabs", "get_text", "content", "state", "info", "status",
+    )
+    private val GUARDED_TOOLS = FILE_MUTATION_TOOLS + SHELL_TOOLS + READ_ONLY_MUTATING_TOOLS
 
     private val DESTRUCTIVE_PATTERNS = listOf(
         Regex("""(?:^|[\s;|&(])(?:/(?:usr/)?bin/)?rm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+(/|~|\${'$'}HOME|\.\.)"""),
@@ -97,8 +101,10 @@ object ToolPermissionGuard {
         modeProvider: () -> PermissionMode,
         toolApprovalCenter: ToolApprovalCenter,
         workerIdProvider: () -> String? = { null },
+        canPromptInteractively: (String) -> Boolean = { true },
     ): CodingTool {
-        if (tool.name !in GUARDED_TOOLS) return tool
+        val isMcpTool = tool.name.startsWith("mcp__")
+        if (tool.name !in GUARDED_TOOLS && !isMcpTool) return tool
         val original = tool
         return CodingTool(
             name = original.name,
@@ -121,6 +127,7 @@ object ToolPermissionGuard {
                     callId = callId,
                     signal = signal,
                     toolApprovalCenter = toolApprovalCenter,
+                    canPromptInteractively = canPromptInteractively,
                 )
                 if (denial != null) {
                     throw IllegalStateException(denial)
@@ -140,25 +147,36 @@ object ToolPermissionGuard {
         callId: String,
         signal: RunSignal?,
         toolApprovalCenter: ToolApprovalCenter,
+        canPromptInteractively: (String) -> Boolean,
     ): String? {
-        // For the unified `job` tool, read-only queries (list/status/output/read) are safe;
-        // only `start` (or missing/unknown) executes shell commands and `kill` mutates processes.
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase(Locale.US).orEmpty()
+        // For the unified `job` tool, read-only queries AND cancelling an existing job (`kill`) are always permitted;
+        // `bash(run_in_background=true)` is handled via `bash` permission checks.
         val isJobTool = toolName == "job"
-        val jobAction = if (isJobTool) {
-            (args["action"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase(Locale.US).orEmpty()
-        } else {
-            ""
+        if (isJobTool && action in setOf("list", "status", "output", "read", "kill")) return null
+
+        // For non-shell / non-file tools that we only guard in READ_ONLY mode:
+        val isMcpTool = toolName.startsWith("mcp__")
+        val isReadOnlyOnlyGuard = toolName in READ_ONLY_MUTATING_TOOLS || isMcpTool
+        if (isReadOnlyOnlyGuard) {
+            if (mode != PermissionMode.READ_ONLY) return null
+            val allowedInReadOnly = when (toolName) {
+                "timer" -> action in setOf("list", "get")
+                "goal" -> action == "get"
+                "browser" -> action in READ_ONLY_BROWSER_ACTIONS
+                else -> false
+            }
+            if (allowedInReadOnly) return null
+            return "Current permission mode is Read-Only; '$toolName' is not permitted. Switch permission mode first."
         }
-        val isReadOnlyJobAction = isJobTool && jobAction in setOf("list", "status", "output", "read")
-        if (isReadOnlyJobAction) return null
 
         if (mode == PermissionMode.FULL_AUTO) return null
         if (mode == PermissionMode.READ_ONLY) {
             return "Current permission mode is Read-Only; '$toolName' is not permitted. Switch permission mode or approve the plan first."
         }
 
-        val isJobExec = isJobTool && jobAction != "kill"
-        val isShellExec = toolName == "bash" || toolName == "job_start" || isJobExec
+        val isJobExec = isJobTool && action != "kill"
+        val isShellExec = toolName == "bash" || isJobExec
         val command = (args["command"] as? JsonPrimitive)?.contentOrNull?.trim()
         val path = (args["path"] as? JsonPrimitive)?.contentOrNull?.trim()
         val outsideWs = toolName in FILE_MUTATION_TOOLS && isOutsideWorkspace(workspaceRoot, path)
@@ -172,6 +190,9 @@ object ToolPermissionGuard {
         if (!needsPrompt) return null
         if (sessionId.isBlank()) {
             return "Approval required for '$toolName' but no active session is bound."
+        }
+        if (!canPromptInteractively(sessionId)) {
+            return "Action '$toolName' requires interactive approval on the host computer, which currently has no active UI connected. Open Sora on the host or adjust this assistant's permission mode."
         }
 
         val detail = when {

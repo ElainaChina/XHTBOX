@@ -113,6 +113,7 @@ class RemoteWorkerClient(
     private val compactingWorkers = ConcurrentHashMap.newKeySet<String>()
     private val retryingWorkers = ConcurrentHashMap.newKeySet<String>()
     private val remoteMaxSlotsByDevice = ConcurrentHashMap<String, Int>()
+    private val hostEpochByDevice = ConcurrentHashMap<String, Long>()
     private val localLastProgressAtMs = ConcurrentHashMap<String, Long>()
     private val workerSilentPolling = ConcurrentHashMap<String, Boolean>()
     private val turnProducedArtifactOrCard = ConcurrentHashMap<String, Boolean>()
@@ -304,6 +305,7 @@ class RemoteWorkerClient(
             if (images.isNotEmpty()) {
                 put("images", RelayFrames.imagesArray(images.map { RouteImagePart(it.data, it.mimeType) }))
             }
+            put("clientRequestId", UUID.randomUUID().toString())
         }
         var boundRouteId: String? = null
         workerNotifySuper[workerId] = true
@@ -416,6 +418,7 @@ class RemoteWorkerClient(
             put("botId", blueprint.botId)
             put("workerId", worker.workerId)
             put("message", cleanMessage)
+            put("clientRequestId", UUID.randomUUID().toString())
             if (images.isNotEmpty()) {
                 put("images", RelayFrames.imagesArray(images.map { RouteImagePart(it.data, it.mimeType) }))
             }
@@ -656,6 +659,7 @@ class RemoteWorkerClient(
             put("botId", worker.botId)
             put("workerId", worker.workerId)
             put("requestId", requestId)
+            put("clientRequestId", UUID.randomUUID().toString())
             put("answers", RelayFrames.questionAnswersArray(answers))
         }
         requireOk(transport.callWithOutcome(deviceId, "worker.approval", params), worker.workerId)
@@ -684,6 +688,7 @@ class RemoteWorkerClient(
             put("botId", worker.botId)
             put("workerId", worker.workerId)
             put("requestId", requestId)
+            put("clientRequestId", UUID.randomUUID().toString())
             put("dismissed", true)
         }
         requireOk(transport.callWithOutcome(deviceId, "worker.approval", params), worker.workerId)
@@ -947,7 +952,10 @@ class RemoteWorkerClient(
                     is RemoteCallOutcome.Ok -> {
                         val evictedBefore = (outcome.result?.get("evictedBefore") as? JsonPrimitive)?.booleanOrNull == true
                         val remoteSeq = (outcome.result?.get("seq") as? JsonPrimitive)?.longOrNull ?: worker.remoteLastSeq
-                        val seqReset = remoteSeq < worker.remoteLastSeq
+                        val remoteHostEpoch = (outcome.result?.get("hostEpoch") as? JsonPrimitive)?.longOrNull
+                        val previousEpoch = if (remoteHostEpoch != null) hostEpochByDevice.put(deviceId, remoteHostEpoch) else null
+                        val epochChanged = previousEpoch != null && remoteHostEpoch != null && previousEpoch != remoteHostEpoch
+                        val seqReset = epochChanged || remoteSeq < worker.remoteLastSeq
                         val streamSeq = boundStream?.lastSeq ?: 0L
                         val summary = (outcome.result?.get("worker") as? JsonObject)?.let {
                             parseSummary(it, deviceId, worker.deviceName, worker.botAvatar)

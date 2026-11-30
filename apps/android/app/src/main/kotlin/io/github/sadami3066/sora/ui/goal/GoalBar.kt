@@ -30,6 +30,7 @@ import io.github.sadami3066.sora.design.DdTextAction
 import io.github.sadami3066.sora.design.DdType
 import io.github.sadami3066.sora.design.soraColors
 import io.github.sadami3066.sora.runtime.GoalPhase
+import io.github.sadami3066.sora.runtime.GoalService
 import io.github.sadami3066.sora.runtime.GoalView
 
 @Composable
@@ -38,11 +39,22 @@ fun GoalBar(
     onPause: () -> Unit,
     onResume: () -> Unit,
     modifier: Modifier = Modifier,
+    onExtendResume: (() -> Unit)? = null,
     onEnd: (() -> Unit)? = null,
 ) {
     val colors = soraColors()
     val goal = view.goal
     val phase = if (goal.phase == GoalPhase.ACTIVE && !view.armed) GoalPhase.PAUSED else goal.phase
+    val isRoundLimit = phase == GoalPhase.BLOCKED && goal.blockedReason == GoalService.ROUND_LIMIT_REASON
+    val blockedText = if (phase == GoalPhase.BLOCKED) {
+        when (goal.blockedReason) {
+            null, "" -> null
+            GoalService.ROUND_LIMIT_REASON -> stringResource(R.string.goal_blocked_round_limit)
+            else -> goal.blockedReason
+        }
+    } else {
+        null
+    }
     val dotColor = when (phase) {
         GoalPhase.ACTIVE -> colors.accent
         GoalPhase.BLOCKED -> colors.danger
@@ -77,6 +89,19 @@ fun GoalBar(
                 style = DdType.bodySmall,
                 color = colors.ink,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!blockedText.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = blockedText,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = DdSpacing.Sm),
+                style = DdType.micro,
+                color = colors.danger,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -121,12 +146,21 @@ fun GoalBar(
                 }
 
                 GoalPhase.PAUSED, GoalPhase.BLOCKED -> {
-                    DdTextAction(
-                        text = stringResource(R.string.goal_resume),
-                        onClick = onResume,
-                        modifier = Modifier.testTag("goal_action"),
-                        color = colors.accent,
-                    )
+                    if (isRoundLimit && onExtendResume != null) {
+                        DdTextAction(
+                            text = stringResource(R.string.goal_extend_resume),
+                            onClick = onExtendResume,
+                            modifier = Modifier.testTag("goal_action"),
+                            color = colors.accent,
+                        )
+                    } else {
+                        DdTextAction(
+                            text = stringResource(R.string.goal_resume),
+                            onClick = onResume,
+                            modifier = Modifier.testTag("goal_action"),
+                            color = colors.accent,
+                        )
+                    }
                 }
 
                 GoalPhase.COMPLETE -> Unit

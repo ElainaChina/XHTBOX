@@ -38,7 +38,9 @@ internal fun hotelPlanConfirmMessage(plan: HotelRoomPlan, details: HotelDetailDe
     } else {
         null
     }
-    val policies = plan.cancellations.ifEmpty { listOfNotNull(plan.cancellation) }.joinToString("；")
+    val policies = plan.cancellations.ifEmpty { listOfNotNull(plan.cancellation) }
+        .mapNotNull { hotelCancellationText(it, t) }
+        .joinToString(t("；", "; "))
     val facts = listOfNotNull(
         hotelDisplayRatePlanName(plan.ratePlanName),
         plan.bed,
@@ -85,16 +87,18 @@ internal fun hotelCancelQuoteGuidance(quote: HotelCancelQuote, t: HotelTranslate
 }
 
 internal fun hotelCancelResultGuidance(result: HotelCancelResult, t: HotelTranslate): String {
-    val message = result.message?.takeIf { it.isNotBlank() }?.let { "：$it" }.orEmpty()
+    val message = result.message?.takeIf { it.isNotBlank() }
+    val zhMessage = message?.let { "：$it" }.orEmpty()
+    val enMessage = message?.let { ": $it" }.orEmpty()
     return if (result.cancelled) {
         t(
-            "订单已取消$message。如实告诉用户取消结果；如果需要退款进度，去 RollingGo 订单页查看。",
-            "The order was cancelled$message. Report the result; check the RollingGo order page for refund progress.",
+            "订单已取消$zhMessage。如实告诉用户取消结果；如果需要退款进度，去 RollingGo 订单页查看。",
+            "The order was cancelled$enMessage. Report the result; check the RollingGo order page for refund progress.",
         )
     } else {
         t(
-            "取消没有成功$message。不要假设已取消，向用户说明原因并建议确认订单状态或联系客服。",
-            "The cancellation did not succeed$message. Do not assume it is cancelled; explain why and suggest checking the order status or contacting support.",
+            "取消没有成功$zhMessage。不要假设已取消，向用户说明原因并建议确认订单状态或联系客服。",
+            "The cancellation did not succeed$enMessage. Do not assume it is cancelled; explain why and suggest checking the order status or contacting support.",
         )
     }
 }

@@ -21,11 +21,13 @@ data class JobSnapshot(
     val exitCode: Int? = null,
     val detail: String? = null,
     val outputBytes: Long = 0,
+    val logPath: String? = null,
 )
 
 data class JobStart(
     val id: String?,
     val error: String? = null,
+    val logPath: String? = null,
 )
 
 data class JobRead(
@@ -33,6 +35,7 @@ data class JobRead(
     val status: JobStatus,
     val exitCode: Int? = null,
     val dropped: Boolean = false,
+    val logPath: String? = null,
 )
 
 interface JobController {
@@ -45,6 +48,10 @@ interface JobController {
     suspend fun kill(jobId: String, reason: String?): Boolean
 
     fun clearSettled()
+
+    fun clearSettled(sessionId: String?) {
+        clearSettled()
+    }
 
     fun clearSession(sessionId: String)
 }

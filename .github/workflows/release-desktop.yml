@@ -1,13 +1,10 @@
-name: Release Sora Desktop (Windows / macOS / Linux)
+name: Release · Desktop (Manual Fallback)
 
 on:
-  push:
-    tags:
-      - "desktop-v*"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag name (e.g. desktop-v2.0.3) when manually publishing a draft release"
+        description: "Release tag name (e.g. v0.1.0) to attach Desktop artifacts to"
         required: true
         type: string
 

@@ -3,13 +3,16 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import type { HostConnectionInfo } from "../shared/bridge.js";
+import type { DesktopHostStatusEvent, HostConnectionInfo } from "../shared/bridge.js";
 import { readEnv } from "../shared/env.js";
 
 const MAIN_CLASS = "io.github.sadami3066.sora.host.MainKt";
 const MAX_SIDECAR_LOG_BYTES = 5 * 1024 * 1024;
 const STARTUP_TIMEOUT_MS = 25_000;
 const SHUTDOWN_WAIT_MS = 2_500;
+const DEFAULT_RESTART_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000];
+const DEFAULT_CRASH_WINDOW_MS = 60_000;
+const DEFAULT_MAX_CRASHES_IN_WINDOW = 5;
 
 export interface ServeLockInfo {
   pid: number;
@@ -114,6 +117,11 @@ export async function probeHealth(port: number, token: string): Promise<boolean>
 
 export async function requestShutdown(port: number, token: string): Promise<boolean> {
   const status = await sendLoopbackRequest("POST", "/api/v1/shutdown", port, token);
+  return status !== null && status >= 200 && status <= 204;
+}
+
+export async function notifySystemWake(port: number, token: string): Promise<boolean> {
+  const status = await sendLoopbackRequest("POST", "/api/v1/system/wake", port, token, 3_000);
   return status !== null && status >= 200 && status <= 204;
 }
 
@@ -304,24 +312,83 @@ async function killChildTree(child: ChildProcess): Promise<void> {
   await waitUntilExit(1000);
 }
 
+export interface SidecarCrashDetails {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  timestamp: number;
+}
+
+export interface HostManagerOptions {
+  homeDir?: string;
+  resourceDir?: string | null;
+  repoRoot?: string | null;
+  onStatusChange?: (event: DesktopHostStatusEvent) => void;
+  onCrashRecord?: (details: SidecarCrashDetails) => void;
+  restartBackoffMs?: number[];
+  crashWindowMs?: number;
+  maxCrashesInWindow?: number;
+  startupTimeoutMs?: number;
+  jitterFn?: (ms: number) => number;
+  probeHealthFn?: (port: number, token: string) => Promise<boolean>;
+  readServeLockFn?: (lockFile: string) => ServeLockInfo | null;
+  locateLaunchSpecFn?: () => HostLaunchSpec | null;
+  spawnProcessFn?: (spec: HostLaunchSpec) => ChildProcess;
+  notifySystemWakeFn?: (port: number, token: string) => Promise<boolean>;
+}
+
 export class HostManager {
   readonly homeDir: string;
   private readonly resourceDir: string | null;
   private readonly repoRoot: string | null;
+  private readonly restartBackoffMs: number[];
+  private readonly crashWindowMs: number;
+  private readonly maxCrashesInWindow: number;
+  private readonly startupTimeoutMs: number;
+  private readonly jitterFn: (ms: number) => number;
+  private readonly probeHealthFn: (port: number, token: string) => Promise<boolean>;
+  private readonly readServeLockFn: (lockFile: string) => ServeLockInfo | null;
+  private readonly locateLaunchSpecFn: (() => HostLaunchSpec | null) | null;
+  private readonly spawnProcessFn: ((spec: HostLaunchSpec) => ChildProcess) | null;
+  private readonly notifySystemWakeFn: (port: number, token: string) => Promise<boolean>;
   private connection: HostConnectionInfo | null = null;
   private child: ChildProcess | null = null;
   private owned = false;
   private shuttingDown = false;
   private inFlight: Promise<HostConnectionInfo> | null = null;
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
+  private recentCrashTimestamps: number[] = [];
+  private restartAttempt = 0;
+  private statusListener: ((event: DesktopHostStatusEvent) => void) | null = null;
+  private crashListener: ((details: SidecarCrashDetails) => void) | null = null;
 
-  constructor(options?: {
-    homeDir?: string;
-    resourceDir?: string | null;
-    repoRoot?: string | null;
-  }) {
+  constructor(options?: HostManagerOptions) {
     this.homeDir = options?.homeDir ?? resolveSoraHome();
     this.resourceDir = options?.resourceDir ?? null;
     this.repoRoot = options?.repoRoot ?? null;
+    this.restartBackoffMs =
+      options?.restartBackoffMs && options.restartBackoffMs.length > 0
+        ? options.restartBackoffMs
+        : DEFAULT_RESTART_BACKOFF_MS;
+    this.crashWindowMs = options?.crashWindowMs ?? DEFAULT_CRASH_WINDOW_MS;
+    this.maxCrashesInWindow = options?.maxCrashesInWindow ?? DEFAULT_MAX_CRASHES_IN_WINDOW;
+    this.startupTimeoutMs = options?.startupTimeoutMs ?? STARTUP_TIMEOUT_MS;
+    this.jitterFn =
+      options?.jitterFn ?? ((ms: number) => Math.max(1, Math.round(ms * (0.75 + Math.random() * 0.5))));
+    this.probeHealthFn = options?.probeHealthFn ?? probeHealth;
+    this.readServeLockFn = options?.readServeLockFn ?? readServeLock;
+    this.locateLaunchSpecFn = options?.locateLaunchSpecFn ?? null;
+    this.spawnProcessFn = options?.spawnProcessFn ?? null;
+    this.notifySystemWakeFn = options?.notifySystemWakeFn ?? notifySystemWake;
+    this.statusListener = options?.onStatusChange ?? null;
+    this.crashListener = options?.onCrashRecord ?? null;
+  }
+
+  setStatusListener(listener: ((event: DesktopHostStatusEvent) => void) | null): void {
+    this.statusListener = listener;
+  }
+
+  setCrashListener(listener: ((details: SidecarCrashDetails) => void) | null): void {
+    this.crashListener = listener;
   }
 
   async ensureConnected(): Promise<HostConnectionInfo> {
@@ -338,19 +405,94 @@ export class HostManager {
   }
 
   async reconnect(): Promise<HostConnectionInfo> {
+    this.clearRestartTimer();
+    this.recentCrashTimestamps = [];
+    this.restartAttempt = 0;
     this.connection = null;
     return this.ensureConnected();
   }
 
+  async handleSystemWake(): Promise<HostConnectionInfo | null> {
+    if (this.shuttingDown) return null;
+    this.clearRestartTimer();
+    try {
+      const conn = await this.ensureConnected();
+      await this.notifySystemWakeFn(conn.port, conn.token).catch(() => false);
+      return conn;
+    } catch {
+      return null;
+    }
+  }
+
+  private clearRestartTimer(): void {
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+  }
+
+  private emitStatus(event: DesktopHostStatusEvent): void {
+    try {
+      this.statusListener?.(event);
+    } catch {
+      void 0;
+    }
+  }
+
+  private handleOwnedSidecarCrash(code: number | null, signal: NodeJS.Signals | null): void {
+    if (this.shuttingDown) return;
+    const now = Date.now();
+    try {
+      this.crashListener?.({ code, signal, timestamp: now });
+    } catch {
+      void 0;
+    }
+    this.recentCrashTimestamps = this.recentCrashTimestamps.filter(
+      (ts) => now - ts <= this.crashWindowMs,
+    );
+    this.recentCrashTimestamps.push(now);
+    if (this.recentCrashTimestamps.length >= this.maxCrashesInWindow) {
+      this.clearRestartTimer();
+      this.emitStatus({
+        status: "crashed",
+        attempt: this.restartAttempt,
+        error: "Host service stopped repeatedly. Click reconnect to try again.",
+      });
+      return;
+    }
+    this.restartAttempt += 1;
+    const attempt = this.restartAttempt;
+    const baseDelay =
+      this.restartBackoffMs[Math.min(attempt - 1, this.restartBackoffMs.length - 1)] ?? 1_000;
+    const delayMs = this.jitterFn(baseDelay);
+    this.emitStatus({ status: "restarting", attempt });
+    this.clearRestartTimer();
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      if (this.shuttingDown) return;
+      void this.ensureConnected()
+        .then((connection) => {
+          if (this.shuttingDown) return;
+          this.restartAttempt = 0;
+          this.emitStatus({ status: "restarted", connection });
+        })
+        .catch(() => {
+          if (!this.shuttingDown) {
+            this.handleOwnedSidecarCrash(null, null);
+          }
+        });
+    }, delayMs);
+  }
+
   private async doEnsureConnected(): Promise<HostConnectionInfo> {
-    if (this.connection && (await probeHealth(this.connection.port, this.connection.token))) {
+    if (this.connection && (await this.probeHealthFn(this.connection.port, this.connection.token))) {
       return this.connection;
     }
     this.connection = null;
 
     const lockFile = serveLockPath(this.homeDir);
-    const existingLock = readServeLock(lockFile);
-    if (existingLock && (await probeHealth(existingLock.port, existingLock.token))) {
+    const existingLock = this.readServeLockFn(lockFile);
+    if (existingLock && (await this.probeHealthFn(existingLock.port, existingLock.token))) {
       const isOwned = this.owned && this.child?.pid === existingLock.pid;
       const dto: HostConnectionInfo = {
         baseUrl: `http://127.0.0.1:${existingLock.port}`,
@@ -371,12 +513,14 @@ export class HostManager {
     }
 
     if (!this.child) {
-      const spec = locateHostLaunchSpec({
-        homeDir: this.homeDir,
-        resourceDir: this.resourceDir,
-        repoRoot: this.repoRoot,
-        envHostBin: readEnv("SORA_HOST_BIN") ?? null,
-      });
+      const spec = this.locateLaunchSpecFn
+        ? this.locateLaunchSpecFn()
+        : locateHostLaunchSpec({
+            homeDir: this.homeDir,
+            resourceDir: this.resourceDir,
+            repoRoot: this.repoRoot,
+            envHostBin: readEnv("SORA_HOST_BIN") ?? null,
+          });
       if (!spec) {
         throw new Error(
           "Sora runtime was not found. Build :apps:host:installDist for dev or stage sidecar for packaging.",
@@ -387,7 +531,7 @@ export class HostManager {
     }
 
     const spawnedPid = this.child.pid ?? -1;
-    const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+    const deadline = Date.now() + this.startupTimeoutMs;
     while (Date.now() < deadline) {
       if (this.shuttingDown) {
         throw new Error("Sora Desktop is shutting down.");
@@ -404,8 +548,8 @@ export class HostManager {
         this.owned = false;
         throw new Error(`Sora host exited early with ${reason}`);
       }
-      const lock = readServeLock(lockFile);
-      if (lock && (await probeHealth(lock.port, lock.token))) {
+      const lock = this.readServeLockFn(lockFile);
+      if (lock && (await this.probeHealthFn(lock.port, lock.token))) {
         const isOurs = lock.pid === spawnedPid;
         const dto: HostConnectionInfo = {
           baseUrl: `http://127.0.0.1:${lock.port}`,
@@ -432,46 +576,57 @@ export class HostManager {
   }
 
   private spawnHostProcess(spec: HostLaunchSpec): ChildProcess {
-    const logsDir = path.join(this.homeDir, "cache", "logs");
-    fs.mkdirSync(logsDir, { recursive: true });
-    const logFile = path.join(logsDir, "desktop-sidecar.log");
-    rotateLogIfLarge(logFile);
-    const outFd = fs.openSync(logFile, "a");
-
-    const useShell = process.platform === "win32" && spec.command.toLowerCase().endsWith(".bat");
-    const extraEnv = this.extraEnvProvider ? this.extraEnvProvider() : {};
     let child: ChildProcess;
-    try {
-      child = spawn(spec.command, spec.args, {
-        env: {
-          ...process.env,
-          ...extraEnv,
-          SORA_HOME: normalizePathForJvm(this.homeDir),
-        },
-        stdio: ["ignore", outFd, outFd],
-        windowsHide: true,
-        shell: useShell,
-      });
-    } finally {
-      fs.closeSync(outFd);
+    if (this.spawnProcessFn) {
+      child = this.spawnProcessFn(spec);
+    } else {
+      const logsDir = path.join(this.homeDir, "cache", "logs");
+      fs.mkdirSync(logsDir, { recursive: true });
+      const logFile = path.join(logsDir, "desktop-sidecar.log");
+      rotateLogIfLarge(logFile);
+      const outFd = fs.openSync(logFile, "a");
+
+      const useShell = process.platform === "win32" && spec.command.toLowerCase().endsWith(".bat");
+      const extraEnv = this.extraEnvProvider ? this.extraEnvProvider() : {};
+      try {
+        child = spawn(spec.command, spec.args, {
+          env: {
+            ...process.env,
+            ...extraEnv,
+            SORA_HOME: normalizePathForJvm(this.homeDir),
+          },
+          stdio: ["ignore", outFd, outFd],
+          windowsHide: true,
+          shell: useShell,
+        });
+      } finally {
+        fs.closeSync(outFd);
+      }
     }
 
-    child.on("exit", () => {
-      if (this.child === child) {
-        this.owned = false;
+    child.on("exit", (code, signal) => {
+      if (this.child !== child) return;
+      const wasOwned = this.owned;
+      const hadEstablishedConnection = this.connection !== null;
+      this.child = null;
+      this.owned = false;
+      this.connection = null;
+      if (!this.shuttingDown && wasOwned && hadEstablishedConnection) {
+        this.handleOwnedSidecarCrash(code, signal);
       }
     });
     return child;
   }
 
   async queryActiveRunCount(): Promise<number | null> {
-    const conn = this.connection ?? readServeLock(serveLockPath(this.homeDir));
+    const conn = this.connection ?? this.readServeLockFn(serveLockPath(this.homeDir));
     if (!conn) return 0;
     return fetchActiveRunCount(conn.port, conn.token);
   }
 
   async shutdownIfOwned(): Promise<void> {
     this.shuttingDown = true;
+    this.clearRestartTimer();
     const isOwned = this.owned;
     const conn = this.connection;
     const proc = this.child;

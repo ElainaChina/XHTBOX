@@ -127,6 +127,15 @@ class SessionCommandPlane {
         }
     }
 
+    fun setTurnSource(sessionId: String, runId: String, source: TurnSource): Boolean {
+        val state = states[sessionId] ?: return false
+        synchronized(state.lock) {
+            if (!state.busy || (runId.isNotBlank() && state.runId != runId)) return false
+            state.turnSource = source
+            return true
+        }
+    }
+
     fun claimTerminal(sessionId: String, runId: String): Boolean {
         val state = states[sessionId] ?: return false
         synchronized(state.lock) {

@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
         AppVisibility.activityStarted()
         AppVisibility.taskId = taskId
         PluginInteractionHost.attachActivity(this)
-        graph.notificationCenter.clearQuestionNotifications()
+        graph.notificationCenter.onAppForegrounded()
         graph.processRuntime.onForeground()
         graph.updateManager.maybeAutoCheck()
     }
@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         AppVisibility.activityStopped()
         PluginInteractionHost.detachActivity(this)
-        graph.notificationCenter.refreshQuestionNotifications()
+        graph.notificationCenter.refreshBackgroundAlerts()
         super.onStop()
     }
 
@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
         intent.getStringExtra(NotificationCenter.EXTRA_SESSION_ID)?.takeIf { it.isNotBlank() }?.let {
+            graph.notificationCenter.clearSessionNotifications(it)
             pendingSessionId.value = it
         }
         if (intent.action == Intent.ACTION_ASSIST) {

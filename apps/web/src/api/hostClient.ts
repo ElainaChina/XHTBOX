@@ -93,10 +93,15 @@ export interface HostClientConfig {
 }
 
 export class HostClient {
-  private readonly baseUrl: string;
-  private readonly token: string;
+  private baseUrl: string;
+  private token: string;
 
   constructor(config: HostClientConfig) {
+    this.baseUrl = config.baseUrl.replace(/\/+$/, "");
+    this.token = config.token;
+  }
+
+  updateConnection(config: HostClientConfig): void {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
     this.token = config.token;
   }
@@ -237,6 +242,7 @@ export class HostClient {
       memoryScope?: string;
       memoryDispatch?: boolean;
       superEnabled?: boolean;
+      disabledBaseTools?: string[];
     },
   ): Promise<HostBotPolicyDto> {
     return this.request(`/api/v1/bots/${encodeURIComponent(botId)}/policy`, {
@@ -335,6 +341,20 @@ export class HostClient {
     return this.request(`/api/v1/sessions/${encodeURIComponent(sessionId)}/followup`, {
       method: "POST",
       body: JSON.stringify({ text, images }),
+    });
+  }
+
+  resumeInterruptedRun(sessionId: string): Promise<HostHealthDto> {
+    return this.request(`/api/v1/sessions/${encodeURIComponent(sessionId)}/resume-interrupted`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  dismissInterruptedRun(sessionId: string): Promise<HostHealthDto> {
+    return this.request(`/api/v1/sessions/${encodeURIComponent(sessionId)}/dismiss-interrupted`, {
+      method: "POST",
+      body: JSON.stringify({}),
     });
   }
 
@@ -630,9 +650,12 @@ export class HostClient {
     let currentSource: EventSource | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let backoffMs = 1000;
+    let lastEventId: string | null = null;
 
     const eventNames = [
       "ready",
+      "resync_required",
+      "interrupted_changed",
       "run_started",
       "activity_changed",
       "text_delta",
@@ -683,14 +706,16 @@ export class HostClient {
       "jobs_changed",
       "inbox_changed",
       "settings_changed",
+      "bots_changed",
     ];
 
     const scheduleReconnect = () => {
       if (closed || reconnectTimer !== null) return;
+      const jittered = Math.max(250, Math.round(backoffMs * (0.75 + Math.random() * 0.5)));
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         void connect();
-      }, backoffMs);
+      }, jittered);
       backoffMs = Math.min(5000, backoffMs * 2);
     };
 
@@ -701,12 +726,19 @@ export class HostClient {
           method: "POST",
         });
         if (closed) return;
-        const url = `${this.baseUrl}/api/v1/events?ticket=${encodeURIComponent(ticket)}`;
+        const query = new URLSearchParams({ ticket });
+        if (lastEventId) {
+          query.set("lastEventId", lastEventId);
+        }
+        const url = `${this.baseUrl}/api/v1/events?${query.toString()}`;
         const es = new EventSource(url);
         currentSource = es;
 
         const handleEvent = (ev: MessageEvent<string>) => {
           if (closed) return;
+          if (ev.lastEventId) {
+            lastEventId = ev.lastEventId;
+          }
           try {
             const parsed = JSON.parse(ev.data) as HostSseEvent;
             if (parsed.type === "ready") {
@@ -1837,10 +1869,13 @@ export class HostClient {
     });
   }
 
-  resumeSessionGoal(sessionId: string): Promise<{ goal?: HostGoalDto | null }> {
+  resumeSessionGoal(
+    sessionId: string,
+    body?: { extraRounds?: number },
+  ): Promise<{ goal?: HostGoalDto | null }> {
     return this.request(`/api/v1/sessions/${encodeURIComponent(sessionId)}/goal/resume`, {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(body ?? {}),
     });
   }
 

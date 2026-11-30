@@ -20,7 +20,7 @@ data class CapabilitySnapshot(
     }
 }
 
-internal object CapabilityNotices {
+object CapabilityNotices {
     const val MAX_NAMES_PER_GROUP = 6
 
     fun diff(previous: CapabilitySnapshot, current: CapabilitySnapshot): CapabilityDelta? {

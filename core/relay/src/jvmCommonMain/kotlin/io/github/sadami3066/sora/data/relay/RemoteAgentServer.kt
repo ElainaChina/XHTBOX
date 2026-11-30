@@ -75,6 +75,7 @@ data class RemoteCapabilitiesInventory(
     val miniappToolsSupported: Boolean = false,
     val browserToolsSupported: Boolean = false,
     val browserToolsReady: Boolean = false,
+    val availableBaseTools: List<io.github.sadami3066.sora.runtime.BaseToolDescriptor> = emptyList(),
 )
 
 class RemoteAgentServer(
@@ -96,6 +97,7 @@ class RemoteAgentServer(
     private val installedCapabilities: suspend (String) -> RemoteCapabilitiesInventory = { RemoteCapabilitiesInventory() },
     private val expandSkillPrompt: suspend (String, String) -> String = { _, text -> text },
     localWorkerPool: LocalWorkerPool? = null,
+    private val hostEpoch: Long = System.currentTimeMillis(),
 ) {
     private val feeds = ConcurrentHashMap<String, Feed>()
     private val botWatchers = ConcurrentHashMap<String, BotWatcher>()
@@ -106,6 +108,11 @@ class RemoteAgentServer(
     private val suppressedSessionSync = ConcurrentHashMap<String, Long>()
     private val presentedArtifacts = PresentedArtifactRegistry()
     private val questionMutex = Mutex()
+    private val idempotencyLock = Any()
+    private val idempotencyCache = LinkedHashMap<String, IdempotencyEntry>(64, 0.75f, true)
+
+    fun isRemoteControlledSession(sessionId: String): Boolean =
+        sessionId.isNotBlank() && (sessionBots.containsKey(sessionId) || feeds.containsKey(sessionId))
     private val workerServer: RemoteWorkerServer? = localWorkerPool?.let { pool ->
         RemoteWorkerServer(
             pool = pool,
@@ -114,6 +121,7 @@ class RemoteAgentServer(
             scope = scope,
             presentedArtifacts = presentedArtifacts,
             resolveBotCwd = { id -> localWorkspaceById(id)?.cwd },
+            hostEpoch = hostEpoch,
         )
     }
 
@@ -145,6 +153,7 @@ class RemoteAgentServer(
         sessionBots.clear()
         activeQuestions.clear()
         suppressedSessionSync.clear()
+        synchronized(idempotencyLock) { idempotencyCache.clear() }
     }
 
     fun onPeerOffline(deviceId: String) {
@@ -232,6 +241,11 @@ class RemoteAgentServer(
     }
 
     private suspend fun prompt(frame: RelayServerFrame.Route) {
+        lookupIdempotent(frame)?.let { cached ->
+            respondOk(frame.id, cached.response)
+            cached.sessionId?.let { reattachPromptIdempotentRoute(frame, it) }
+            return
+        }
         val botId = frame.params.string("botId")
         if (botId.isBlank() || bots().none { bot -> bot.id == botId }) {
             reject(frame, "bot_not_found", if (botId.isBlank()) "botId is required" else "bot $botId is not available")
@@ -320,7 +334,9 @@ class RemoteAgentServer(
         val feed = ensureActiveFeed(sessionId, frame.id, frame.from).also {
             if (!alreadyBusy) pruneFinishedFeeds()
         }
-        respondOk(frame.id, buildJsonObject { put("sessionId", sessionId) })
+        val response = buildJsonObject { put("sessionId", sessionId) }
+        recordIdempotent(frame, response, sessionId = sessionId)
+        respondOk(frame.id, response)
         if (alreadyBusy) {
             if (text.isNotBlank() || images.isNotEmpty()) {
                 emitFeedEvents(
@@ -375,6 +391,10 @@ class RemoteAgentServer(
     }
 
     private suspend fun steer(frame: RelayServerFrame.Route) {
+        lookupIdempotent(frame)?.let { cached ->
+            respondOk(frame.id, cached.response)
+            return
+        }
         val sessionId = frame.params.string("sessionId")
         val text = frame.params.string("text")
         val images = parseImageParts(frame.params)
@@ -389,7 +409,9 @@ class RemoteAgentServer(
         } else {
             null
         }
-        respondOk(frame.id, buildJsonObject { put("sessionId", sessionId) })
+        val response = buildJsonObject { put("sessionId", sessionId) }
+        recordIdempotent(frame, response, sessionId = sessionId)
+        respondOk(frame.id, response)
         if (feed != null && (text.isNotBlank() || images.isNotEmpty())) {
             emitFeedEvents(
                 feed,
@@ -409,6 +431,10 @@ class RemoteAgentServer(
     }
 
     private suspend fun followUp(frame: RelayServerFrame.Route) {
+        lookupIdempotent(frame)?.let { cached ->
+            respondOk(frame.id, cached.response)
+            return
+        }
         val sessionId = frame.params.string("sessionId")
         val text = frame.params.string("text")
         val images = parseImageParts(frame.params)
@@ -423,7 +449,9 @@ class RemoteAgentServer(
         } else {
             null
         }
-        respondOk(frame.id, buildJsonObject { put("sessionId", sessionId) })
+        val response = buildJsonObject { put("sessionId", sessionId) }
+        recordIdempotent(frame, response, sessionId = sessionId)
+        respondOk(frame.id, response)
         if (feed != null && (text.isNotBlank() || images.isNotEmpty())) {
             emitFeedEvents(
                 feed,
@@ -1057,6 +1085,9 @@ class RemoteAgentServer(
             else -> return null
         }
         val memoryDispatch = if (memoryScope == MemoryAccessScope.OFF) false else rawMemoryDispatch
+        val disabledBaseTools = io.github.sadami3066.sora.runtime.BaseToolCatalog.sanitizeDisabled(
+            parseStringSet("disabledBaseTools", fallback.disabledBaseTools) ?: return null,
+        )
         return WorkspaceToolPolicy(
             allCapabilities = if (isHome) true else requestedAll,
             skills = skills,
@@ -1067,6 +1098,7 @@ class RemoteAgentServer(
             browserTools = browserTools,
             memoryScope = memoryScope,
             memoryDispatch = memoryDispatch,
+            disabledBaseTools = disabledBaseTools,
         )
     }
 
@@ -1089,6 +1121,7 @@ class RemoteAgentServer(
                 put("browserTools", policy.effectiveBrowserTools(defaultEnabled = inventory.browserToolsSupported))
                 policy.memoryScope?.let { put("memoryScope", it.wire) }
                 policy.memoryDispatch?.let { put("memoryDispatch", it) }
+                put("disabledBaseTools", buildJsonArray { policy.disabledBaseTools.sorted().forEach { add(JsonPrimitive(it)) } })
             },
         )
         put(
@@ -1112,6 +1145,22 @@ class RemoteAgentServer(
                 put("miniappToolsSupported", inventory.miniappToolsSupported)
                 put("browserToolsSupported", inventory.browserToolsSupported)
                 put("browserToolsReady", inventory.browserToolsReady)
+                put(
+                    "availableBaseTools",
+                    buildJsonArray {
+                        inventory.availableBaseTools.forEach { desc ->
+                            addJsonObject {
+                                put("id", desc.id)
+                                put("group", desc.group)
+                                put("tier", desc.tier)
+                                put("kind", desc.kind)
+                                put("risk", desc.risk)
+                                put("platform", desc.platform)
+                                put("available", desc.available)
+                            }
+                        }
+                    },
+                )
             },
         )
     }
@@ -1316,6 +1365,7 @@ class RemoteAgentServer(
                         put("sessionId", ACTIVE_SESSION_SENTINEL)
                         put("busy", false)
                         put("gap", false)
+                        put("hostEpoch", hostEpoch)
                     },
                 )
                 return
@@ -1376,6 +1426,7 @@ class RemoteAgentServer(
                     put("busy", busy)
                     put("gap", gap)
                     put("seq", latestSeq)
+                    put("hostEpoch", hostEpoch)
                     if (seqReset) put("reset", true)
                 },
             )
@@ -1401,6 +1452,10 @@ class RemoteAgentServer(
     }
 
     private suspend fun approval(frame: RelayServerFrame.Route) {
+        lookupIdempotent(frame)?.let { cached ->
+            respondOk(frame.id, cached.response)
+            return
+        }
         val center = questionCenter ?: run {
             reject(frame, "permission_denied", "interactive approvals are not enabled on this host")
             return
@@ -1430,7 +1485,9 @@ class RemoteAgentServer(
         if (!verifySessionAccess(botId, pending.sessionId, frame)) return
         if (cancelled || confirmed == false) {
             center.cancel(approvalId)
-            respondOk(frame.id, buildJsonObject { put("approvalId", approvalId) })
+            val response = buildJsonObject { put("approvalId", approvalId) }
+            recordIdempotent(frame, response, sessionId = pending.sessionId)
+            respondOk(frame.id, response)
             onPendingQuestionsChanged(center.pending.value)
             return
         }
@@ -1455,7 +1512,9 @@ class RemoteAgentServer(
             }
         }
         center.answer(approvalId, answers)
-        respondOk(frame.id, buildJsonObject { put("approvalId", approvalId) })
+        val response = buildJsonObject { put("approvalId", approvalId) }
+        recordIdempotent(frame, response, sessionId = pending.sessionId)
+        respondOk(frame.id, response)
         onPendingQuestionsChanged(center.pending.value)
     }
 
@@ -2007,6 +2066,25 @@ class RemoteAgentServer(
         val committedToolResultIds = HashSet<String>()
         val committedToolNames = HashMap<String, String>()
         for (message in messages) {
+            val capNotice = message.notice as? io.github.sadami3066.sora.runtime.TurnNotice.CapabilitiesChanged
+            if (capNotice != null || message.customType == io.github.sadami3066.sora.runtime.CAPABILITIES_NOTICE_CUSTOM_TYPE) {
+                val payloadJson = when {
+                    capNotice != null -> io.github.sadami3066.sora.runtime.CapabilityNotices.encodeDelta(capNotice.delta).toString()
+                    else -> message.customPayload
+                }
+                val noticeText = message.text.ifBlank {
+                    capNotice?.let { io.github.sadami3066.sora.runtime.CapabilityNotices.message(it.delta) }.orEmpty()
+                }
+                entries += buildJsonObject {
+                    put("role", "custom")
+                    put("customType", io.github.sadami3066.sora.runtime.CAPABILITIES_NOTICE_CUSTOM_TYPE)
+                    if (message.startedAt > 0L) put("timestamp", message.startedAt)
+                    put("text", noticeText)
+                    if (!payloadJson.isNullOrBlank()) put("payload", payloadJson)
+                    put("display", true)
+                }
+                continue
+            }
             when (message.role) {
                 AssistantRole.USER -> {
                     if (message.text.isNotBlank()) {
@@ -2839,6 +2917,76 @@ class RemoteAgentServer(
     private fun JsonObject.booleanOrNull(key: String): Boolean? =
         (this[key] as? JsonPrimitive)?.booleanOrNull
 
+    private fun idempotencyKey(frame: RelayServerFrame.Route): String? {
+        val requestId = frame.params.optionalTrimmedString("clientRequestId") ?: return null
+        return "${frame.from}:${frame.method}:$requestId"
+    }
+
+    private fun lookupIdempotent(frame: RelayServerFrame.Route): IdempotencyEntry? {
+        val key = idempotencyKey(frame) ?: return null
+        val now = System.currentTimeMillis()
+        return synchronized(idempotencyLock) {
+            pruneIdempotencyLocked(now)
+            idempotencyCache[key]
+        }
+    }
+
+    private fun recordIdempotent(
+        frame: RelayServerFrame.Route,
+        response: JsonObject,
+        sessionId: String? = null,
+    ) {
+        val key = idempotencyKey(frame) ?: return
+        val now = System.currentTimeMillis()
+        synchronized(idempotencyLock) {
+            pruneIdempotencyLocked(now)
+            idempotencyCache[key] = IdempotencyEntry(
+                response = response,
+                sessionId = sessionId,
+                recordedAt = now,
+            )
+            while (idempotencyCache.size > MAX_IDEMPOTENCY_ENTRIES) {
+                val eldest = idempotencyCache.entries.firstOrNull()?.key ?: break
+                idempotencyCache.remove(eldest)
+            }
+        }
+    }
+
+    private fun pruneIdempotencyLocked(now: Long) {
+        val cutoff = now - IDEMPOTENCY_TTL_MS
+        val iter = idempotencyCache.entries.iterator()
+        while (iter.hasNext()) {
+            if (iter.next().value.recordedAt < cutoff) {
+                iter.remove()
+            }
+        }
+    }
+
+    private fun reattachPromptIdempotentRoute(frame: RelayServerFrame.Route, sessionId: String) {
+        val feed = feeds[sessionId] ?: return
+        synchronized(feed.sendLock) {
+            val snapshot: List<BufferedEvent>
+            synchronized(feed) {
+                if (frame.from.isNotBlank()) {
+                    feed.routeIds.entries.removeIf { it.value == frame.from }
+                }
+                feed.routeIds[frame.id] = frame.from
+                feed.updatedAt = System.currentTimeMillis()
+                val afterSeq = feed.turnStartSeq - 1L
+                snapshot = feed.buffer.filter { it.seq > afterSeq }
+            }
+            for (entry in snapshot) {
+                if (!send(RelayFrames.routeEvent(frame.id, entry.seq, entry.event))) break
+            }
+        }
+    }
+
+    private data class IdempotencyEntry(
+        val response: JsonObject,
+        val sessionId: String?,
+        val recordedAt: Long,
+    )
+
     private data class BotWatcher(
         val routeId: String,
         val deviceId: String,
@@ -2869,6 +3017,8 @@ class RemoteAgentServer(
         private const val HOME_BOT_ID = "home"
         private const val MAX_BUFFERED_EVENTS = 4_000
         private const val MAX_RETAINED_FINISHED_FEEDS = 16
+        private const val MAX_IDEMPOTENCY_ENTRIES = 256
+        private const val IDEMPOTENCY_TTL_MS = 10 * 60 * 1000L
         private const val DEFAULT_FILE_LIST_LIMIT = 500
         private const val MAX_SESSION_TITLE_LENGTH = 128
         private const val MAX_DECODED_AVATAR_BYTES = 50_000

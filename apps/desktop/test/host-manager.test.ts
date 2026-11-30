@@ -1,14 +1,18 @@
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
+import type { DesktopHostStatusEvent } from "../src/shared/bridge.js";
 import {
   fetchActiveRunCount,
   hasChildExited,
   HostManager,
   locateHostLaunchSpec,
   normalizePathForJvm,
+  notifySystemWake,
   probeHealth,
   readServeLock,
   resolveSoraHome,
@@ -165,6 +169,114 @@ describe("host-manager", () => {
     try {
       expect(await fetchActiveRunCount(addr.port, "status-tok")).toBe(3);
       expect(await fetchActiveRunCount(addr.port, "wrong-tok")).toBeNull();
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("auto-respawns crashed owned sidecar and trips circuit breaker on crash loop", async () => {
+    const homeDir = makeTempDir("sora-supervise-");
+    const statuses: DesktopHostStatusEvent[] = [];
+    const crashes: Array<{ code: number | null; signal: NodeJS.Signals | null }> = [];
+    let spawnCount = 0;
+    const children: Array<EventEmitter & { pid: number; exitCode: number | null; signalCode: NodeJS.Signals | null; kill: () => boolean }> = [];
+    let activePort = 0;
+    let activeToken = "";
+
+    const manager = new HostManager({
+      homeDir,
+      restartBackoffMs: [10, 10, 10],
+      crashWindowMs: 60_000,
+      maxCrashesInWindow: 3,
+      startupTimeoutMs: 2_000,
+      jitterFn: (ms) => ms,
+      onStatusChange: (ev) => statuses.push(ev),
+      onCrashRecord: (details) => crashes.push({ code: details.code, signal: details.signal }),
+      locateLaunchSpecFn: () => ({ kind: "binary", command: "/fake/sora", args: ["serve"] }),
+      readServeLockFn: () =>
+        activePort > 0 ? { pid: 1000 + spawnCount, port: activePort, token: activeToken } : null,
+      probeHealthFn: async (port, token) => port === activePort && token === activeToken && activePort > 0,
+      spawnProcessFn: () => {
+        spawnCount += 1;
+        activePort = 41000 + spawnCount;
+        activeToken = `tok-${spawnCount}`;
+        const fakeChild = Object.assign(new EventEmitter(), {
+          pid: 1000 + spawnCount,
+          exitCode: null as number | null,
+          signalCode: null as NodeJS.Signals | null,
+          kill: () => {
+            fakeChild.exitCode = 0;
+            return true;
+          },
+        });
+        children.push(fakeChild);
+        return fakeChild as unknown as ChildProcess;
+      },
+    });
+
+    const initial = await manager.ensureConnected();
+    expect(initial.port).toBe(41001);
+    expect(initial.ownedSidecar).toBe(true);
+
+    // Crash #1 -> auto-respawns
+    children[0].exitCode = 137;
+    activePort = 0;
+    children[0].emit("exit", 137, null);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(spawnCount).toBe(2);
+    expect(statuses.some((s) => s.status === "restarting")).toBe(true);
+    expect(statuses.some((s) => s.status === "restarted" && s.connection?.port === 41002)).toBe(true);
+
+    // Crash #2 -> auto-respawns
+    children[1].exitCode = 1;
+    activePort = 0;
+    children[1].emit("exit", 1, null);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(spawnCount).toBe(3);
+
+    // Crash #3 -> hits maxCrashesInWindow (3), trips breaker and emits crashed without spawning #4
+    children[2].exitCode = 1;
+    activePort = 0;
+    children[2].emit("exit", 1, null);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(spawnCount).toBe(3);
+    expect(crashes).toHaveLength(3);
+    expect(statuses[statuses.length - 1]?.status).toBe("crashed");
+
+    await manager.shutdownIfOwned();
+  });
+
+  it("notifies /api/v1/system/wake on system resume", async () => {
+    let wakeHits = 0;
+    const server = http.createServer((req, res) => {
+      if (req.method === "POST" && req.url === "/api/v1/system/wake" && req.headers.authorization === "Bearer wake-tok") {
+        wakeHits += 1;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end('{"ok":true}');
+      } else if (req.url === "/api/v1/health" && req.headers.authorization === "Bearer wake-tok") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end('{"ok":true}');
+      } else {
+        res.writeHead(401);
+        res.end();
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("Expected TCP address");
+
+    try {
+      expect(await notifySystemWake(addr.port, "wake-tok")).toBe(true);
+      expect(wakeHits).toBe(1);
+
+      const homeDir = makeTempDir("sora-wake-");
+      const lockFile = serveLockPath(homeDir);
+      fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+      fs.writeFileSync(lockFile, JSON.stringify({ pid: 99999, port: addr.port, token: "wake-tok" }), "utf8");
+      const manager = new HostManager({ homeDir });
+      await manager.ensureConnected();
+      await manager.handleSystemWake();
+      expect(wakeHits).toBe(2);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

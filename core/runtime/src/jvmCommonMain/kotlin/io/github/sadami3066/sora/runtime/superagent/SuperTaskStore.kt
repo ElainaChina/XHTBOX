@@ -67,6 +67,19 @@ class SuperTaskStore(
         }
     }
 
+    data class QueuedWorkRecord(
+        val workerId: String,
+        val botId: String,
+        val prompt: String,
+        val originCaller: String,
+    )
+
+    data class UndeliveredMilestone(
+        val worker: WorkerRunRecord,
+        val milestoneSeq: Long,
+        val summary: String,
+    )
+
     suspend fun recoverStaleLocalWorkers(
         selfDeviceId: String = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
     ): List<WorkerRunRecord> = withContext(ioDispatcher) {
@@ -74,15 +87,22 @@ class SuperTaskStore(
             ensureLocked()
             val conn = checkNotNull(connection)
             val nowMs = clock()
+            val queuedPrompts = loadQueuedPromptsLocked(conn)
             val stale = _workers.value.filter { worker ->
-                worker.isOnDevice(selfDeviceId) && worker.status.isBusyForCommands
+                if (!worker.isOnDevice(selfDeviceId)) return@filter false
+                when (worker.status) {
+                    WorkerStatus.RUNNING, WorkerStatus.STALLED -> true
+                    WorkerStatus.QUEUED -> queuedPrompts[worker.workerId].isNullOrBlank()
+                    WorkerStatus.WAITING_INPUT -> worker.pendingQuestion == null
+                    else -> false
+                }
             }
             if (stale.isEmpty()) return@withLock emptyList()
             val updated = stale.map { worker ->
                 worker.copy(
                     status = WorkerStatus.FAILED,
                     lastOutcome = WorkerOutcome.FAILED,
-                    lastError = "Interrupted by app restart",
+                    lastError = "上次运行意外中断，可继续执行",
                     lastTurnSilent = false,
                     activeStepText = null,
                     pendingQuestion = null,
@@ -103,6 +123,167 @@ class SuperTaskStore(
             updated.forEach(::applyWorkerUpsertLocked)
             updated
         }
+    }
+
+    suspend fun saveQueuedPrompt(workerId: String, prompt: String, originCaller: String) = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            writeTransactionLocked(conn) {
+                conn.prepare(
+                    "UPDATE super_workers SET queued_prompt = ?, queued_origin_caller = ? WHERE worker_id = ?",
+                ).use { stmt ->
+                    stmt.bindText(1, prompt)
+                    stmt.bindText(2, originCaller)
+                    stmt.bindText(3, workerId)
+                    stmt.step()
+                }
+            }
+        }
+    }
+
+    suspend fun clearQueuedPrompt(workerId: String) = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            writeTransactionLocked(conn) {
+                conn.prepare(
+                    "UPDATE super_workers SET queued_prompt = NULL, queued_origin_caller = NULL WHERE worker_id = ?",
+                ).use { stmt ->
+                    stmt.bindText(1, workerId)
+                    stmt.step()
+                }
+            }
+        }
+    }
+
+    suspend fun listQueuedWork(
+        selfDeviceId: String = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+    ): List<QueuedWorkRecord> = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            val result = ArrayList<QueuedWorkRecord>()
+            conn.prepare(
+                """
+                SELECT worker_id, bot_id, device_id, bot_ref, queued_prompt, queued_origin_caller
+                FROM super_workers
+                WHERE status = 'QUEUED' AND queued_prompt IS NOT NULL AND queued_prompt != ''
+                ORDER BY created_at ASC
+                """.trimIndent(),
+            ).use { stmt ->
+                while (stmt.step()) {
+                    val workerId = stmt.getText(0)
+                    val botId = stmt.getText(1)
+                    val devId = stmt.getTextOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: SuperRuntime.parseAnyBotRef(stmt.getText(3))?.first
+                        ?: SuperRuntime.DEFAULT_LOCAL_DEVICE_ID
+                    if (devId != selfDeviceId && !(selfDeviceId == SuperRuntime.DEFAULT_LOCAL_DEVICE_ID && devId == SuperRuntime.DEFAULT_LOCAL_DEVICE_ID)) {
+                        continue
+                    }
+                    val prompt = stmt.getTextOrNull(4)?.takeIf { it.isNotBlank() } ?: continue
+                    val caller = stmt.getTextOrNull(5)?.takeIf { it.isNotBlank() } ?: LocalWorkerPool.LOCAL_CALLER
+                    result += QueuedWorkRecord(workerId, botId, prompt, caller)
+                }
+            }
+            result
+        }
+    }
+
+    suspend fun recordMilestone(workerId: String, summary: String): Long = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            var nextSeq = 1L
+            writeTransactionLocked(conn) {
+                conn.prepare("SELECT milestone_seq FROM super_workers WHERE worker_id = ?").use { stmt ->
+                    stmt.bindText(1, workerId)
+                    if (stmt.step()) nextSeq = stmt.getLong(0) + 1L
+                }
+                conn.prepare(
+                    "UPDATE super_workers SET milestone_seq = ?, last_milestone_summary = ? WHERE worker_id = ?",
+                ).use { stmt ->
+                    stmt.bindLong(1, nextSeq)
+                    stmt.bindText(2, summary.take(4_000))
+                    stmt.bindText(3, workerId)
+                    stmt.step()
+                }
+            }
+            nextSeq
+        }
+    }
+
+    suspend fun markMilestoneDelivered(workerId: String, milestoneSeq: Long? = null) = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            writeTransactionLocked(conn) {
+                if (milestoneSeq != null) {
+                    conn.prepare(
+                        "UPDATE super_workers SET delivered_milestone_seq = MAX(delivered_milestone_seq, ?) WHERE worker_id = ?",
+                    ).use { stmt ->
+                        stmt.bindLong(1, milestoneSeq)
+                        stmt.bindText(2, workerId)
+                        stmt.step()
+                    }
+                } else {
+                    conn.prepare(
+                        "UPDATE super_workers SET delivered_milestone_seq = milestone_seq WHERE worker_id = ?",
+                    ).use { stmt ->
+                        stmt.bindText(1, workerId)
+                        stmt.step()
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun listUndeliveredMilestones(
+        selfDeviceId: String = SuperRuntime.DEFAULT_LOCAL_DEVICE_ID,
+    ): List<UndeliveredMilestone> = withContext(ioDispatcher) {
+        mutex.withLock {
+            ensureLocked()
+            val conn = checkNotNull(connection)
+            val workersById = _workers.value.associateBy { it.workerId }
+            val out = ArrayList<UndeliveredMilestone>()
+            conn.prepare(
+                """
+                SELECT worker_id, milestone_seq, last_milestone_summary
+                FROM super_workers
+                WHERE milestone_seq > delivered_milestone_seq
+                ORDER BY updated_at ASC
+                """.trimIndent(),
+            ).use { stmt ->
+                while (stmt.step()) {
+                    val workerId = stmt.getText(0)
+                    val seq = stmt.getLong(1)
+                    val summary = stmt.getTextOrNull(2).orEmpty()
+                    val worker = workersById[workerId] ?: continue
+                    if (!worker.isOnDevice(selfDeviceId)) continue
+                    if (worker.lastTurnSilent) continue
+                    out += UndeliveredMilestone(
+                        worker = worker,
+                        milestoneSeq = seq,
+                        summary = summary.ifBlank { worker.lastSummary.orEmpty().ifBlank { "Completed." } },
+                    )
+                }
+            }
+            out
+        }
+    }
+
+    private fun loadQueuedPromptsLocked(conn: SQLiteConnection): Map<String, String> {
+        val map = HashMap<String, String>()
+        conn.prepare(
+            "SELECT worker_id, queued_prompt FROM super_workers WHERE queued_prompt IS NOT NULL AND queued_prompt != ''",
+        ).use { stmt ->
+            while (stmt.step()) {
+                val id = stmt.getText(0)
+                val prompt = stmt.getTextOrNull(1)?.takeIf { it.isNotBlank() } ?: continue
+                map[id] = prompt
+            }
+        }
+        return map
     }
 
     fun isBotEnabled(
@@ -450,6 +631,11 @@ class SuperTaskStore(
         )
         ensureColumn(conn, "super_workers", "pending_question_json", "TEXT")
         ensureColumn(conn, "super_workers", "last_turn_silent", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn(conn, "super_workers", "queued_prompt", "TEXT")
+        ensureColumn(conn, "super_workers", "queued_origin_caller", "TEXT")
+        ensureColumn(conn, "super_workers", "milestone_seq", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn(conn, "super_workers", "delivered_milestone_seq", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn(conn, "super_workers", "last_milestone_summary", "TEXT")
         conn.execSQL(
             "CREATE INDEX IF NOT EXISTS idx_super_workers_bot ON super_workers(bot_ref, updated_at DESC)",
         )

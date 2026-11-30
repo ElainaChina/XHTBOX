@@ -317,6 +317,7 @@ internal fun AppShell(
             routerWorkspaceDir = superRouterWorkspace,
             scope = scope,
             strings = shellConversationStrings,
+            switchSuperHost = graph::switchSuperHost,
         )
     }
     LaunchedEffect(shellConversationStrings) {
@@ -980,11 +981,17 @@ internal fun AppShell(
                 } else {
                     when (action) {
                         ShellCommandAction.GoalPause -> scope.launch { graph.goalService.pause(sessionId) }
-                        ShellCommandAction.GoalResume -> scope.launch { graph.goalService.resume(sessionId) }
+                        ShellCommandAction.GoalResume -> scope.launch {
+                            val current = graph.goalService.goals.value[sessionId]?.goal
+                            val extra = if (current != null && current.maxRounds > 0 && current.roundsStarted >= current.maxRounds) 10 else null
+                            graph.host.resumeGoalAndRun(sessionId, extra)
+                        }
                         ShellCommandAction.GoalClear -> scope.launch { graph.goalService.clear(sessionId) }
                         is ShellCommandAction.GoalCreate -> scope.launch {
                             if (graph.goalService.create(sessionId, action.objective) == null) {
                                 chatViewModel.showCommandError(appResources.getString(R.string.chat_cmd_goal_invalid))
+                            } else if (!chatViewModel.state.value.sending) {
+                                graph.host.resumeArmedGoal(sessionId)
                             }
                         }
                         else -> chatViewModel.showCommandError(appResources.getString(R.string.chat_cmd_goal_invalid))
@@ -1469,7 +1476,14 @@ internal fun AppShell(
                                                 state.conversationId?.let { id -> scope.launch { graph.goalService.pause(id) } }
                                             },
                         onResumeGoal = {
-                                                state.conversationId?.let { id -> scope.launch { graph.goalService.resume(id) } }
+                                                state.conversationId?.let { id ->
+                                                    scope.launch { graph.host.resumeGoalAndRun(id) }
+                                                }
+                                            },
+                        onExtendGoal = {
+                                                state.conversationId?.let { id ->
+                                                    scope.launch { graph.host.resumeGoalAndRun(id, extraRounds = 10) }
+                                                }
                                             },
                         onEndGoal = {
                                                 state.conversationId?.let { id -> scope.launch { graph.goalService.clear(id) } }
@@ -1576,6 +1590,7 @@ internal fun AppShell(
                         },
                         onRemoveQueued = chatViewModel::removeQueuedInput,
                         onSendQueued = chatViewModel::sendQueuedNow,
+                        onFollowUp = chatViewModel::followUpNow,
                         onScrollAnchorChange = chatViewModel::updateScrollAnchor,
                         onOpenBotSettings = { id -> navigator.push(AppDestination.WorkspaceSettings(id)) },
                         onToggleMemoryExcluded = {
@@ -1630,6 +1645,16 @@ internal fun AppShell(
                                     ).show()
                                 }
                             }
+                        } else {
+                            null
+                        },
+                        onResumeInterruptedRun = if (remoteWs == null) {
+                            chatViewModel::resumeInterruptedCurrentSession
+                        } else {
+                            null
+                        },
+                        onDismissInterruptedRun = if (remoteWs == null) {
+                            chatViewModel::dismissInterruptedCurrentSession
                         } else {
                             null
                         },

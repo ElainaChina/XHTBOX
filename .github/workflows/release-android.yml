@@ -1,15 +1,12 @@
 name: Release · Android
 
-# Triggered by pushing a semver tag vX.Y.Z or via manual dispatch.
-# Note: in-app updater tracks /releases/latest and selects Sora-X.Y.Z.apk; release body is displayed verbatim.
+# Manual fallback workflow for Android-only rebuild/re-upload.
+# Standard multi-platform releases are triggered via release.yml on vX.Y.Z tags.
 on:
-  push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (e.g. v2.1.0, must match versionName in apps/android/app/build.gradle.kts)
+        description: Release tag (e.g. v0.1.0, must match versionName in apps/android/app/build.gradle.kts)
         required: true
       notes_file:
         description: Release notes path (defaults to release-notes/<tag>.md)

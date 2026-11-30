@@ -27,11 +27,14 @@ internal class RuntimePool(
     private val onSessionClosed: (String, SessionCloseReason) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val resolveDefaultModel: suspend (String) -> ModelConfig = { modelSettings.read() },
+    private val pendingInputsStore: PendingInputsStore? = null,
 ) {
     private val closingSessions = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val closingFiles = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val maintenanceSessions = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private var lastOpenedSessionId: String? = null
+    @Volatile
+    private var lastCustomProviderIds: Set<String> = emptySet()
 
     suspend fun newSession(cwd: String): OpenedSession {
         val opened = mutex.withLock {
@@ -149,10 +152,14 @@ internal class RuntimePool(
                 val token = commands.claimReconfigure(sessionId)
                 if (token == 0L) return
                 try {
+                    var draftHandleToRefresh: RuntimeHandle? = null
                     mutex.withLock {
                         if (!commands.ownsReconfigure(sessionId, token)) return@withLock
                         val handle = handles[sessionId] ?: return@withLock
-                        if (!isPersistedSession(handle)) return@withLock
+                        if (!isPersistedSession(handle)) {
+                            draftHandleToRefresh = handle
+                            return@withLock
+                        }
                         val cwd = handle.cwd
                         val file = handle.session.sessionFile
                         val selected = lastOpenedSessionId == sessionId
@@ -162,6 +169,9 @@ internal class RuntimePool(
                         reopened.lastActiveAt = lastActiveAt
                         if (selected) lastOpenedSessionId = reopened.session.sessionId
                         reattached = true
+                    }
+                    draftHandleToRefresh?.let { draft ->
+                        runCatching { mcp.reloadHandle(draft) }
                     }
                 } finally {
                     again = commands.releaseReconfigure(sessionId, token)
@@ -184,13 +194,40 @@ internal class RuntimePool(
         emitListChanged()
     }
 
-    suspend fun syncCustomProviders(providers: List<Provider>) = withContext(Dispatchers.IO) {
-        if (providers.isEmpty()) return@withContext
-        val snapshot = mutex.withLock { handles.values.toList() }
-        for (handle in snapshot) {
-            for (provider in providers) handle.session.registerProvider(provider)
+    suspend fun reconfigureWorkspace(cwds: Set<String>) = withContext(Dispatchers.IO) {
+        if (cwds.isEmpty()) return@withContext
+        val normalizedTargets = cwds.mapTo(mutableSetOf()) { canonicalPath(it) }
+        val sessionIds = mutex.withLock {
+            handles.entries
+                .filter { (_, handle) -> canonicalPath(handle.cwd) in normalizedTargets }
+                .map { it.key }
+        }
+        for (sessionId in sessionIds) {
+            runCatching { reconfigureSession(sessionId) }
+                .onFailure { logError(TAG, "reconfigureWorkspace failed session=$sessionId", it) }
+        }
+        if (sessionIds.isNotEmpty()) {
+            emitListChanged()
         }
     }
+
+    suspend fun syncCustomProviders(providers: List<Provider>) = withContext(Dispatchers.IO) {
+        val nextIds = providers.mapTo(mutableSetOf()) { it.id }
+        val removed = lastCustomProviderIds - nextIds
+        lastCustomProviderIds = nextIds
+        if (providers.isNotEmpty()) {
+            val snapshot = mutex.withLock { handles.values.toList() }
+            for (handle in snapshot) {
+                for (provider in providers) handle.session.registerProvider(provider)
+            }
+        }
+        if (removed.isNotEmpty()) {
+            reconfigureAll()
+        }
+    }
+
+    private fun canonicalPath(raw: String): String =
+        runCatching { File(raw).canonicalPath }.getOrDefault(File(raw).absolutePath)
 
     private suspend fun awaitLifecycle(sessionId: String) {
         while (true) {
@@ -244,13 +281,18 @@ internal class RuntimePool(
         val engine = engineFactory(File(cwd))
         val config = resolveDefaultModel(cwd)
         val session = engine.create(file, config)
+        val sessionId = session.sessionId
         val handle = RuntimeHandle(
             engine = engine,
             session = session,
             cwd = cwd,
-            state = commands.attach(session.sessionId),
+            state = commands.attach(sessionId),
+            onPendingChange = pendingInputsStore?.let { store -> { snap -> store.save(sessionId, snap) } },
         )
-        handles[session.sessionId] = handle
+        pendingInputsStore?.get(sessionId)?.let { restored ->
+            handle.pending.restore(restored)
+        }
+        handles[sessionId] = handle
         handle.unsubscribe = session.subscribe { event -> translator.onSessionEvent(handle, event) }
         mcp.logState(handle, "attach")
         return handle

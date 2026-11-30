@@ -79,6 +79,9 @@ interface StorageDependencies {
     val agentDir: File
         get() = File(homeDir.parentFile ?: homeDir, "agent")
 
+    val draftsDir: File
+        get() = File(agentDir, "drafts")
+
     val attachmentStore: AttachmentStore
 
     val hostFiles: HostFiles

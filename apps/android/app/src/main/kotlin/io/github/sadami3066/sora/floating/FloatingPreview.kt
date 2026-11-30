@@ -5,7 +5,7 @@ import androidx.core.graphics.scale
 import io.github.sadami3066.sora.vscreen.VirtualScreenState
 import kotlin.math.roundToInt
 
-const val FLOATING_PREVIEW_FRAME_INTERVAL_MS = 200L
+const val FLOATING_PREVIEW_FRAME_INTERVAL_MS = 33L
 
 fun floatingPreviewAccepted(
     lastAcceptedAt: Long,

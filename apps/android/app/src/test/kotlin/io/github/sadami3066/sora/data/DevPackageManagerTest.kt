@@ -154,6 +154,48 @@ class DevPackageManagerTest {
         assertTrue(executor.commands.isEmpty())
     }
 
+    @Test
+    fun apkDevBundleRequiresDownloadsToCountAsInstalledAndRefreshesPartialProgressOnFailure() = runBlocking {
+        val apkDev = DevPackageCatalog.bundleById("apkdev")!!
+        var jdkInstalled = false
+        val executor = RecordingExecutor { command ->
+            when {
+                command.contains("apk info") -> {
+                    val lines = buildString {
+                        apkDev.packageIds.forEach { appendLine(it) }
+                        if (jdkInstalled) appendLine("${DevPackageManager.DOWNLOAD_LINE_PREFIX}jdk")
+                    }
+                    ShellResult(lines, 0, false)
+                }
+                command.contains("zulu21") -> {
+                    jdkInstalled = true
+                    ShellResult("", 0, false)
+                }
+                command.contains("android-sdk-aarch64") -> ShellResult("curl: (56) Recv failure", 56, false)
+                else -> ShellResult("", 0, false)
+            }
+        }
+        val provider = providerFor(mapOf(HostAccess.ROOT to executor))
+        provider.selected = HostAccess.ROOT
+        val notifier = RecordingNotifier()
+        val manager = managerFor(provider, notifier = notifier)
+
+        manager.installBundle(apkDev)
+        withTimeout(10_000) {
+            manager.state.first { it.operation == null && it.error != null }
+        }
+        withTimeout(10_000) { while (notifier.finished.isEmpty()) delay(10) }
+
+        val state = manager.state.value
+        assertEquals(apkDev.packageIds.toSet(), state.installed)
+        assertEquals(setOf("jdk"), state.installedDownloads)
+        assertEquals(apkDev.packageIds.size + 1, state.installedItemCount(apkDev))
+        assertEquals(apkDev.packageIds.size + apkDev.downloads.size, state.totalItemCount(apkDev))
+        assertTrue(!state.isBundleInstalled(apkDev))
+        assertTrue(state.error.orEmpty().contains("Recv failure"))
+        assertTrue(notifier.finished.any { !it.second })
+    }
+
     private fun providerFor(executors: Map<HostAccess, RecordingExecutor>): FakeHostEnvironmentProvider =
         FakeHostEnvironmentProvider(
             executors.mapValues { (access, executor) -> FakeHostEnvironment(access, executor) },

@@ -248,7 +248,7 @@ internal fun ActivitySection(
         !running && (it == ProcessStatus.Stopped || it == ProcessStatus.Failed)
     }
     val lastReasoningId = terminatedReasoningId(steps, terminatedStatus != null)
-    val processNodes = groupProcessSteps(steps)
+    val processNodes = remember(steps) { groupProcessSteps(steps) }
     Column(Modifier.fillMaxWidth()) {
         ProcessDisclosure(
             expanded = expanded,

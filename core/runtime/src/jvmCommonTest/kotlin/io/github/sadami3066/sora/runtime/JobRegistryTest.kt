@@ -226,6 +226,41 @@ class JobRegistryTest {
         runCurrent()
     }
 
+    @Test
+    fun persistsDurableLogAndStopAllRunningPreservesSettledHistory() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("job-registry-durable").toFile()
+        try {
+            val runner = FakeRunner()
+            val registry = JobRegistry(backgroundScope, runner, notifier = { _, _, _ -> }, directory = dir)
+            val doneStart = registry.start("session-1", "echo ok", "done-job")
+            val runningStart = registry.start("session-1", "sleep 99", "running-job")
+            runCurrent()
+
+            assertTrue(registry.hasRunningWakeableJobs("session-1"))
+            runner.calls[0].output("line-alpha\nline-beta\n")
+            runner.calls[0].exit.complete(0)
+            runCurrent()
+
+            val logPath = doneStart.logPath
+            assertNotNull(logPath)
+            val logFile = java.io.File(logPath!!)
+            assertTrue(logFile.exists())
+            assertTrue(logFile.readText().contains("line-alpha"))
+
+            registry.stopAllRunning()
+            runCurrent()
+
+            assertTrue(!registry.hasRunningWakeableJobs("session-1"))
+            val snapshots = registry.jobs.value
+            assertEquals(2, snapshots.size)
+            assertEquals(JobStatus.DONE, snapshots.first { it.id == doneStart.id }.status)
+            assertEquals(JobStatus.KILLED, snapshots.first { it.id == runningStart.id }.status)
+            assertTrue(dir.resolve("jobs.json").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     private class FakeRunner : BackgroundCommandRunner {
         val calls = mutableListOf<Call>()
 

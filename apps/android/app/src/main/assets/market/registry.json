@@ -1,15 +1,24 @@
 {
   "schemaVersion": 3,
-  "generatedAt": "2026-11-25T12:01:55Z",
+  "generatedAt": "2026-11-30T08:13:03Z",
   "keyId": "ec256:db63256431bd66db",
   "entries": [
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.amap",
+      "id": "io.github.sadami3066.sora.plugin.amap",
       "name": {
         "zh": "高德地图",
         "en": "Amap Maps"
       },
+      "summary": {
+        "zh": "在对话里查地点、路线和天气，在高德地图里出发",
+        "en": "Search places, plan routes and check weather in chat, then continue in Amap Maps"
+      },
+      "description": {
+        "zh": "搜索地点、查看周边、把坐标还原成地址、规划驾车/公交/步行/骑行路线和查询天气，结果以卡片展示；点卡片可在高德地图里查看与导航。高德地图服务凭证只保存在本机，导航和打车在高德地图内完成。",
+        "en": "Search places, explore nearby spots, turn coordinates into addresses, plan driving, transit, walking and cycling routes, and check weather. Results appear as cards you can open in Amap Maps. The Amap credential stays on this device; navigation and rides happen inside Amap Maps."
+      },
+      "icon": "icons/amap.png?v=1186c72c5414",
       "tags": {
         "zh": [
           "地图",
@@ -22,34 +31,25 @@
           "Weather"
         ]
       },
-      "summary": {
-        "zh": "在对话里查地点、路线和天气，在高德地图里出发",
-        "en": "Search places, plan routes and check weather in chat, then continue in Amap Maps"
-      },
-      "description": {
-        "zh": "搜索地点、查看周边、把坐标还原成地址、规划驾车/公交/步行/骑行路线和查询天气，结果以卡片展示；点卡片可在高德地图里查看与导航。高德 Key 只保存在本机，导航和打车在高德地图内完成。",
-        "en": "Search places, explore nearby spots, turn coordinates into addresses, plan driving, transit, walking and cycling routes, and check weather. Results appear as cards you can open in Amap Maps. The key stays on this device; navigation and rides happen inside Amap Maps."
-      },
-      "icon": "icons/amap.png?v=1186c72c5414",
-      "version": "1.5.4",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/amap-1.5.4.ddp",
-        "sha256": "4927cebd7dc9a323951fd50088c6fd871b0054b2e8a0261e0e706e6fa17cb2a3",
-        "size": 1107291
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/amap-0.1.0.ddp",
+        "sha256": "d299a90f7cc61ff13057a458bdb6ef3f6c2fe68d8c854dbb805aaaafb531a9fb",
+        "size": 1107469
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "1.5.4"
+        "version": "0.1.0"
       },
       "category": "life"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.feishu",
+      "id": "io.github.sadami3066.sora.plugin.feishu",
       "name": {
         "zh": "飞书",
         "en": "Feishu"
@@ -75,29 +75,38 @@
           "Meeting"
         ]
       },
-      "version": "2.7.2",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/feishu-2.7.2.ddp",
-        "sha256": "9881a5f18e7d99ebf81bc356508c7335d4509f8be7bc11655df25f7e9f409fd5",
-        "size": 995084
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/feishu-0.1.0.ddp",
+        "sha256": "24122da630ba6ec295f2ad4cfa0a66075ea6c1c0d3b241977c3dd629425866d2",
+        "size": 995821
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "2.7.2"
+        "version": "0.1.0"
       },
       "category": "office"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.hotel",
+      "id": "io.github.sadami3066.sora.plugin.hotel",
       "name": {
         "zh": "RollingGo酒店",
         "en": "RollingGo Hotels"
       },
+      "summary": {
+        "zh": "搜索 RollingGo 酒店、查看房型与订单、创建待支付订单与取消订单",
+        "en": "Search RollingGo hotels, view rooms and orders, create or cancel a booking"
+      },
+      "description": {
+        "zh": "连接 RollingGo 后，在对话里按预算、距离、标签和品牌筛选酒店，查看实时房型、创建待支付订单、查订单与取消订单；结果以卡片展示，支付在 RollingGo 官方页面完成。插件页管理酒店服务的安装、更新与登录，不需要另外填写凭证。",
+        "en": "Connect RollingGo to filter hotels by budget, distance, tags and brand, view live rooms, create a pending booking, check orders and cancel a booking from chat. Results appear as cards; payment happens on the official RollingGo page. The plugin page manages installing, updating and signing in to the hotel service; no extra credential is needed."
+      },
+      "icon": "icons/hotel.png?v=59c14774ffbd",
       "tags": {
         "zh": [
           "酒店",
@@ -110,41 +119,32 @@
           "Services"
         ]
       },
-      "summary": {
-        "zh": "搜索 RollingGo 酒店、查看房型与订单、创建待支付订单与取消订单",
-        "en": "Search RollingGo hotels, view rooms and orders, create or cancel a booking"
-      },
-      "description": {
-        "zh": "连接 RollingGo 后，在对话里按预算、距离、标签和品牌筛选酒店，查看实时房型、创建待支付订单、查订单与取消订单；结果以卡片展示，支付在 RollingGo 官方页面完成。插件页管理服务安装、更新与登录，不需要 API Key。",
-        "en": "Connect RollingGo to filter hotels by budget, distance, tags and brand, view live rooms, create a pending booking, check orders and cancel a booking from chat. Results appear as cards; payment happens on the official RollingGo page. The plugin page manages installation, updates and sign-in, with no API key."
-      },
-      "icon": "icons/hotel.png?v=59c14774ffbd",
-      "version": "1.4.2",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/hotel-1.4.2.ddp",
-        "sha256": "d53f66546e030ea51b838385b6c53c954338441b2ff2a96cbd2f4ac4e7c4f1ca",
-        "size": 1465468
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/hotel-0.1.0.ddp",
+        "sha256": "cb5180d3cc6daa7af484b9fdcbc3439ae78d43c9105bf58912cc8b1dd4cd75e3",
+        "size": 1468221
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "1.4.2"
+        "version": "0.1.0"
       },
       "category": "life"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.mail",
+      "id": "io.github.sadami3066.sora.plugin.mail",
       "name": {
         "zh": "邮箱",
         "en": "Mail"
       },
       "summary": {
-        "zh": "接入 IMAP/SMTP 邮箱，让 PI 读信、找邮件、起草与发送",
-        "en": "Connect IMAP/SMTP mailboxes so PI can read, search, draft and send"
+        "zh": "接入 IMAP/SMTP 邮箱，让 Sora 读信、找邮件、起草与发送",
+        "en": "Connect IMAP/SMTP mailboxes so Sora can read, search, draft and send"
       },
       "description": {
         "zh": "用授权码或应用专用密码接入 QQ、163、126、腾讯企业邮、阿里云邮箱、Gmail、iCloud、Fastmail、Yahoo、Zoho 与自定义 IMAP/SMTP 邮箱。插件提供邮件列表、会话阅读、写信与账户管理，并让 Agent 搜索、阅读、归档邮件、起草回复；你明确要求时可以让 Agent 直接发送。",
@@ -163,28 +163,28 @@
           "Efficiency"
         ]
       },
-      "version": "1.6.3",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/mail-1.6.3.ddp",
-        "sha256": "9571584534842712cf7550fab25353329508b48dcf4a204356d269739726c57a",
-        "size": 1824230
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/mail-0.1.0.ddp",
+        "sha256": "5cb211cfaed1e245b2f4acb2a99ad80a77ec922f6f20ca0c771d66fe4c30adc8",
+        "size": 1828873
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "1.6.3"
+        "version": "0.1.0"
       },
       "category": "office"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.micloud",
+      "id": "io.github.sadami3066.sora.plugin.micloud",
       "name": {
         "zh": "小米云服务",
-        "en": "Mi Cloud"
+        "en": "Xiaomi Cloud"
       },
       "summary": {
         "zh": "读取小米云服务中的笔记、待办、相册、短信、联系人与录音",
@@ -207,38 +207,28 @@
           "Efficiency"
         ]
       },
-      "version": "2.7.5",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/micloud-2.7.5.ddp",
-        "sha256": "00fcbb7a4dcd7e02ccfd159c13f68129e1f418d2b8a31c22d9c8cd715525423a",
-        "size": 1128197
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/micloud-0.1.0.ddp",
+        "sha256": "e75a609db160086e791c40fc2ea1a98f96eb2cf09d3978e3457fdf0f0518557b",
+        "size": 1128635
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "2.7.5"
+        "version": "0.1.0"
       },
       "category": "office"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.rail",
+      "id": "io.github.sadami3066.sora.plugin.rail",
       "name": {
         "zh": "12306铁路",
         "en": "12306 Railway"
-      },
-      "tags": {
-        "zh": [
-          "出行",
-          "生活服务"
-        ],
-        "en": [
-          "Travel",
-          "Services"
-        ]
       },
       "summary": {
         "zh": "查询 12306 车次、时刻与余票，去 12306 完成预订",
@@ -249,29 +239,48 @@
         "en": "Search China Railway 12306 trains by route and date with times, duration and seat availability, keep recent routes, and jump to 12306 to sign in and book."
       },
       "icon": "icons/rail.png?v=bba1560d8cf3",
-      "version": "1.4.0",
+      "tags": {
+        "zh": [
+          "出行",
+          "生活服务"
+        ],
+        "en": [
+          "Travel",
+          "Services"
+        ]
+      },
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261121/rail-1.4.0.ddp",
-        "sha256": "8d32f9293eb7d04305d98de66ac4b29b69ec7589074813070e707df9c4f3dc12",
-        "size": 1144623
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/rail-0.1.0.ddp",
+        "sha256": "94143f89400efebe08c65558d70519ad04718d12aa09a360a051dac3868ce218",
+        "size": 1145406
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "1.4.0"
+        "version": "0.1.0"
       },
       "category": "life"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.ride",
+      "id": "io.github.sadami3066.sora.plugin.ride",
       "name": {
         "zh": "滴滴打车",
         "en": "DiDi Ride"
       },
+      "summary": {
+        "zh": "滴滴车型预估、创建订单、订单与司机位置",
+        "en": "Didi estimates, order creation, ride status and driver location"
+      },
+      "description": {
+        "zh": "在对话里搜索地点、预估车型与价格、创建滴滴订单、查询订单与司机位置；也可生成滴滴 App/小程序发单链接。滴滴账号凭证加密保存在本机；支付在滴滴内完成，插件不会自动支付。",
+        "en": "Search places, estimate ride options and fares, create Didi orders, and check orders and driver locations from chat; also generate Didi app or mini program booking links. Your Didi credential is stored encrypted on this device; payment happens in Didi and the plugin never pays automatically."
+      },
+      "icon": "icons/ride.png?v=d8c97028398c",
       "tags": {
         "zh": [
           "出行",
@@ -284,45 +293,36 @@
           "Services"
         ]
       },
-      "summary": {
-        "zh": "滴滴车型预估、创建订单、订单与司机位置",
-        "en": "Didi estimates, order creation, ride status and driver location"
-      },
-      "description": {
-        "zh": "在对话里搜索地点、预估车型与价格、创建滴滴订单、查询订单与司机位置；也可生成滴滴 App/小程序发单链接。滴滴 Key 加密保存在本机；支付在滴滴内完成，插件不会自动支付。",
-        "en": "Search places, estimate ride options and fares, create Didi orders, and check orders and driver locations from chat; also generate Didi app or mini program booking links. The Didi key is stored encrypted on this device; payment happens in Didi and the plugin never pays automatically."
-      },
-      "icon": "icons/ride.png?v=d8c97028398c",
-      "version": "1.3.2",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/ride-1.3.2.ddp",
-        "sha256": "a1688c33c06ba023bf1a035a058a3225f0e8bda903cd0c81bf2f1a2bf89f7658",
-        "size": 1017385
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/ride-0.1.0.ddp",
+        "sha256": "fef6d88e947b7e7ff4977f57312f212cadd96625761ef8b4c7107335931eb380",
+        "size": 1017285
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "1.3.2"
+        "version": "0.1.0"
       },
       "category": "life"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.sysu",
+      "id": "io.github.sadami3066.sora.plugin.sysu",
       "name": {
-        "zh": "中山大学 CLI",
-        "en": "SYSU CLI"
+        "zh": "中山大学",
+        "en": "SYSU"
       },
       "summary": {
         "zh": "教务、在线教学、体育场馆与网费",
         "en": "Academics, LMS, sports venues, and campus network"
       },
       "description": {
-        "zh": "在 Linux 运行环境里使用 Node.js 版校园 CLI：课表、成绩、作业、课件下载、体育场馆预约、网费查询与续费。账号密码只在插件页使用，首次打开会自动安装。",
-        "en": "Use the Node.js campus CLI inside the Linux runtime: timetable, grades, assignments, course files, sports venue booking, and campus network fees. Credentials are handled on the plugin page; the CLI installs itself on first use."
+        "zh": "查询课表、成绩、作业、课件、体育场馆与网费；账号密码只在插件页使用，首次打开会自动准备所需组件。",
+        "en": "Check your timetable, grades, assignments, course files, sports venues, and campus network fees. Credentials stay on the plugin page, and required components are prepared on first open."
       },
       "icon": "icons/sysu.png?v=3aff2406ede0",
       "tags": {
@@ -335,84 +335,40 @@
           "Exams"
         ]
       },
-      "version": "2.7.4",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/sysu-2.7.4.ddp",
-        "sha256": "f54e19d8d59cb50788716cce9bdefdf46c47e985ebf11f57d1c8628e1a92ba0a",
-        "size": 1026954
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/sysu-0.1.0.ddp",
+        "sha256": "8b432c27dff4109d0f854fd638a78dedff97aa4c15f92103c3f67a34c93811f2",
+        "size": 1027769
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "2.7.4",
+        "version": "0.1.0",
         "previews": [
-          "https://raw.githubusercontent.com/Sadami3066/SuperPI-Market/master/previews/sysu-1.jpg",
-          "https://raw.githubusercontent.com/Sadami3066/SuperPI-Market/master/previews/sysu-2.jpg"
+          "https://raw.githubusercontent.com/Sadami3066/Sora-Market/master/previews/sysu-1.jpg",
+          "https://raw.githubusercontent.com/Sadami3066/Sora-Market/master/previews/sysu-2.jpg"
         ]
       },
       "category": "study"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.themes",
+      "id": "io.github.sadami3066.sora.plugin.wechat",
       "name": {
-        "zh": "主题",
-        "en": "Themes"
-      },
-      "summary": {
-        "zh": "八套精选配色，为 PI 换一种气质",
-        "en": "Eight curated palettes that give PI a different mood"
-      },
-      "description": {
-        "zh": "为主题库加入海盐、苔原、晚霞、樱、墨玉、夜航、咖啡与石墨八套主题，四浅四深；文字、按钮与代码在每套主题下都清晰可读。",
-        "en": "Adds eight themes to the library — Harbor, Tundra, Dusk, Sakura, Jade, Nightfall, Mocha and Graphite — four light and four dark, with readable text, buttons and code in every one."
-      },
-      "icon": "icons/themes.png?v=f488fe06b543",
-      "tags": {
-        "zh": [
-          "配色",
-          "视觉",
-          "界面"
-        ],
-        "en": [
-          "Color",
-          "Visual",
-          "UI"
-        ]
-      },
-      "version": "1.0.1",
-      "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261121/themes-1.0.1.ddp",
-        "sha256": "4b15a86b2fdfd0b96f993191ab3eeeb48da511a93a8d42bf6e5b41c626319534",
-        "size": 815869
-      },
-      "plugin": {
-        "apiLevel": 7,
-        "minHostVersion": "2.0.0",
-        "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
-        "publisherName": "milous",
-        "requiredAccess": "normal",
-        "version": "1.0.1"
-      },
-      "category": "design"
-    },
-    {
-      "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.wechat",
-      "name": {
-        "zh": "微信聊天记录",
-        "en": "WeChat Chat History"
+        "zh": "微信导出",
+        "en": "WeChat Export"
       },
       "summary": {
         "zh": "按日期范围导出完整微信记录，交给 Agent 总结",
         "en": "Export complete WeChat records for a date range and let the agent summarize"
       },
       "description": {
-        "zh": "在运行环境里同步并解密微信本地数据库，按日期范围导出完整聊天记录，交给 Agent 阅读和总结。导出保留全部会话与消息，不做筛选或摘要；公众号、文件传输助手、服务通知和支付记录都会保留。需要把系统访问切到 Root。",
-        "en": "Sync and decrypt the local WeChat database in the built-in runtime, then export complete chat records for a date range for the agent to read and summarize. Every conversation and message is kept, with no filtering or summarizing; official accounts, file transfer, service notices and payments are included. Requires Root system access."
+        "zh": "在运行环境里读取微信本地记录，按日期范围导出完整聊天内容，交给 Agent 阅读和总结。导出保留全部会话与消息，不做筛选或摘要；公众号、文件传输助手、服务通知和支付记录都会保留。需要把系统访问切到 Root。",
+        "en": "Read local WeChat records in the runtime environment and export complete chats for a date range for the agent to read and summarize. Every conversation and message is kept, with no filtering or summarizing; official accounts, file transfer, service notices and payments are included. Requires Root system access."
       },
       "icon": "icons/wechat.png?v=885720bd6786",
       "tags": {
@@ -427,25 +383,25 @@
           "Efficiency"
         ]
       },
-      "version": "0.5.3",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/wechat-0.5.3.ddp",
-        "sha256": "ddf6416b5c7a6798aa06e55920d0fff61cf55709f4f6b1f0f93320683c60eba8",
-        "size": 895469
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/wechat-0.1.0.ddp",
+        "sha256": "48becc091bf702a5448f36026eb71321d3842bd09cc53554563fa887a41af915",
+        "size": 895804
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "root",
-        "version": "0.5.3"
+        "version": "0.1.0"
       },
       "category": "office"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.wecom",
+      "id": "io.github.sadami3066.sora.plugin.wecom",
       "name": {
         "zh": "企业微信",
         "en": "WeCom"
@@ -471,25 +427,25 @@
           "Email"
         ]
       },
-      "version": "2.6.3",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/wecom-2.6.3.ddp",
-        "sha256": "6bc0c5262b292e9fc8798b508a3d7cee40bbf1e8fb1c0a2bec64fa4d72a96b06",
-        "size": 1031303
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/wecom-0.1.0.ddp",
+        "sha256": "38003a3096f1dd792133432a91a2b9bdea2580bc462bf76b41ab5a24f0c8a0ef",
+        "size": 1031988
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "2.6.3"
+        "version": "0.1.0"
       },
       "category": "office"
     },
     {
       "type": "plugin",
-      "id": "io.github.whywood.superpi.plugin.zanao",
+      "id": "io.github.sadami3066.sora.plugin.zanao",
       "name": {
         "zh": "校园集市",
         "en": "Campus Market"
@@ -499,8 +455,8 @@
         "en": "Zanao market with author profiles and history search"
       },
       "description": {
-        "zh": "内置 Token 捕捉器与离线签名 CLI，可浏览、发帖（支持图片），并支持查看帖子/评论的作者资料、按昵称或头像检索历史帖子。",
-        "en": "Bundled token catcher and offline-signing CLI: browse, post with images, view post/comment author profiles, and search history by nickname or avatar."
+        "zh": "内置登录助手，可浏览、发帖，并支持查看帖子与评论的作者资料、按昵称或头像检索历史帖子。",
+        "en": "Bundled sign-in helper: browse and post, view author profiles for posts and comments, and search history by nickname or avatar."
       },
       "icon": "icons/zanao.png?v=8635d2abe474",
       "tags": {
@@ -515,19 +471,19 @@
           "Services"
         ]
       },
-      "version": "1.0.19",
+      "version": "0.1.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/plugins-20261125/zanao-1.0.19.ddp",
-        "sha256": "0f81d64798954f4cb8919ba68d5ceec997b00324233b5cf5bbbebbe2e3025d78",
-        "size": 1730763
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/plugins-v0.1.0/zanao-0.1.0.ddp",
+        "sha256": "41bd3bc592ddb5f78fc5ca7a582849483f3e18f5f75eaa6510ea77ead08303db",
+        "size": 1733753
       },
       "plugin": {
         "apiLevel": 7,
-        "minHostVersion": "2.0.0",
+        "minHostVersion": "0.1.0",
         "publisherKeyId": "ed25519:cb08701a59d66606aa5cf461d1c865e3787dbf571ef53b2cd2c3d750a6b53ee2",
         "publisherName": "milous",
         "requiredAccess": "normal",
-        "version": "1.0.19"
+        "version": "0.1.0"
       },
       "category": "life"
     },
@@ -560,7 +516,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/ad-creative-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/ad-creative-1.0.0.zip",
         "sha256": "75ffaf40f2e83edc7061b8d28260603a43bcf85b8fb80d86a75e0b2e7f723289",
         "size": 18978
       },
@@ -599,7 +555,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/api-design-reviewer-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/api-design-reviewer-1.0.0.zip",
         "sha256": "399d318743f53d7df78b8856038fcdd302756fd468344fed229293d2459e9b04",
         "size": 45349
       },
@@ -638,7 +594,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/apple-hig-expert-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/apple-hig-expert-1.0.0.zip",
         "sha256": "236890c5f2fc739d8c3f18eafc3a96bb0b338c6cd45da144030859b7e47696df",
         "size": 11270
       },
@@ -677,7 +633,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-article-illustrator-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-article-illustrator-1.0.0.zip",
         "sha256": "bca52e0f7a14a82d36bb227ecaf3153e6ecb006bf8e2952bd956796250228f40",
         "size": 61657
       },
@@ -716,7 +672,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-cover-image-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-cover-image-1.0.0.zip",
         "sha256": "59a6a480a2fc3edbaacff203ba048615c1726a6f1abbe8960245cbd7191551f1",
         "size": 47557
       },
@@ -755,7 +711,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-format-markdown-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-format-markdown-1.0.0.zip",
         "sha256": "1a952097863eeaa0b1c76a4d9f62a3c01bd627415fc91ca524a34c9894d7b1ce",
         "size": 20123
       },
@@ -792,7 +748,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-infographic-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-infographic-1.0.0.zip",
         "sha256": "7ade41562cd28d15855316a0128573bccc659a36ad621bfbe75bbc828b284810",
         "size": 51919
       },
@@ -831,7 +787,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-markdown-to-html-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-markdown-to-html-1.0.0.zip",
         "sha256": "92622e6d96fc200a62a37055f00f0c2f6a15cd2064b6c333e33ab73d8265a851",
         "size": 20313
       },
@@ -868,7 +824,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-slide-deck-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-slide-deck-1.0.0.zip",
         "sha256": "f9fe365cb2f08b53b696aded3d03c8712375ea99b50a2cb097ec13208f78000b",
         "size": 62378
       },
@@ -907,7 +863,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-translate-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-translate-1.0.0.zip",
         "sha256": "cc82e4174eb4bdc9ade967b30775bc36de97edd36427ad7f4bc94ca62a71a312",
         "size": 20046
       },
@@ -946,7 +902,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/baoyu-xhs-images-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/baoyu-xhs-images-1.0.0.zip",
         "sha256": "ccefaf7a54fdef1b7e7c7d23d456bbd0916c950c6e2930112e45e39f4ff35fb3",
         "size": 58427
       },
@@ -985,7 +941,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/book-to-skill-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/book-to-skill-1.0.0.zip",
         "sha256": "8b03e8cafea3c3868c6aea9395aa90a8944c97468798dab7a8282c59ae7ecc4c",
         "size": 97902
       },
@@ -1023,7 +979,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/brainstorming-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/brainstorming-1.0.0.zip",
         "sha256": "8cecdc0877847c9425b424d4ac938a5471a032259e621c22baf9bc2773e00030",
         "size": 32015
       },
@@ -1062,7 +1018,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/brand-landingpage-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/brand-landingpage-1.0.0.zip",
         "sha256": "371ef65680efa6b87977045cd12a2e8ba54973a1a68b38f5146d386d01b37a63",
         "size": 22041
       },
@@ -1101,7 +1057,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/business-name-fit-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/business-name-fit-1.0.0.zip",
         "sha256": "7d8587b743d6928a3257d11347f2240c43921f67e202858aca5bd3b0a542862b",
         "size": 12917
       },
@@ -1140,7 +1096,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/canvas-design-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/canvas-design-1.0.0.zip",
         "sha256": "850c433acd345bd76e4eb9ffbbebefcbd48366abf7d732e39882f95a46bb4a90",
         "size": 2648337
       },
@@ -1179,7 +1135,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/ceo-advisor-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/ceo-advisor-1.0.0.zip",
         "sha256": "32c9e80cc5a36848f926a85a595659f3af72bd2f5ac01e26d06918dcbac83e50",
         "size": 30832
       },
@@ -1218,7 +1174,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/cfo-advisor-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/cfo-advisor-1.0.0.zip",
         "sha256": "d457980a7f783f0732d1801437284e58579aa40ead984e7728a4fe2a910eba65",
         "size": 39472
       },
@@ -1257,7 +1213,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/ci-cd-pipeline-builder-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/ci-cd-pipeline-builder-1.0.0.zip",
         "sha256": "c0d9a69d010bde246424d17d1fba44cd82fd3266029eef63993decd2f355fa32",
         "size": 11021
       },
@@ -1296,7 +1252,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/code-reviewer-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/code-reviewer-1.0.0.zip",
         "sha256": "c6fbdb8236fd6a0ba3ae749cd817166c9e486ec92124ff6b467b75d91229588e",
         "size": 67001
       },
@@ -1333,7 +1289,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/cold-email-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/cold-email-1.0.0.zip",
         "sha256": "ee33cd995398ee50cc03c33b29a5da9fd5fc62ae47c1f302d0dc81463a7756e1",
         "size": 26746
       },
@@ -1372,7 +1328,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/competitive-intel-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/competitive-intel-1.0.0.zip",
         "sha256": "3c1cd55082b3c0ac6dae13360ed0c71c9021f53ce210edd1e58e0b3a0446280d",
         "size": 11614
       },
@@ -1411,7 +1367,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/competitive-teardown-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/competitive-teardown-1.0.0.zip",
         "sha256": "09c33d69e653c9de6a680512a6aa5f0d0f1a7e216152df0913942e7839eb5744",
         "size": 18433
       },
@@ -1450,7 +1406,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/content-humanizer-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/content-humanizer-1.0.0.zip",
         "sha256": "5a5e713a548a603657ac06a4bb0766f4a715d4aa2db46e1b7ae7f9173be26aec",
         "size": 21474
       },
@@ -1489,7 +1445,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/content-production-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/content-production-1.0.0.zip",
         "sha256": "83241c9c9b9ca434af3d703b5f3bc5ddc7c8a8476859da63fa6cba01e3017ffb",
         "size": 33387
       },
@@ -1528,7 +1484,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/contract-and-proposal-writer-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/contract-and-proposal-writer-1.0.0.zip",
         "sha256": "4bf0254a6b5b36c5aa013754f52899424e6189f0deb08b0b96b0bafb691db988",
         "size": 7291
       },
@@ -1567,7 +1523,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/copywriting-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/copywriting-1.0.0.zip",
         "sha256": "22d0fdce37cf853299ef60857da0f305cdca47e5749e102ac819b8e165590e25",
         "size": 15301
       },
@@ -1606,7 +1562,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/data-storytelling-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/data-storytelling-1.0.0.zip",
         "sha256": "bbf6f6f611c479cae972fa8ca9df6bfc442ed14a764ee8a9c90e93e320af53e4",
         "size": 6480
       },
@@ -1645,7 +1601,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/debugging-strategies-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/debugging-strategies-1.0.0.zip",
         "sha256": "c8fde758fa5e116a002b43fb0381a0a7dcae0728d968c8d1c903878545b81366",
         "size": 7024
       },
@@ -1684,7 +1640,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/deep-learning-book-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/deep-learning-book-1.0.0.zip",
         "sha256": "c2acc3a783c40ae312987e57b0f0196f86314389ee69e45c42b28d20486e7c59",
         "size": 88190
       },
@@ -1723,7 +1679,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/deep-work-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/deep-work-1.0.0.zip",
         "sha256": "a0ffa4d8274963a2167bbec9cee25a5a3a4f8a865b65b678779c9df92b3d29f3",
         "size": 28257
       },
@@ -1762,7 +1718,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/deepread-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/deepread-1.0.0.zip",
         "sha256": "395de314e51cf6d3ff069298d3a46fcf05a128585ab2da05b3ecd9b0a52cf24c",
         "size": 8444
       },
@@ -1801,7 +1757,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/design-qa-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/design-qa-1.0.0.zip",
         "sha256": "913788bb6bce22d17b594a9fa5b81d5e868fe3fb3f113c841d570e285755ce51",
         "size": 40214
       },
@@ -1840,7 +1796,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/dispatching-parallel-agents-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/dispatching-parallel-agents-1.0.0.zip",
         "sha256": "00ee23fdffa56b37f1cd9dbf4ad6d06520d4afd81ed0acd0540ccddf6d74bdd2",
         "size": 3831
       },
@@ -1879,7 +1835,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/doc-coauthoring-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/doc-coauthoring-1.0.0.zip",
         "sha256": "8c58e65ca66c093a47f34cfb48850e946e1436c69a06f8ad50483e9d933aa044",
         "size": 10452
       },
@@ -1918,7 +1874,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/docker-development-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/docker-development-1.0.0.zip",
         "sha256": "a808a3c1e9f091b43a4b12908644d2d13e48c51dcbfa181fc8dcc51eb062017c",
         "size": 19307
       },
@@ -1957,7 +1913,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/docx-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/docx-1.0.0.zip",
         "sha256": "e1c2ae5602a19e211bfe711c3495546deaa022cf6d699b2b653840ea145b38f9",
         "size": 173537
       },
@@ -1996,7 +1952,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/dossier-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/dossier-1.0.0.zip",
         "sha256": "dd14f6ac7bd73ba1c797c258881cbe53af78eb0f3553ffb3c9efa93b48befa65",
         "size": 30050
       },
@@ -2035,7 +1991,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/email-sequence-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/email-sequence-1.0.0.zip",
         "sha256": "7f5dbf81211be8fe5e554cd677691a7c9d6f092a1a4738753a55c13733ecbb86",
         "size": 11265
       },
@@ -2074,7 +2030,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/epic-design-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/epic-design-1.0.0.zip",
         "sha256": "8f97baa22076e705cd8108662ff55a7494bcfd3dda7db8d66cb70a1fb73a65d3",
         "size": 54288
       },
@@ -2113,7 +2069,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/executing-plans-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/executing-plans-1.0.0.zip",
         "sha256": "f0490dd87f259433f4bfdba9e65250bc38aedc8bcc9574e964f0e4b38aa749fb",
         "size": 10076
       },
@@ -2152,7 +2108,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/experiment-designer-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/experiment-designer-1.0.0.zip",
         "sha256": "1ae064c2053cb457371a757264020119041c2fcf441b712543e143a4536417f1",
         "size": 6326
       },
@@ -2191,7 +2147,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/file-conversion-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/file-conversion-1.0.0.zip",
         "sha256": "2e3599cabb9e5ad275fd2c5a5a2aacfa9a44ef8add554a9285094d8634ac5686",
         "size": 4981
       },
@@ -2230,7 +2186,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/financial-analyst-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/financial-analyst-1.0.0.zip",
         "sha256": "09040e89e152d06657ac4f99761d134f118761e22231241db035f508ce5a0c42",
         "size": 43367
       },
@@ -2269,7 +2225,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/founder-coach-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/founder-coach-1.0.0.zip",
         "sha256": "052ef05b6716d7e012d775fdceaea8cf04426c4d3986ea34d1d25fff11eb9c66",
         "size": 15335
       },
@@ -2308,7 +2264,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/frontend-design-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/frontend-design-1.0.0.zip",
         "sha256": "3478244b357f4de3eea45e327740bc5d908f8f3e93c7ae77d28e8da32ed097a0",
         "size": 8593
       },
@@ -2347,7 +2303,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/git-advanced-workflows-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/git-advanced-workflows-1.0.0.zip",
         "sha256": "bb2f27f9f3cea607ae4f855b28d7e826fad698e903048a640034e84349fce3fb",
         "size": 5505
       },
@@ -2386,7 +2342,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/github-issue-creator-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/github-issue-creator-1.0.0.zip",
         "sha256": "52ba6d4a41f0bf18c818b49954d81c88183ae504346f4855abae9aab179ce7c4",
         "size": 3114
       },
@@ -2425,7 +2381,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/handoff-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/handoff-1.0.0.zip",
         "sha256": "1c7c45a999ba58e437016c51ebbdc04814545457aa95939c2618d1865a765a4f",
         "size": 22696
       },
@@ -2464,7 +2420,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/interaction-design-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/interaction-design-1.0.0.zip",
         "sha256": "839c846bb06eb4e7f4925041b64bd6fba08d969e95875e7b514547107679f423",
         "size": 15102
       },
@@ -2503,7 +2459,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/kpi-dashboard-design-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/kpi-dashboard-design-1.0.0.zip",
         "sha256": "5623092c8a3d883fa9ed3335bb7413790b95246a5ac390182d72f93fa7a920e2",
         "size": 8090
       },
@@ -2542,7 +2498,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/launch-strategy-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/launch-strategy-1.0.0.zip",
         "sha256": "5725f7fa23e97ac02663b42424806e476d743c0165312e8f8d4b5c54cafb8dae",
         "size": 12626
       },
@@ -2581,7 +2537,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/linkedin-content-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/linkedin-content-1.0.0.zip",
         "sha256": "b066149cfcda9da8a627c6f8646693affb537b41d215153b3939359dcf5ba23c",
         "size": 35210
       },
@@ -2620,7 +2576,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/litreview-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/litreview-1.0.0.zip",
         "sha256": "5375f82f1908785a56e94f55a5306bb81c7c7f97a93bda94fff39330c2cafacc",
         "size": 35234
       },
@@ -2659,7 +2615,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/llm-wiki-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/llm-wiki-1.0.0.zip",
         "sha256": "0ba3bafe003f0bd01b1f2ffe5ea450bbb98336ab0a5b867798488e05a7879243",
         "size": 58076
       },
@@ -2698,7 +2654,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/markdown-html-orchestrator-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/markdown-html-orchestrator-1.0.0.zip",
         "sha256": "4b0a083dceccf6d0d8f3b7e1c684b33c18ee0d2dc4e13b4be9c659d2b619f5b6",
         "size": 22021
       },
@@ -2737,7 +2693,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/market-research-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/market-research-1.0.0.zip",
         "sha256": "d4d62a18fe69f0fa4f553a2364ced3d3c84d9ee4c58e85433c208b948e6e23a5",
         "size": 23457
       },
@@ -2776,7 +2732,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/mcp-builder-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/mcp-builder-1.0.0.zip",
         "sha256": "fc4ad1bbcab9e599c472dc410a8ef9e192db39d60c59a8515e9d4a7fc8331b88",
         "size": 50517
       },
@@ -2815,7 +2771,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/md-document-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/md-document-1.0.0.zip",
         "sha256": "18f00d62c75987f4a15d4d7f69f3ea60e16fb9b402865415f241be2480c4853f",
         "size": 29318
       },
@@ -2854,7 +2810,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/md-review-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/md-review-1.0.0.zip",
         "sha256": "7a8391a9dbfff845c71b97af31b09def03a7e80c0fa47cad4586a1873686fe76",
         "size": 27505
       },
@@ -2893,7 +2849,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/md-slides-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/md-slides-1.0.0.zip",
         "sha256": "2ae3edb2df144a395ee4ca65de4462ed0cfdd7897ea6ffb42f4581e9cf4f567b",
         "size": 27175
       },
@@ -2932,7 +2888,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/meeting-analyzer-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/meeting-analyzer-1.0.0.zip",
         "sha256": "3d008c41aa6fab3d84e284e3d5d4e68300d6fe64cbe6db98ffe55b7bd6695a99",
         "size": 6746
       },
@@ -2971,7 +2927,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/meetings-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/meetings-1.0.0.zip",
         "sha256": "db429efb4c21bd9e80b378a75290548fd9226674db5c451bd9303fbe8cf90bb1",
         "size": 26579
       },
@@ -3010,7 +2966,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/meta-research-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/meta-research-1.0.0.zip",
         "sha256": "1f26cf7409857a698957843a2c6580a1cfec9256729cc23a21b426386cf72603",
         "size": 5391
       },
@@ -3049,7 +3005,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/pdf-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/pdf-1.0.0.zip",
         "sha256": "d27d32d5b1dcbb47653a5fc879c3749e9c895634a34080ac25be254b7fe65b6d",
         "size": 25259
       },
@@ -3088,7 +3044,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/pptx-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/pptx-1.0.0.zip",
         "sha256": "9c38e26fbae5b51b3f06358dfa7c9bb092217a459a5d2726160f44991504c2b5",
         "size": 186938
       },
@@ -3127,7 +3083,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/pr-review-expert-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/pr-review-expert-1.0.0.zip",
         "sha256": "f1bcf0493b98a92e7d9479f5f5aceb4a51f83cc884c1f818ff62a103c62cdf54",
         "size": 6871
       },
@@ -3166,7 +3122,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/pricing-strategy-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/pricing-strategy-1.0.0.zip",
         "sha256": "ee78ca5148dbdf06ef521596fcb3f0d67050427f0168dc14c4fe1c58564f18a3",
         "size": 18385
       },
@@ -3205,7 +3161,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/product-manager-toolkit-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/product-manager-toolkit-1.0.0.zip",
         "sha256": "0dd1a68a146432d2dc532ea03494921c422d2c5abc771b34e2e322e36646d1f3",
         "size": 27107
       },
@@ -3242,7 +3198,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/readme-polish-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/readme-polish-1.0.0.zip",
         "sha256": "230042bdc3ac81015b113f19b5ebcd4febb0cc458db287b49990c9c9d3393a25",
         "size": 16164
       },
@@ -3281,7 +3237,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/receiving-code-review-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/receiving-code-review-1.0.0.zip",
         "sha256": "5ecdc6a6a714395a6b47ab6326c9ca1a3970725b0dc95c112f4c2746639df7b6",
         "size": 4063
       },
@@ -3320,7 +3276,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/reflect-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/reflect-1.0.0.zip",
         "sha256": "704c9e8c6a84cca46378eb1ee3e96614d4479139ee4f5e42dc6948a771bab7cf",
         "size": 26125
       },
@@ -3359,7 +3315,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/requesting-code-review-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/requesting-code-review-1.0.0.zip",
         "sha256": "a221df10cc26e77a776680031eb6c2a242eb48918bdbbe71be75348a37f8da42",
         "size": 5856
       },
@@ -3398,7 +3354,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/research-summarizer-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/research-summarizer-1.0.0.zip",
         "sha256": "3715053c3c4701547dee4338e14ced663da2e106de0fe53efbdc2c3195695dec",
         "size": 15883
       },
@@ -3437,7 +3393,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/research-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/research-1.0.0.zip",
         "sha256": "3831e8f0ea88a2bee4960c177972b62a71e79ad3f5da52be278f9812795601ea",
         "size": 29208
       },
@@ -3476,7 +3432,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/rfp-responder-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/rfp-responder-1.0.0.zip",
         "sha256": "341ff8dcbddcc78f7b3e1528ce7ed8a2b7f58151e27c014420edef5778e86325",
         "size": 30090
       },
@@ -3515,7 +3471,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/roadmap-communicator-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/roadmap-communicator-1.0.0.zip",
         "sha256": "b1e8e86944c5ad44bed75cdc47c128e75e3fc053c4f0436c7877ca868affdc22",
         "size": 5987
       },
@@ -3554,7 +3510,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/saas-metrics-coach-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/saas-metrics-coach-1.0.0.zip",
         "sha256": "1dbcc02b7990e18ff263c35840f03ffb65a0fe1eaa459e0827cd64e64122b940",
         "size": 13808
       },
@@ -3593,7 +3549,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/self-eval-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/self-eval-1.0.0.zip",
         "sha256": "9d2348608a846e57866976efc99c3b19ebd3187d1c5eed6f9d4e7ef62f0ffea5",
         "size": 4827
       },
@@ -3630,7 +3586,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/seo-audit-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/seo-audit-1.0.0.zip",
         "sha256": "d4b513632c7b1b7fdc1247109155902816ce44a1aa977cba37a9d27d8c80caeb",
         "size": 19669
       },
@@ -3667,7 +3623,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/skill-creator-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/skill-creator-1.0.0.zip",
         "sha256": "e00bde12ea883204f07170f17026ded7cd8c43f7c7b01bf5d48d00b37f27ceca",
         "size": 42680
       },
@@ -3706,7 +3662,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/social-content-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/social-content-1.0.0.zip",
         "sha256": "92c0360e9456e181544729a2d6ec0490b90b6657d968030c9fcdded64a81b07f",
         "size": 12735
       },
@@ -3745,7 +3701,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/spec-driven-workflow-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/spec-driven-workflow-1.0.0.zip",
         "sha256": "1ef144923c4acf5045b77a65edcce76896caf4415824ca2809e4226fcbcd0679",
         "size": 37340
       },
@@ -3782,7 +3738,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/sql-database-assistant-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/sql-database-assistant-1.0.0.zip",
         "sha256": "49c155c625d5e5ef8a419a21788f20804b48e3c038384e4278fe1a6e5387e136",
         "size": 32580
       },
@@ -3821,7 +3777,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/statistical-analyst-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/statistical-analyst-1.0.0.zip",
         "sha256": "242199cb9912e5d38838dff71ba75f132bcf81c1f631f17030d09413c2e0c5c5",
         "size": 19203
       },
@@ -3860,7 +3816,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/syllabus-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/syllabus-1.0.0.zip",
         "sha256": "a991fa67a26a1b8168e1fe03fb0e3eeba9374cef6752d52d8faee95a8e07954f",
         "size": 30023
       },
@@ -3900,7 +3856,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/systematic-debugging-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/systematic-debugging-1.0.0.zip",
         "sha256": "6e3b657b5935b56deee18c1ba0f817d3a69b6bab19429b78c68b5ff652544379",
         "size": 14070
       },
@@ -3939,7 +3895,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/tdd-guide-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/tdd-guide-1.0.0.zip",
         "sha256": "c06a14efb3e6b1ebd09d2f94d0a1309771cbf4b457ca4b7fa91ac3925e7a8725",
         "size": 53143
       },
@@ -3978,7 +3934,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/team-communications-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/team-communications-1.0.0.zip",
         "sha256": "4d9293d64dd85b28c9ae950c92150d77758c13efa05bff4a942ed6b0a891e853",
         "size": 8426
       },
@@ -4018,7 +3974,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/test-driven-development-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/test-driven-development-1.0.0.zip",
         "sha256": "ad7668b35a0effdd31012c3c9dd594cd641232658fb0c3b93473b1b111d291db",
         "size": 9373
       },
@@ -4057,7 +4013,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/theme-factory-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/theme-factory-1.0.0.zip",
         "sha256": "0e812a079f394e54a28cc65c4942c31530b6172fde89b9c112fe1441f15f3f5a",
         "size": 123870
       },
@@ -4096,7 +4052,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/ui-design-system-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/ui-design-system-1.0.0.zip",
         "sha256": "8e53a9b7bacbeffb8f94ecad266564729b62186dc1134c07ab8456aae17fe414",
         "size": 26537
       },
@@ -4136,7 +4092,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/verification-before-completion-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/verification-before-completion-1.0.0.zip",
         "sha256": "10b8cb79c2acf14dfc05c71bcb4d15a7020aab6f98111caef2f16922d6a1ba6a",
         "size": 3260
       },
@@ -4175,7 +4131,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/video-content-strategist-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/video-content-strategist-1.0.0.zip",
         "sha256": "5384d6b166554a15bd7faee392651931529094168626aa78f62bd984451b5d99",
         "size": 6254
       },
@@ -4214,7 +4170,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/visual-design-foundations-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/visual-design-foundations-1.0.0.zip",
         "sha256": "cbafeb926896b59ff7a3df72e3893a856557936cd0344262fb7426508aae3c07",
         "size": 15169
       },
@@ -4253,7 +4209,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/weekly-review-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/weekly-review-1.0.0.zip",
         "sha256": "cb215997d6de6e6c51283f153ee8c88f62deb542cce76d57369e58e8b4b6625b",
         "size": 26626
       },
@@ -4293,7 +4249,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261108/writing-plans-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261108/writing-plans-1.0.0.zip",
         "sha256": "74f5cd62f93172649a715e32e99b17596b07fe5aa4a466ebe6634e7e31123d81",
         "size": 5784
       },
@@ -4330,7 +4286,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/writing-skills-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/writing-skills-1.0.0.zip",
         "sha256": "54fa5c97605b5bc490c3e442b759cfe2899e21221477fe56fa9619cb464a8543",
         "size": 43853
       },
@@ -4369,7 +4325,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/xlsx-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/xlsx-1.0.0.zip",
         "sha256": "caebb78cf3e66143f1ba8fa29401b3337d99734c5b78e3687b7f99133c401314",
         "size": 173361
       },
@@ -4408,7 +4364,7 @@
       },
       "version": "1.0.0",
       "artifact": {
-        "url": "https://github.com/Sadami3066/SuperPI-Market/releases/download/skills-20261118/zero-hallucination-coder-1.0.0.zip",
+        "url": "https://github.com/Sadami3066/Sora-Market/releases/download/skills-20261118/zero-hallucination-coder-1.0.0.zip",
         "sha256": "6a0db1fe43f073cb14e8babeaf67adda82474b359075838d0e4834da1de3d3c1",
         "size": 7355
       },

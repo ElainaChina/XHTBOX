@@ -10,6 +10,7 @@ import {
   nativeImage,
   nativeTheme,
   Notification,
+  powerMonitor,
   protocol,
   shell,
   Tray,
@@ -24,6 +25,7 @@ import {
   type DesktopNotificationPayload,
   type DesktopTrayStatePayload,
 } from "../shared/bridge.js";
+import { getDesktopAutoStartState, setDesktopAutoStartEnabled } from "./autostart.js";
 import { DesktopBrowserRpcServer } from "./browser-rpc.js";
 import { EmbeddedBrowserManager } from "./browser-view.js";
 import { clearDesktopCrashes, listDesktopCrashes, recordDesktopCrash } from "./crash-log.js";
@@ -178,6 +180,36 @@ hostManager.setExtraEnvProvider((): Record<string, string> => {
     SORA_DESKTOP_BROWSER_TOKEN: bridgeEnv.token,
   };
 });
+hostManager.setCrashListener(({ code, signal, timestamp }) => {
+  recordDesktopCrash(hostManager.homeDir, {
+    processType: "sidecar",
+    reason: signal ? `signal:${signal}` : `exit:${code ?? "unknown"}`,
+    exitCode: typeof code === "number" ? code : undefined,
+    timestamp,
+  });
+});
+hostManager.setStatusListener((statusEvent) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(DESKTOP_IPC_CHANNELS.hostStatusChanged, statusEvent);
+  }
+});
+
+function buildAutoStartAdapter() {
+  return {
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    env: process.env,
+    getLoginItemSettings: () => app.getLoginItemSettings(),
+    setLoginItemSettings: (settings: {
+      openAtLogin: boolean;
+      openAsHidden?: boolean;
+      args?: string[];
+    }) => {
+      app.setLoginItemSettings(settings);
+    },
+  };
+}
 
 function focusMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
@@ -680,6 +712,14 @@ function registerIpcHandlers(): void {
     return closeToTrayEnabled;
   });
 
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.getAutoStart, async () => {
+    return getDesktopAutoStartState(buildAutoStartAdapter());
+  });
+
+  ipcMain.handle(DESKTOP_IPC_CHANNELS.setAutoStart, async (_event, enabled: boolean) => {
+    return setDesktopAutoStartEnabled(Boolean(enabled), buildAutoStartAdapter());
+  });
+
   ipcMain.handle(DESKTOP_IPC_CHANNELS.getNotificationsEnabled, async () => {
     return notificationsEnabled;
   });
@@ -948,7 +988,26 @@ if (!gotSingleInstanceLock) {
     }
     registerIpcHandlers();
     createTray();
-    createMainWindow();
+    const launchedInBackground =
+      process.argv.includes("--background") ||
+      (process.platform === "darwin" && Boolean(app.getLoginItemSettings().wasOpenedAsHidden));
+    if (!launchedInBackground || !tray) {
+      createMainWindow();
+    }
+
+    powerMonitor.on("resume", () => {
+      void hostManager.handleSystemWake().then((conn) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (conn) {
+            mainWindow.webContents.send(DESKTOP_IPC_CHANNELS.hostStatusChanged, {
+              status: "restarted",
+              connection: conn,
+            });
+          }
+          mainWindow.webContents.send(DESKTOP_IPC_CHANNELS.systemResumed);
+        }
+      });
+    });
 
     void browserRpcServer
       .start()

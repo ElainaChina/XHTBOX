@@ -7,6 +7,19 @@ export interface HostConnectionInfo {
   homeDir: string;
 }
 
+export interface DesktopHostStatusEvent {
+  status: "restarting" | "restarted" | "crashed";
+  attempt?: number;
+  connection?: HostConnectionInfo;
+  error?: string;
+}
+
+export interface DesktopAutoStartState {
+  supported: boolean;
+  enabled: boolean;
+  reason?: string;
+}
+
 export interface DesktopEnvInfo {
   isElectron: true;
   version: string;
@@ -196,12 +209,16 @@ export interface DesktopBridge {
   windowIsMaximized(): Promise<boolean>;
   getCloseToTray(): Promise<boolean>;
   setCloseToTray(enabled: boolean): Promise<boolean>;
+  getAutoStart(): Promise<DesktopAutoStartState>;
+  setAutoStart(enabled: boolean): Promise<DesktopAutoStartState>;
   getNotificationsEnabled(): Promise<boolean>;
   setNotificationsEnabled(enabled: boolean): Promise<boolean>;
   showNotification(payload: DesktopNotificationPayload): Promise<void>;
   updateTrayState(payload: DesktopTrayStatePayload): Promise<void>;
   consumePendingNavigateCommand(): Promise<DesktopNavigateCommand | null>;
   onNavigateCommand(cb: (cmd: DesktopNavigateCommand) => void): () => void;
+  onHostStatus(cb: (event: DesktopHostStatusEvent) => void): () => void;
+  onSystemResumed(cb: () => void): () => void;
   checkForUpdates(): Promise<DesktopUpdateCheckResult>;
   listCrashLogs(): Promise<DesktopCrashRecord[]>;
   clearCrashLogs(): Promise<void>;
@@ -267,12 +284,16 @@ export const DESKTOP_IPC_CHANNELS = {
   windowIsMaximized: "sora:window-is-maximized",
   getCloseToTray: "sora:get-close-to-tray",
   setCloseToTray: "sora:set-close-to-tray",
+  getAutoStart: "sora:get-auto-start",
+  setAutoStart: "sora:set-auto-start",
   getNotificationsEnabled: "sora:get-notifications-enabled",
   setNotificationsEnabled: "sora:set-notifications-enabled",
   showNotification: "sora:show-notification",
   updateTrayState: "sora:update-tray-state",
   consumePendingNavigateCommand: "sora:consume-pending-navigate",
   navigateCommand: "sora:navigate-command",
+  hostStatusChanged: "sora:host-status-changed",
+  systemResumed: "sora:system-resumed",
   checkForUpdates: "sora:check-for-updates",
   listCrashLogs: "sora:list-crash-logs",
   clearCrashLogs: "sora:clear-crash-logs",

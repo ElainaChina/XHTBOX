@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatWorkerStatus } from "../api/formatters";
-import { mapHostMessageToTurn, normalizeThinkingLevel } from "../api/mappers";
+import { formatExactTimestamp, mapHostMessageToTurn, normalizeThinkingLevel } from "../api/mappers";
 import type { HostMessageDto } from "../api/types";
 import { translate } from "../i18n";
 
@@ -84,5 +84,28 @@ describe("activity duration, thinking max, and worker waiting status", () => {
     expect(normalizeThinkingLevel("MAX")).toBe("max");
     const t = (key: Parameters<typeof translate>[1]) => translate("zh-CN", key);
     expect(formatWorkerStatus("waiting_input", t)).toBe("等待确认");
+  });
+
+  it("formats exact hover timestamps with milliseconds and preserves timestampMs on turns", () => {
+    const sample = new Date(2026, 10, 30, 12, 36, 5, 42).getTime();
+    expect(formatExactTimestamp(sample)).toBe("2026-11-30 12:36:05.042");
+    expect(formatExactTimestamp(0)).toBe("");
+    expect(formatExactTimestamp(null)).toBe("");
+
+    const userTurn = mapHostMessageToTurn(
+      {
+        id: 3,
+        role: "user",
+        text: "hello",
+        streaming: false,
+        status: "done",
+        startedAt: sample,
+        runId: "r-3",
+        retrying: false,
+        steps: [],
+      },
+      "zh-CN",
+    );
+    expect(userTurn.timestampMs).toBe(sample);
   });
 });

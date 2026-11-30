@@ -9,13 +9,13 @@ It proves two things:
 
 ## Build
 
-Requires `plugin-api 1.3.0` (the SDK on this branch; before release, install it into the local Maven cache from the host repository with `./scripts/gradlew-locked :plugin-api:publishToMavenLocal`):
+Requires `plugin-api 2.0.2`:
 
 ```bash
 ./scripts/gradlew-locked :mcpui-demo:verifyPlugin
 ```
 
-Produces `mcpui-demo/build/plugin/mcpui-demo.ddp`; `plugin.json` requires host 1.1.0+.
+Produces `mcpui-demo/build/plugin/mcpui-demo.ddp`; `plugin.json` requires host 0.1.0+.
 
 ## Verify
 

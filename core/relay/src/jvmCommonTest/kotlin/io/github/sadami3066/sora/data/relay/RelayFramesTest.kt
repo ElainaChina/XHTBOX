@@ -456,14 +456,14 @@ class RelayEventMapperTest {
               "memoryVersion": 2,
               "capabilities": ["mesh-v2"],
               "profile": {
-                "nickname": "Whywood",
+                "nickname": "SoraUser",
                 "avatarDataUrl": "data:image/png;base64,iVBORw0KGgo=",
                 "updatedAt": 1700000001234
               }
             }
             """.trimIndent(),
         ) as RelayServerFrame.HelloOk
-        assertEquals("Whywood", hello.profile?.nickname)
+        assertEquals("SoraUser", hello.profile?.nickname)
         assertEquals("data:image/png;base64,iVBORw0KGgo=", hello.profile?.avatarDataUrl)
         assertEquals(1700000001234L, hello.profile?.updatedAt)
 

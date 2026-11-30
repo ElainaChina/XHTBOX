@@ -2,6 +2,7 @@ package io.github.sadami3066.sora.plugin.hotel
 
 import io.github.sadami3066.sora.plugin.api.LinuxService
 import io.github.sadami3066.sora.plugin.api.PluginHost
+import kotlinx.coroutines.CancellationException
 
 internal open class HotelToolException(message: String, val raw: String? = null) : Exception(message)
 
@@ -238,16 +239,19 @@ internal class HotelService(private val host: PluginHost) {
         description: String?,
     ): HotelOutput<HotelCancelResult> {
         ensureReady()
-        val result = runCatching { exec(HotelCli.confirmCancelCommand(orderNo, bookingId, confirmId, description)) }
-            .getOrElse { error ->
-                val raw = (error as? HotelToolException)?.raw
-                val reason = raw?.let(::parseHotelOrderMessage)?.takeIf { it.isNotBlank() }
-                throw HotelToolException(
-                    if (reason != null) host.t("取消失败：$reason", "Cancellation failed: $reason")
-                    else host.t("取消失败，请稍后再试。", "Cancellation failed. Try again."),
-                    raw,
-                )
-            }
+        val result = try {
+            exec(HotelCli.confirmCancelCommand(orderNo, bookingId, confirmId, description))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            val raw = (error as? HotelToolException)?.raw
+            val reason = raw?.let(::parseHotelOrderMessage)?.takeIf { it.isNotBlank() }
+            throw HotelToolException(
+                if (reason != null) host.t("取消失败：$reason", "Cancellation failed: $reason")
+                else host.t("取消失败，请稍后再试。", "Cancellation failed. Try again."),
+                raw,
+            )
+        }
         val parsed = parseHotelCancelResult(result, orderNo, null)
             ?: throw HotelToolException(
                 parseHotelOrderMessage(result)?.let {
@@ -262,11 +266,23 @@ internal class HotelService(private val host: PluginHost) {
         val now = System.currentTimeMillis()
         if (HotelReadyCache.fresh(now) && HotelReadyCache.ready()) return
         val linux = linuxOrNull() ?: throw HotelToolException(host.text(ERROR_LINUX))
-        val version = runCatching { linux.exec(HotelCli.versionCommand(), timeoutMs = 20_000) }.getOrNull()
+        val version = try {
+            linux.exec(HotelCli.versionCommand(), timeoutMs = 20_000)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            null
+        }
         if (version == null || HotelCli.parseVersion(version.stdout) == null) {
             throw HotelToolException(host.t("酒店服务还没有安装，先去插件页安装。", "Hotel service isn't installed. Install it from the plugin page."))
         }
-        val status = runCatching { linux.exec(HotelCli.statusCommand(), timeoutMs = 20_000) }.getOrNull()
+        val status = try {
+            linux.exec(HotelCli.statusCommand(), timeoutMs = 20_000)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            null
+        }
         if (status == null || !HotelCli.parseStatus(status.stdout).loggedIn) {
             throw HotelToolException(host.t("需要先在插件页登录 RollingGo。", "Sign in to RollingGo on the plugin page first."))
         }
@@ -275,8 +291,13 @@ internal class HotelService(private val host: PluginHost) {
 
     private suspend fun exec(command: String): String {
         val linux = linuxOrNull() ?: throw HotelToolException(host.text(ERROR_LINUX))
-        val result = runCatching { linux.exec(command, timeoutMs = 60_000) }
-            .getOrElse { throw HotelToolException(host.t("酒店服务没有响应，请稍后再试。", "The hotel service didn't respond. Try again.")) }
+        val result = try {
+            linux.exec(command, timeoutMs = 60_000)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            throw HotelToolException(host.t("酒店服务没有响应，请稍后再试。", "The hotel service didn't respond. Try again."))
+        }
         if (result.exitCode != 0) {
             host.logs().warn("hotel command failed: ${result.stdout.takeLast(800)}")
             throw HotelToolException(errorMessage(result.stdout), result.stdout)

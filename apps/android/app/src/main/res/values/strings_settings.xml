@@ -31,6 +31,7 @@
     <string name="settings_switch_off">关</string>
     <string name="settings_notifications">通知</string>
     <string name="settings_notifications_on">已开启</string>
+    <string name="settings_notifications_partial">部分提醒已关闭</string>
     <string name="settings_notifications_off">未开启</string>
     <string name="settings_privacy_agreement">隐私与用户协议</string>
 

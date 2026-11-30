@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.sadami3066.sora.plugin.mail"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.6.3"
+        versionCode = 14
+        versionName = "0.1.0"
     }
 
     compileOptions {

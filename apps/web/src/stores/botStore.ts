@@ -72,6 +72,7 @@ export interface BotStoreState {
       memoryScope?: string;
       memoryDispatch?: boolean;
       superEnabled?: boolean;
+      disabledBaseTools?: string[];
     },
   ) => Promise<HostBotPolicyDto>;
   reset: () => void;
@@ -170,7 +171,14 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
 
   saveAgentsDoc: (client, botId, content) => client.saveBotAgentsDoc(botId, content),
 
-  updateBotPolicy: (client, botId, patch) => client.updateBotPolicy(botId, patch),
+  updateBotPolicy: async (client, botId, patch) => {
+    const updated = await client.updateBotPolicy(botId, patch);
+    await Promise.all([
+      get().refreshBots(client).catch(() => void 0),
+      get().loadBotCommands(client, botId).catch(() => void 0),
+    ]);
+    return updated;
+  },
 
   reset: () => set({ bots: [], commandsByBot: {}, remoteProvidersByBot: {} }),
 }));

@@ -49,31 +49,49 @@ private val goalParameters: JsonObject = buildJsonObject {
         }
         putJsonObject("maxRounds") {
             put("type", "integer")
-            put("description", "Optional maximum goal rounds, 1-50; defaults to the configured limit")
+            put("description", "Optional maximum goal rounds, 1-100; defaults to 20")
+        }
+        putJsonObject("extraRounds") {
+            put("type", "integer")
+            put("description", "Optional extra rounds to add when resuming a round-limited goal (1-100)")
         }
         putJsonObject("blockedReason") {
             put("type", "string")
             put("description", "Concrete blocker description, required for action=blocked")
         }
+        putJsonObject("summary") {
+            put("type", "string")
+            put("description", "Optional concise completion summary for action=complete")
+        }
     }
     put("required", buildJsonArray { add(JsonPrimitive("action")) })
 }
 
+private val GOAL_TOOL_GUIDELINES = listOf(
+    "Only create, edit, pause, or resume a goal when the user directly asks for it.",
+    "During an active goal, call goal(action=complete) as soon as the objective is genuinely achieved, or goal(action=blocked) with a concrete blocker reason when an external dependency prevents progress.",
+    "Always pass the exact goalId and revision returned by goal(action=get) or the <active_goal> section.",
+)
+
 fun goalTools(
     binding: SessionBinding,
     service: GoalService,
-    defaultMaxRounds: () -> Int = { 0 },
-): List<CodingTool> = listOf(goalTool(binding, service, defaultMaxRounds))
+    runningJobsCount: (String) -> Int = { 0 },
+    defaultMaxRounds: () -> Int = { GoalService.DEFAULT_MAX_ROUNDS },
+): List<CodingTool> = listOf(goalTool(binding, service, runningJobsCount, defaultMaxRounds))
 
 private fun goalTool(
     binding: SessionBinding,
     service: GoalService,
+    runningJobsCount: (String) -> Int,
     defaultMaxRounds: () -> Int,
 ): CodingTool = CodingTool(
     name = "goal",
     description = "Read or change this conversation's goal. action=get reads it; create arms a new goal; edit, pause, resume, complete and blocked change it. Changes need the exact goalId and revision from action=get; create, edit, pause and resume require a direct user request.",
     parameters = goalParameters,
     label = "goal",
+    promptSnippet = "Manage this conversation's multi-round goal",
+    promptGuidelines = GOAL_TOOL_GUIDELINES,
     execute = { _, args, signal, _ ->
         signal?.throwIfAborted()
         goalToolResult {
@@ -86,7 +104,7 @@ private fun goalTool(
                 }
                 "create" -> createGoal(service, session.sessionId, args, defaultMaxRounds)
                 "edit", "pause", "resume", "complete", "blocked" ->
-                    changeGoal(service, session.sessionId, args, action)
+                    changeGoal(service, session.sessionId, args, action, runningJobsCount)
                 else -> textResult(
                     "action must be get, create, edit, pause, resume, complete or blocked.",
                     isError = true,
@@ -128,9 +146,12 @@ private suspend fun changeGoal(
     sessionId: String,
     args: JsonObject,
     action: String,
+    runningJobsCount: (String) -> Int,
 ): AgentToolResult {
     val changeFields = when (action) {
         "edit" -> setOf("objective", "maxRounds")
+        "resume" -> setOf("extraRounds")
+        "complete" -> setOf("summary")
         "blocked" -> setOf("blockedReason")
         else -> emptySet()
     }
@@ -148,22 +169,8 @@ private suspend fun changeGoal(
     )
     val goalId = args.requiredString("goalId", "goal_id")
     val revision = args.requiredInt("revision")
-    val current = service.goals.value[sessionId]
-        ?: return textResult("No goal exists for this session. Use goal with action=create first.", isError = true)
-    if (current.goal.id != goalId) {
-        return textResult(
-            "goalId does not match the current goal (${current.goal.id}).",
-            isError = true,
-        )
-    }
-    if (current.goal.revision != revision) {
-        return textResult(
-            "revision does not match the current goal revision (${current.goal.revision}). Call goal with action=get again.",
-            isError = true,
-        )
-    }
     val source = service.currentTurnSource(sessionId)
-    return when (action) {
+    val outcome: GoalMutationResult = when (action) {
         "edit" -> {
             if (!source.isUserInitiated()) {
                 return textResult(
@@ -176,12 +183,7 @@ private suspend fun changeGoal(
             if (objective == null && maxRounds == null) {
                 return textResult("edit requires objective or maxRounds.", isError = true)
             }
-            val updated = service.edit(sessionId, objective, maxRounds)
-                ?: return textResult(
-                    "The goal could not be edited. The objective must not be blank.",
-                    isError = true,
-                )
-            textResult(goalViewJson(updated).toString())
+            service.editChecked(sessionId, goalId, revision, objective, maxRounds)
         }
 
         "pause" -> {
@@ -191,9 +193,7 @@ private suspend fun changeGoal(
                     isError = true,
                 )
             }
-            val updated = service.pause(sessionId)
-                ?: return textResult("No goal exists for this session.", isError = true)
-            textResult(goalViewJson(updated).toString())
+            service.pauseChecked(sessionId, goalId, revision)
         }
 
         "resume" -> {
@@ -203,63 +203,55 @@ private suspend fun changeGoal(
                     isError = true,
                 )
             }
-            val updated = service.resume(sessionId)
-                ?: return textResult(resumeFailureMessage(current.goal), isError = true)
-            textResult(goalViewJson(updated).toString())
+            val extraRounds = args.intOrNull("extraRounds") ?: 0
+            service.resumeChecked(sessionId, goalId, revision, extraRounds)
         }
 
         "complete" -> {
-            if (source != TurnSource.USER && source != TurnSource.RETRY && source != TurnSource.GOAL) {
+            if (source != TurnSource.USER && source != TurnSource.RETRY && source != TurnSource.GOAL && source != TurnSource.JOB) {
                 return textResult(
-                    "complete is only allowed during a user turn or a goal round.",
+                    "complete is only allowed during a user turn, background job wake, or a goal round.",
                     isError = true,
                 )
             }
-            if (current.goal.phase == GoalPhase.COMPLETE) {
-                return textResult("The goal is already complete.", isError = true)
-            }
-            val updated = service.complete(sessionId)
-                ?: return textResult("The goal could not be completed.", isError = true)
-            textResult(goalViewJson(updated).toString())
+            service.completeChecked(sessionId, goalId, revision)
         }
 
         "blocked" -> {
-            if (source != TurnSource.GOAL) {
+            if (source != TurnSource.GOAL && source != TurnSource.JOB) {
                 return textResult(
                     "blocked is only allowed during a goal round. Continue working toward the objective.",
                     isError = true,
                 )
             }
-            if (current.goal.roundsStarted < GoalService.MIN_BLOCKED_ROUNDS) {
-                return textResult(
-                    "The same blocker has not persisted for at least 3 rounds. Continue working toward the objective.",
-                    isError = true,
-                )
-            }
             val reason = args.requiredString("blockedReason", "blocked_reason")
-            val updated = service.block(sessionId, reason)
-                ?: return textResult(
-                    "The goal could not be blocked. Continue working toward the objective.",
-                    isError = true,
-                )
-            textResult(goalViewJson(updated).toString())
+            service.blockChecked(sessionId, goalId, revision, reason)
         }
 
-        else -> textResult(
+        else -> return textResult(
             "action must be get, create, edit, pause, resume, complete or blocked.",
             isError = true,
         )
     }
+    return when (outcome) {
+        is GoalMutationResult.Error -> textResult(outcome.message, isError = true)
+        is GoalMutationResult.Ok -> {
+            val warning = if (action == "complete") {
+                val runningJobs = runCatching { runningJobsCount(sessionId) }.getOrDefault(0)
+                if (runningJobs > 0) {
+                    "$runningJobs background job(s) are still running in this session. Use job(action=list) or job(action=kill) if they are no longer needed."
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            textResult(goalViewJson(outcome.view, warning).toString())
+        }
+    }
 }
 
-private fun resumeFailureMessage(goal: Goal): String = when {
-    goal.phase == GoalPhase.COMPLETE -> "The goal is already complete."
-    goal.maxRounds > 0 && goal.roundsStarted >= goal.maxRounds ->
-        "The goal has no rounds left (${goal.roundsStarted} of ${goal.maxRounds} used). Raise maxRounds with goal action=edit before resuming."
-    else -> "The goal is already active. Use goal(action=get) to read its state."
-}
-
-private fun goalViewJson(view: GoalView?): JsonObject = buildJsonObject {
+private fun goalViewJson(view: GoalView?, warning: String? = null): JsonObject = buildJsonObject {
     if (view == null) {
         put("goal", JsonNull)
     } else {
@@ -280,6 +272,9 @@ private fun goalViewJson(view: GoalView?): JsonObject = buildJsonObject {
         })
     }
     putJsonObject("activation") { put("armed", view?.armed ?: false) }
+    if (!warning.isNullOrBlank()) {
+        put("warning", warning)
+    }
 }
 
 private suspend fun goalToolResult(block: suspend () -> AgentToolResult): AgentToolResult =
@@ -322,12 +317,14 @@ internal fun validateActionArgs(
     requiredFields: Set<String> = emptySet(),
 ) {
     val properties = parameters["properties"]?.jsonObject ?: JsonObject(emptyMap())
-    val unexpected = args.keys - allowedFields
+    val unexpected = args.keys.filter { key -> key !in allowedFields && args[key] !is JsonNull }
     if (unexpected.isNotEmpty()) {
         throw IllegalArgumentException("$label does not accept: ${unexpected.joinToString()}")
     }
     val invalid = args.keys.filter { key ->
-        val value = args[key] as? JsonPrimitive
+        val raw = args[key]
+        if (raw is JsonNull && key !in requiredFields) return@filter false
+        val value = raw as? JsonPrimitive
         val type = (properties[key]?.jsonObject?.get("type") as? JsonPrimitive)?.content
         when (type) {
             "string" -> value == null || !value.isString
