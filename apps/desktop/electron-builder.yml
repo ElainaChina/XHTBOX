@@ -20,6 +20,7 @@ protocols:
     schemes:
       - sora
 linux:
+  maintainer: "Sora Contributors <sora@users.noreply.github.com>"
   icon: assets/icons/icon.png
   category: Development
   mimeTypes:
