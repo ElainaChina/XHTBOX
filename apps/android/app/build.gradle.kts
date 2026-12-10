@@ -4,6 +4,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 val userHome = System.getProperty("user.home")
@@ -24,13 +25,14 @@ val keystoreProperties = Properties().apply {
 android {
     namespace = "io.github.sadami3066.sora"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.xhtbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 120
-        versionName = "0.1.2"
+        versionCode = 201
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只出 arm64：剔除 MLKit 等捆绑库的 armeabi-v7a/x86/x86_64 原生库（体积大头）
         ndk {
@@ -38,6 +40,19 @@ android {
         }
         // 只保留中英文资源，剔除三方库带入的其他 locale
         resourceConfigurations.addAll(listOf("zh", "en"))
+        externalNativeBuild {
+            cmake {
+                arguments += "-DSORA_LLAMA_DIR=${rootProject.projectDir}/third_party/llama.cpp"
+                cppFlags += "-std=c++17"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     compileOptions {

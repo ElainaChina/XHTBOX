@@ -39,3 +39,9 @@ rs.html
 
 AGENTS.md
 apps/**/AGENTS.md
+
+# 原生依赖（由 scripts/dev/fetch-llama.sh 拉取，不入库）
+third_party/llama.cpp/
+
+# 设计源图
+.design/

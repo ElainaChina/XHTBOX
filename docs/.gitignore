@@ -1,5 +1,7 @@
-# 内部开发记录，不随仓库分发
-dev/
+# 内部开发记录，不随仓库分发（环境与计划台账除外：它们是可恢复的工程资产）
+dev/*
+!dev/environment.md
+!dev/v0.2.0-plan.md
 DECISIONS.md
 GUIDE.md
 plan.md
