@@ -78,7 +78,7 @@ jobs:
     name: Build Android APK
     needs: [meta]
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,19 +99,7 @@ jobs:
           SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
           sora_ensure_sdk_components "$SDK_ROOT"
 
-      - name: Run full Android & core checks
-        run: ./apps/android/scripts/check.sh --full
-
-      - name: Upload failure reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-android-reports
-          path: |
-            apps/android/*/build/reports/tests
-            apps/android/*/build/reports/lint-results-*
-            core/*/build/reports/tests
-          if-no-files-found: ignore
+      # 全量质检由 CI·Android 在同提交上完成（tag 恒打在 main 历史内），此处只做构建+签名，省 15-20 分钟
 
       - name: Stage signing config
         env:

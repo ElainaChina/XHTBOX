@@ -1,0 +1,97 @@
+name: Release · APK (Fast)
+
+# 快通道：日常 APK 发版，只做「构建+签名+上传」，跳过与 CI·Android 重复的全量质检。
+# 质检闭环：tag 必须指向 main 分支历史（该提交的全量检查已由 CI·Android 跑过）。
+# 需要桌面/Relay 全量产物时请走 tag 触发的 Release · Sora (Unified) 通道。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v0.1.2, must match versionName and be an ancestor of main)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Resolve tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Guard - tag must be an ancestor of main
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          git fetch origin main --quiet
+          if ! git merge-base --is-ancestor "$TAG" origin/main; then
+            echo "::error::tag ${TAG} 不在 main 分支历史内，快通道拒绝构建（质检闭环要求 tag 对应提交已过 CI·Android 全量检查）；请改用 Release · Android 手动通道"
+            exit 1
+          fi
+
+      - name: Verify version parity
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: grep -q "versionName = \"${VERSION}\"" apps/android/app/build.gradle.kts
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-root-directory: .
+
+      - name: Ensure Android SDK 36
+        run: |
+          source apps/android/scripts/env.sh
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          sora_ensure_sdk_components "$SDK_ROOT"
+
+      - name: Stage signing config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEY_ALIAS" || { echo "KEY_ALIAS 为空"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
+            > apps/android/keystore.properties
+
+      - name: Build signed APK
+        run: ./scripts/gradlew-locked :apps:android:app:assembleRelease --no-daemon
+
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          APK="Sora-${VERSION}.apk"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dist/$APK"
+          (cd "$RUNNER_TEMP/dist" && sha256sum "$APK" > SHA256SUMS.txt)
+          gh release view "$TAG_NAME" >/dev/null 2>&1 || {
+            test -s "release-notes/${TAG_NAME}.md" || { echo "缺 release-notes/${TAG_NAME}.md"; exit 1; }
+            gh release create "$TAG_NAME" --title "$TAG_NAME" --notes-file "release-notes/${TAG_NAME}.md" --latest
+          }
+          gh release upload "$TAG_NAME" "$RUNNER_TEMP/dist/$APK" "$RUNNER_TEMP/dist/SHA256SUMS.txt" --clobber
