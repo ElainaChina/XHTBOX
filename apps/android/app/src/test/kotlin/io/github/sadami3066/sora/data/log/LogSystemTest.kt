@@ -267,6 +267,43 @@ class LogSystemTest {
         assertNotNull(JSONObject(line).getString("traceId"))
     }
 
+    // ── M2 查看与导出 ────────────────────────────────────────────────
+
+    @Test
+    fun `snapshot returns newest first`() {
+        AppLog.init(logsDir.toFile(), crashDir.toFile())
+        AppLog.info(LogEvent.Module.SYS, "XHT-T-0801", "第一条")
+        AppLog.warn(LogEvent.Module.SYS, "XHT-T-0802", "第二条")
+        val snapshot = AppLog.snapshot()
+        assertEquals("XHT-T-0802", snapshot.first().code)
+        assertEquals("XHT-T-0801", snapshot.last().code)
+    }
+
+    @Test
+    fun `export bundle zips logs and crash with prefixes`() {
+        AppLog.init(logsDir.toFile(), crashDir.toFile())
+        AppLog.info(LogEvent.Module.SYS, "XHT-T-0803", "打包前落盘")
+        assertTrue(awaitFileContains { it.contains("XHT-T-0803") })
+        crashDir.toFile().mkdirs()
+        crashDir.resolve("app_report-1.txt").toFile().writeText("report")
+        val zip = tmp.resolve("bundle.zip").toFile()
+        assertTrue(AppLog.exportBundle(zip))
+        assertTrue(zip.isFile)
+        val names = java.util.zip.ZipFile(zip).use { zf ->
+            zf.entries().asSequence().map { it.name }.toList()
+        }
+        assertTrue(names.any { it.startsWith("logs/") && it.endsWith(".jsonl") })
+        assertTrue(names.contains("crash/app_report-1.txt"))
+    }
+
+    @Test
+    fun `export bundle returns false when no files`() {
+        AppLog.init(logsDir.toFile(), crashDir.toFile())
+        val zip = tmp.resolve("empty.zip").toFile()
+        assertFalse(AppLog.exportBundle(zip))
+        assertFalse(zip.isFile)
+    }
+
     // ── helpers ──────────────────────────────────────────────────────
 
     private fun readLines(): List<String> =

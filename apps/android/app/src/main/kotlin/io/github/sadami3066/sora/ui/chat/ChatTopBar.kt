@@ -61,6 +61,7 @@ data class ChatTopBarActions(
     val onOpenJobs: () -> Unit,
     val onOpenFiles: () -> Unit = {},
     val onExportSession: () -> Unit = {},
+    val onOpenLogs: () -> Unit = {},
     val onOpenBotSettings: (String) -> Unit = {},
     val onToggleMemoryExcluded: () -> Unit = {},
 )
@@ -227,6 +228,15 @@ internal fun ChatTopBar(
                                     actions.onExportSession()
                                 },
                                 testTag = "chat_export",
+                            )
+                            DdMenuItem(
+                                text = stringResource(R.string.log_menu_entry),
+                                icon = DdIcons.Terminal,
+                                onClick = {
+                                    menuOpen = false
+                                    actions.onOpenLogs()
+                                },
+                                testTag = "chat_logs",
                             )
                             if (state.memoryToggleVisible || state.reloadVisible) {
                                 DdRowDivider()

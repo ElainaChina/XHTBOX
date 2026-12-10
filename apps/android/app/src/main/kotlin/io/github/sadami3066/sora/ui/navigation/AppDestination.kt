@@ -115,6 +115,11 @@ sealed interface AppDestination {
         override val depth: Int = 1
     }
 
+    data object Logs : AppDestination {
+        override val routeKey: String = "logs"
+        override val depth: Int = 1
+    }
+
     data class Files(val rootPath: String) : AppDestination {
         override val routeKey: String = FILES_PREFIX + encodeRoutePath(rootPath)
         override val depth: Int = 1
@@ -255,6 +260,7 @@ sealed interface AppDestination {
             routeKey == WebSearch.routeKey -> WebSearch
             routeKey == Update.routeKey -> Update
             routeKey == Search.routeKey -> Search
+            routeKey == Logs.routeKey -> Logs
             routeKey == Skills.routeKey -> Skills
             routeKey == Mcp.routeKey -> Mcp
             routeKey == Timers.routeKey -> Timers

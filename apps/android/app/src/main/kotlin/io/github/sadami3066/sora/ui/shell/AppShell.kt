@@ -1588,6 +1588,7 @@ internal fun AppShell(
                                 )
                             }
                         },
+                        onOpenLogs = { navigator.push(AppDestination.Logs) },
                         onRemoveQueued = chatViewModel::removeQueuedInput,
                         onSendQueued = chatViewModel::sendQueuedNow,
                         onFollowUp = chatViewModel::followUpNow,

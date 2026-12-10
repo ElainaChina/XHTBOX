@@ -3,7 +3,10 @@ package io.github.sadami3066.sora.data.log
 import io.github.sadami3066.sora.runtime.RuntimeLog
 import io.github.sadami3066.sora.runtime.RuntimeLogSink
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * 自有代码的统一日志入口（AppLog = 五级 + 结构化 Event；core 三级按字面映射
@@ -16,6 +19,8 @@ object AppLog {
 
     @Volatile private var pipeline: LogPipeline? = null
     @Volatile private var debugEnabled: Boolean = false
+    @Volatile private var logsDirRef: File? = null
+    @Volatile private var crashDirRef: File? = null
 
     /**
      * 应用启动时调用（SoraApplication.onCreate 最先）。
@@ -28,6 +33,8 @@ object AppLog {
     ) {
         if (pipeline != null) return
         debugEnabled = debug
+        logsDirRef = logsDir
+        crashDirRef = crashTailDir
         val sink = JsonlFileSink(logsDir, crashTailDir)
         val newPipeline = LogPipeline(sink)
         pipeline = newPipeline
@@ -160,6 +167,38 @@ object AppLog {
         pipeline?.flushNow()
         pipeline?.dumpSync(dumpTarget)
     }
+
+    // ── 查看与导出（日志页 UI 使用） ─────────────────────────────────
+
+    /** 内存环快照，最新在前。 */
+    fun snapshot(): List<LogEvent> =
+        pipeline?.ringSnapshot()?.reversed().orEmpty()
+
+    /** 当前所有日志文件（logs/ 与 crash/），最近修改在前。 */
+    fun logFiles(): List<File> = buildList {
+        logsDirRef?.let { dir -> addAll(dir.listFiles().orEmpty()) }
+        crashDirRef?.let { dir -> addAll(dir.listFiles().orEmpty()) }
+    }.filter { it.isFile }.sortedByDescending { it.lastModified() }
+
+    /**
+     * 打包日志与崩溃文件为 zip 写入 [target]（先排空待写队列）。
+     * 条目名带来源目录前缀：logs/…、crash/…。失败返回 false（不抛出）。
+     */
+    fun exportBundle(target: File): Boolean = runCatching {
+        pipeline?.flushNow()
+        val files = logFiles()
+        if (files.isEmpty()) return false
+        target.parentFile?.let { parent -> runCatching { parent.mkdirs() } }
+        ZipOutputStream(FileOutputStream(target)).use { zip ->
+            for (file in files) {
+                val prefix = if (crashDirRef?.let { file.startsWith(it) } == true) "crash/" else "logs/"
+                zip.putNextEntry(ZipEntry(prefix + file.name))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        true
+    }.getOrDefault(false)
 
     // ── 内部 ─────────────────────────────────────────────────────────
 

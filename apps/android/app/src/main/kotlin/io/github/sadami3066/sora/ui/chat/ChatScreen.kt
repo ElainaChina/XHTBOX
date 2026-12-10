@@ -225,6 +225,7 @@ data class ChatScreenActions(
     val onResumeInterruptedRun: (() -> Unit)? = null,
     val onDismissInterruptedRun: (() -> Unit)? = null,
     val onFollowUp: (() -> Unit)? = null,
+    val onOpenLogs: () -> Unit = {},
 )
 
 data class ChatScreenOverlay(
@@ -570,6 +571,10 @@ fun ChatScreen(
                 onExportSession = {
                     keyboard?.hide()
                     onExportSession()
+                },
+                onOpenLogs = {
+                    keyboard?.hide()
+                    actions.onOpenLogs()
                 },
                 onOpenBotSettings = onOpenBotSettings,
                 onToggleMemoryExcluded = {

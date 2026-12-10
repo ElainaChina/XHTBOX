@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sadami3066.sora.data.AppMode
 import io.github.sadami3066.sora.runtime.SuperRuntime
 import io.github.sadami3066.sora.ui.mcp.McpScreen
+import io.github.sadami3066.sora.ui.log.LogsScreen
 import io.github.sadami3066.sora.ui.navigation.routes.AndroidSettingsRoute
 import io.github.sadami3066.sora.ui.navigation.routes.ArchivedRoute
 import io.github.sadami3066.sora.ui.navigation.routes.AgentSettingsRoute
@@ -199,6 +200,8 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
         )
 
         AppDestination.Search -> SearchRoute(host.chatViewModel, host.navigator, onBack)
+
+        AppDestination.Logs -> LogsScreen(onBack = onBack)
 
         AppDestination.Skills -> SkillsScreen(
             repository = dependencies.skillRepository,
