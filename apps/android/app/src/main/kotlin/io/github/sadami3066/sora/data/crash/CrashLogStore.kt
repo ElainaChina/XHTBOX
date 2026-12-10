@@ -37,6 +37,9 @@ class CrashLogStore(
 
     fun latest(): Entry? = entries().firstOrNull()
 
+    /** 目录访问器（崩溃日志尾 dump 与 M2"上次崩溃"入口使用）。 */
+    fun crashDirectory(): File = directory
+
     fun entries(): List<Entry> =
         directory.listFiles()
             .orEmpty()
