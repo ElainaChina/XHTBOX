@@ -151,12 +151,12 @@ class UpdatePolicyTest {
 
     @Test
     fun apkFileNameFollowsReleaseProtocol() {
-        assertEquals("Sora-1.0.3.apk", UpdatePolicy.apkFileName("1.0.3"))
+        assertEquals("XHTBOX_1.0.3.apk", UpdatePolicy.apkFileName("1.0.3"))
     }
 
     private fun latestJson(
         version: String,
-        assetName: String = "Sora-$version.apk",
+        assetName: String = "XHTBOX_$version.apk",
         prerelease: Boolean = false,
         draft: Boolean = false,
     ): String = """

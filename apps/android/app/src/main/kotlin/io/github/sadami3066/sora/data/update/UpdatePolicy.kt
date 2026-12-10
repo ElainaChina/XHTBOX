@@ -24,14 +24,14 @@ enum class UpdateFailure {
 }
 
 object UpdatePolicy {
-    const val RELEASE_REPO = "Sadami3066/Sora"
+    const val RELEASE_REPO = "ElainaChina/XHTBOX"
     const val LATEST_URL = "https://api.github.com/repos/$RELEASE_REPO/releases/latest"
     const val RELEASE_PAGE_URL = "https://github.com/$RELEASE_REPO/releases/latest"
     const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
     const val RETRY_INTERVAL_MS = 15L * 60L * 1000L
     const val PAGE_REFRESH_INTERVAL_MS = 10L * 60L * 1000L
 
-    private const val APK_PREFIX = "Sora-"
+    private const val APK_PREFIX = "XHTBOX_"
     private const val USER_AGENT = "Sora-Android"
     private val VERSION = Regex("^[vV]?(\\d+)\\.(\\d+)\\.(\\d+)$")
     private val SHA256 = Regex("^sha256:([0-9a-fA-F]{64})$", RegexOption.IGNORE_CASE)
