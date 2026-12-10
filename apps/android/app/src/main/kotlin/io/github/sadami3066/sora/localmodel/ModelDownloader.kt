@@ -93,6 +93,11 @@ class ModelDownloader(
     }
 
     fun cancel(modelId: String) {
+        // 任务可能尚未真正开跑：先落状态，保证 UI 立刻看到“已取消”。
+        val running = jobs[modelId]?.isActive == true
+        if (running) {
+            update(modelId) { it.copy(phase = Phase.CANCELLED, message = "已取消") }
+        }
         jobs[modelId]?.cancel()
     }
 
