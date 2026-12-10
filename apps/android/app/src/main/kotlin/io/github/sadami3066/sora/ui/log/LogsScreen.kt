@@ -446,6 +446,5 @@ private fun formatRowTime(timestampMs: Long): String {
     }
 }
 
-@Composable
 private fun formatFullTime(timestampMs: Long): String =
-    remember(timestampMs) { FullTimeFormat.format(Date(timestampMs)) }
+    FullTimeFormat.format(Date(timestampMs))

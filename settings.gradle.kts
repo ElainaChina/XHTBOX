@@ -1,5 +1,8 @@
 pluginManagement {
     repositories {
+        maven("https://maven.aliyun.com/repository/gradle-plugin") // 国内镜像，加速插件解析
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/public")
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -19,6 +22,8 @@ dependencyResolutionManagement {
         maven("https://sadami3066.github.io/Sora-Maven") {
             content { includeGroup("io.github.sadami3066.sora.sdk") }
         }
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/public")
         google()
         mavenCentral()
         maven("https://jitpack.io")
