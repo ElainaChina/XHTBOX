@@ -29,6 +29,10 @@
 -keep class io.github.sadami3066.sora.vscreen.VirtualScreenHelperMain { *; }
 -keep class io.github.sadami3066.sora.vscreen.VirtualScreenHelperMain$* { *; }
 
+# 本地推理 JNI：符号名由 Java_<包名>_LlamaNative_nativeXxx 拼出，类名与方法名都不能被混淆。
+-keep class io.github.sadami3066.sora.localmodel.LlamaNative { *; }
+-keep interface io.github.sadami3066.sora.localmodel.TokenSink { *; }
+
 # WorkManager workers and Room prebuilt database are instantiated via reflection.
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
