@@ -101,6 +101,9 @@ jobs:
 
       # 全量质检由 CI·Android 在同提交上完成（tag 恒打在 main 历史内），此处只做构建+签名，省 15-20 分钟
 
+      - name: Fetch llama.cpp (pinned)
+        run: bash scripts/dev/fetch-llama.sh
+
       - name: Stage signing config
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

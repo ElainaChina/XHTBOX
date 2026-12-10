@@ -94,6 +94,7 @@ internal fun SettingsRoute(
         onOpenAgentSettings = { navigator.push(AppDestination.AgentSettings) },
         onOpenSuperSettings = { navigator.push(AppDestination.SuperSettings) },
         onOpenMemorySettings = { navigator.push(AppDestination.MemorySettings) },
+        onOpenLocalModels = { navigator.push(AppDestination.LocalModels) },
         onOpenAndroidSettings = { navigator.push(AppDestination.AndroidSettings) },
         onOpenPersonalization = { navigator.push(AppDestination.Personalization) },
         onOpenFonts = { navigator.push(AppDestination.Fonts) },

@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sadami3066.sora.data.AppMode
 import io.github.sadami3066.sora.runtime.SuperRuntime
 import io.github.sadami3066.sora.ui.mcp.McpScreen
+import io.github.sadami3066.sora.ui.localmodel.LocalModelScreen
 import io.github.sadami3066.sora.ui.log.LogsScreen
 import io.github.sadami3066.sora.ui.navigation.routes.AndroidSettingsRoute
 import io.github.sadami3066.sora.ui.navigation.routes.ArchivedRoute
@@ -139,6 +140,8 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
             onBack = onBack,
         )
 
+
+        AppDestination.LocalModels -> LocalModelScreen(onBack = onBack)
 
         AppDestination.WebSearch -> WebSearchRoute(dependencies, onBack)
 

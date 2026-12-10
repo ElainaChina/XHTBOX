@@ -105,6 +105,7 @@ fun SettingsScreen(
     onOpenAgentSettings: () -> Unit = {},
     onOpenSuperSettings: () -> Unit = {},
     onOpenMemorySettings: () -> Unit = {},
+    onOpenLocalModels: () -> Unit = {},
     onOpenAndroidSettings: () -> Unit = {},
     onOpenPersonalization: () -> Unit,
     onOpenFonts: () -> Unit,
@@ -213,6 +214,14 @@ fun SettingsScreen(
                     onClick = onOpenMemorySettings,
                     showChevron = true,
                     modifier = Modifier.testTag("settings_memory"),
+                )
+                DdRowDivider(leadingInset = SettingsDividerInset)
+                DdListRow(
+                    icon = DdIcons.Database,
+                    title = stringResource(R.string.settings_local_model),
+                    onClick = onOpenLocalModels,
+                    showChevron = true,
+                    modifier = Modifier.testTag("settings_local_model"),
                 )
             }
 

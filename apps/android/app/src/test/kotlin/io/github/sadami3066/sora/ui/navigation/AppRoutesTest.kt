@@ -22,6 +22,7 @@ class AppRoutesTest {
         AppDestination.AndroidSettings,
         AppDestination.AgentSettings,
         AppDestination.MemorySettings,
+        AppDestination.LocalModels,
         AppDestination.WebSearch,
         AppDestination.Search,
         AppDestination.Skills,
@@ -40,7 +41,7 @@ class AppRoutesTest {
 
     @Test
     fun allRoutesRoundTripThroughRouteKey() {
-        assertEquals(24, allDestinations.size)
+        assertEquals(25, allDestinations.size)
         allDestinations.forEach { assertEquals(it, AppDestination.fromRouteKey(it.routeKey)) }
     }
 

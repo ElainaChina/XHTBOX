@@ -99,6 +99,11 @@ sealed interface AppDestination {
         override val depth: Int = 2
     }
 
+    data object LocalModels : AppDestination {
+        override val routeKey: String = "settings/local-models"
+        override val depth: Int = 2
+    }
+
     data object WebSearch : AppDestination {
         override val routeKey: String = "settings/web-search"
         override val depth: Int = 3
@@ -245,6 +250,7 @@ sealed interface AppDestination {
             routeKey == AgentSettings.routeKey -> AgentSettings
             routeKey == SuperSettings.routeKey -> SuperSettings
             routeKey == MemorySettings.routeKey -> MemorySettings
+            routeKey == LocalModels.routeKey -> LocalModels
             routeKey == WebSearch.routeKey -> WebSearch
             routeKey == Update.routeKey -> Update
             routeKey == Search.routeKey -> Search

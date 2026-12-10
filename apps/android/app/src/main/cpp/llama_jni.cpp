@@ -172,9 +172,10 @@ extern "C" JNIEXPORT void JNICALL
 Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeFreeModel(JNIEnv *, jobject, jlong handle) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr) return;
+    // 先置取消位，避免生成线程长时间持锁导致释放被阻塞。
+    engine->cancel.store(true);
     {
         std::lock_guard<std::mutex> lock(engine->mutex);
-        engine->cancel.store(true);
         if (engine->ctx != nullptr) llama_free(engine->ctx);
         if (engine->model != nullptr) llama_model_free(engine->model);
         engine->ctx = nullptr;

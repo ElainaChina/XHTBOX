@@ -87,7 +87,8 @@ sora_ensure_sdk_components() {
     echo "sora_ensure_sdk_components 需要 SDK 路径" >&2
     return 1
   fi
-  if [[ -d "$sdk/platforms/android-36" && -d "$sdk/build-tools/36.0.0" ]]; then
+  if [[ -d "$sdk/platforms/android-36" && -d "$sdk/build-tools/36.0.0" \
+        && -d "$sdk/ndk/27.2.12479018" && -d "$sdk/cmake/3.22.1" ]]; then
     return 0
   fi
   sdkmanager="$(find "$sdk/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sed -n '1p' || true)"
@@ -95,9 +96,10 @@ sora_ensure_sdk_components() {
     echo "找不到 sdkmanager：请安装 Android cmdline-tools 到 $sdk/cmdline-tools" >&2
     return 1
   fi
-  echo "[setup] 安装 SDK Platform 36 与 build-tools 36.0.0…"
+  echo "[setup] 安装 SDK Platform 36、build-tools 36.0.0、NDK 27.2.12479018 与 CMake 3.22.1…"
   { yes | "$sdkmanager" --licenses; } >/dev/null 2>&1 || true
-  "$sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+  "$sdkmanager" "platforms;android-36" "build-tools;36.0.0" \
+    "ndk;27.2.12479018" "cmake;3.22.1"
 }
 
 sora_require_adb() {

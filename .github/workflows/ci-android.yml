@@ -53,6 +53,9 @@ jobs:
           SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
           sora_ensure_sdk_components "$SDK_ROOT"
 
+      - name: Fetch llama.cpp (pinned)
+        run: bash scripts/dev/fetch-llama.sh
+
       - name: Run full Android verification
         run: ./apps/android/scripts/check.sh --full
 
