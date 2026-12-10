@@ -37,15 +37,6 @@
 | `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/JobTools.kt:45` | For output: wait for new output or job completion instead of returning immediately |
 | `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/JobTools.kt:49` | For output with wait: maximum wait in milliseconds (default 30000, clamped to 1..600000) |
 | `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/JobTools.kt:53` | Optional reason recorded on the job for kill |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:24` | Display name of the mini app, 1-40 characters |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:28` | Short description shown in the app list, at most 300 characters |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:32` | Optional emoji icon, at most 8 characters |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:43` | Absolute path of the draft folder returned by miniapp_create; relative paths are rejected |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:59` | miniapp id, from miniapp_list |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:211` | Operation: get reads one key, set writes it, delete removes it, keys lists all keys |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:215` | miniapp id, from miniapp_list |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:219` | Data key for get, set and delete: 1-64 lowercase letters, digits, '-' or '_', starting with a letter or digit |
-| `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:222` | JSON value to store for action set, at most 256KB |
 | `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/PresentTool.kt:59` | One to four finished works to deliver to the user |
 | `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/PresentTool.kt:94` | Optional display title |
 | `core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/SoraBashTool.kt:33` | Shell command to execute |

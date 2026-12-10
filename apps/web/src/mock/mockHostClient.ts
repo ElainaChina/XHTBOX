@@ -348,8 +348,6 @@ export class MockHostClient extends HostClient {
       screenTools: isPhone,
       screenToolsSupported: isPhone,
       screenToolsReady: isPhone,
-      miniappTools: isPhone,
-      miniappToolsSupported: isPhone,
       browserTools: isDesktop,
       browserToolsSupported: isDesktop,
       browserToolsReady: isDesktop,
@@ -367,7 +365,6 @@ export class MockHostClient extends HostClient {
       plugins?: string[];
       mcpServers?: string[];
       screenTools?: boolean;
-      miniappTools?: boolean;
       browserTools?: boolean;
       memoryScope?: string;
       memoryDispatch?: boolean;
@@ -382,7 +379,6 @@ export class MockHostClient extends HostClient {
       ...(body.plugins !== undefined ? { plugins: body.plugins } : {}),
       ...(body.mcpServers !== undefined ? { mcpServers: body.mcpServers } : {}),
       ...(body.screenTools !== undefined ? { screenTools: body.screenTools } : {}),
-      ...(body.miniappTools !== undefined ? { miniappTools: body.miniappTools } : {}),
       ...(body.browserTools !== undefined ? { browserTools: body.browserTools } : {}),
       ...(body.memoryScope !== undefined ? { memoryScope: body.memoryScope } : {}),
       ...(body.memoryDispatch !== undefined ? { memoryDispatch: body.memoryDispatch } : {}),

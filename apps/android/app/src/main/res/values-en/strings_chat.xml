@@ -64,7 +64,6 @@
     <string name="assistant_hint">How can I help?</string>
     <string name="assistant_home_prompt">Where would you like to start?</string>
     <string-array name="assistant_starter_prompts">
-        <item>Build me a runnable miniapp for: </item>
         <item>Watch this and ping me when it changes: </item>
         <item>Rewrite this messy draft into something sharp: </item>
         <item>Run a deep review on this code: </item>

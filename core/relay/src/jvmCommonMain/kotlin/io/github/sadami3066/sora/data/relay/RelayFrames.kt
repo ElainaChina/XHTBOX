@@ -56,7 +56,6 @@ data class RelayBotCapabilities(
     val plugins: List<String> = emptyList(),
     val mcpServers: List<String> = emptyList(),
     val screenTools: Boolean = false,
-    val miniappTools: Boolean = false,
     val browserTools: Boolean = false,
     val memoryScope: String? = null,
     val memoryDispatch: Boolean? = null,
@@ -693,7 +692,6 @@ object RelayFrames {
             plugins = boundedStrings("plugins"),
             mcpServers = boundedStrings("mcpServers"),
             screenTools = json["screenTools"]?.jsonPrimitive?.booleanOrNull ?: false,
-            miniappTools = json["miniappTools"]?.jsonPrimitive?.booleanOrNull ?: false,
             browserTools = json["browserTools"]?.jsonPrimitive?.booleanOrNull ?: false,
             memoryScope = json.string("memoryScope")?.take(32),
             memoryDispatch = json["memoryDispatch"]?.jsonPrimitive?.booleanOrNull,
@@ -731,7 +729,6 @@ object RelayFrames {
                                 ),
                             )
                             put("screenTools", cap.screenTools)
-                            put("miniappTools", cap.miniappTools)
                             put("browserTools", cap.browserTools)
                             cap.memoryScope?.takeIf { it.isNotBlank() }?.let { put("memoryScope", it) }
                             cap.memoryDispatch?.let { put("memoryDispatch", it) }

@@ -72,8 +72,6 @@ import io.github.sadami3066.sora.runtime.SkillCatalog
 import io.github.sadami3066.sora.runtime.SuperRuntime
 import io.github.sadami3066.sora.runtime.TimerService
 import io.github.sadami3066.sora.runtime.TurnNotice
-import io.github.sadami3066.sora.runtime.MiniappAgentService
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.service.Diagnostics
 import io.github.sadami3066.sora.service.NotificationCenter
 import io.github.sadami3066.sora.service.ProcessRuntime
@@ -168,7 +166,6 @@ class AppGraph(context: Context) : AppDependencies {
     override val skillRepository: SkillRepository get() = dataGraph.skillRepository
     override val agentDocStore: AgentDocStore get() = dataGraph.agentDocStore
     override val webSearchSettings: io.github.sadami3066.sora.data.WebSearchSettingsStore get() = dataGraph.webSearchSettings
-    override val miniappStore: MiniappStore get() = dataGraph.miniappStore
     override val skillCatalog: SkillCatalog get() = dataGraph.skillCatalog
     override val questionCenter: QuestionCenter get() = dataGraph.questionCenter
     override val goalService: GoalService get() = dataGraph.goalService
@@ -224,7 +221,6 @@ class AppGraph(context: Context) : AppDependencies {
                     mcpServers = mcpServers,
                     screenToolsSupported = true,
                     screenToolsReady = screenReady,
-                    miniappToolsSupported = true,
                     browserToolsSupported = false,
                     browserToolsReady = false,
                     availableBaseTools = io.github.sadami3066.sora.runtime.BaseToolCatalog.availableFor(
@@ -330,8 +326,7 @@ class AppGraph(context: Context) : AppDependencies {
         }
         val screenReady = policy.screenTools && hostEnvironmentProvider.current().capabilities.hasScreenControl
         val excludedScreenSkill = if (screenReady) emptySet() else setOf(BundledSkills.SCREEN_OPS_SKILL)
-        val excludedMiniappSkill = if (policy.miniappTools) emptySet() else setOf(BundledSkills.MINIAPP_SKILL)
-        return policy.enabledSkills(allSkillNames) - excludedPluginSkills - excludedScreenSkill - excludedMiniappSkill
+        return policy.enabledSkills(allSkillNames) - excludedPluginSkills - excludedScreenSkill
     }
 
     private suspend fun expandRemotePromptSkills(cwd: String, rawText: String): String {
@@ -563,7 +558,6 @@ class AppGraph(context: Context) : AppDependencies {
     override val memoryPreferences: MemoryPreferencesStore get() = runtimeGraph.memoryPreferences
     override val memoryModelRouter: io.github.sadami3066.sora.runtime.memory.MemoryModelRouter
         get() = runtimeGraph.memoryRouter
-    override val miniappAgentService: MiniappAgentService get() = runtimeGraph.miniappAgentService
 
     val notificationCenter: NotificationCenter get() = serviceGraph.notificationCenter
     override val timerService: TimerService get() = serviceGraph.timerService
@@ -832,7 +826,6 @@ class AppGraph(context: Context) : AppDependencies {
         mcpConfigStore = dataGraph.mcpConfigStore,
         questionCenter = dataGraph.questionCenter,
         goalService = dataGraph.goalService,
-        miniappStore = dataGraph.miniappStore,
         pluginManager = { pluginManager },
         hostAccess = hostAccess,
         hostEnvironment = hostEnvironmentProvider,
@@ -893,7 +886,6 @@ class AppGraph(context: Context) : AppDependencies {
                 plugins = c.plugins,
                 mcpServers = c.mcpServers,
                 screenTools = c.screenTools,
-                miniappTools = c.miniappTools,
                 browserTools = c.browserTools,
                 memoryDispatch = c.memoryDispatch ?: false,
                 memoryScope = MemoryAccessScope.fromWire(c.memoryScope),
@@ -954,8 +946,6 @@ class AppGraph(context: Context) : AppDependencies {
         pluginBus = dataGraph.pluginBus,
         mcpConfigStore = dataGraph.mcpConfigStore,
         mcpServerProbe = dataGraph.mcpServerProbe,
-        miniappStore = dataGraph.miniappStore,
-        miniappAgentService = { runtimeGraph.miniappAgentService },
         jobRegistry = { serviceGraph.jobRegistry },
         timerService = { serviceGraph.timerService },
         goalService = { dataGraph.goalService },

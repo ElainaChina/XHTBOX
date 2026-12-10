@@ -20,7 +20,7 @@ flowchart LR
 | [01-system-prompt.md](01-system-prompt.md) | 系统提示词 | SDK 基础段、宿主 section、每轮 patch、文件型提示词、插件覆盖 | 改人格、规则、环境、路径、记忆注入 |
 | [02-tools-core.md](02-tools-core.md) | 工具：文件 / Shell / 交付 | `read`、`bash`、`edit`、`write`、`system_shell`、`present`、`ask_user_question`；通用工具返回规则 | 改工具描述、文件操作规范、结果格式 |
 | [03-tools-device.md](03-tools-device.md) | 工具：网页 / 日历 / 屏幕 | `web_*`、`calendar`、`screen_*`、`virtual_screen` 及返回格式 | 改手机操作、网页、日程语义 |
-| [04-tools-workflow.md](04-tools-workflow.md) | 工具：流程 / 小程序 / 发现 | goal、job、timer、todo、miniapp、`tool_search`、`tool_execute`、插件/MCP 工具 | 改任务、提醒、后台、小程序、工具发现 |
+| [04-tools-workflow.md](04-tools-workflow.md) | 工具：流程 / 发现 | goal、job、timer、todo、`tool_search`、`tool_execute`、插件/MCP 工具 | 改任务、提醒、后台、工具发现 |
 | [05-memory.md](05-memory.md) | 记忆 | Fast Pass、Deep Dream、核心快照、`memory_*` 工具及返回 | 改记忆提取、整理、注入语义 |
 | [06-compaction.md](06-compaction.md) | 压缩与摘要 | 摘要 system prompt、增量摘要、turn-prefix、分支摘要、标题生成 | 改长会话压缩、摘要格式 |
 | [07-injections.md](07-injections.md) | 会话动态注入 | 附件、提醒、目标续轮、任务完成、能力变化、插件轮次 | 改非用户手打的文本注入 |
@@ -33,7 +33,7 @@ flowchart LR
 | 人格、语气、规则、环境描述 | [01-system-prompt.md](01-system-prompt.md) |
 | 文件/Shell/交付工具的描述与结果 | [02-tools-core.md](02-tools-core.md) |
 | 网页、日历、屏幕操作语义 | [03-tools-device.md](03-tools-device.md) |
-| 目标、后台任务、定时器、小程序、工具发现 | [04-tools-workflow.md](04-tools-workflow.md) |
+| 目标、后台任务、定时器、工具发现 | [04-tools-workflow.md](04-tools-workflow.md) |
 | 记忆提取、整理、快照注入 | [05-memory.md](05-memory.md) |
 | 压缩摘要、分支摘要、标题 | [06-compaction.md](06-compaction.md) |
 | 附件、提醒、目标续轮、能力通知等注入 | [07-injections.md](07-injections.md) |
@@ -80,7 +80,7 @@ flowchart TB
 
 - **`SYSTEM.md` 不是当前入口**：`PiSessionEngine.kt:79` 建会话时删除 `agentDir/SYSTEM.md`；项目 `.pi/SYSTEM.md` 也会被宿主默认 preamble 覆盖。
 - **工具描述不等于工具定义**：`description` 在工具 schema 里；`promptSnippet` / `promptGuidelines` 才进入系统提示词的 `tools` / `rules` section。
-- **不是所有工具都在**：每个 Bot 的能力开关会过滤插件、技能、MCP、屏幕、小程序工具；本文记录的是宿主注册面，最终集合还受策略影响。
+- **不是所有工具都在**：每个 Bot 的能力开关会过滤插件、技能、MCP、屏幕工具；本文记录的是宿主注册面，最终集合还受策略影响。
 
 ## 约定
 

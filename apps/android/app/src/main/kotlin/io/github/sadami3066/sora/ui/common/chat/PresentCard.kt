@@ -57,8 +57,6 @@ import io.github.sadami3066.sora.design.SoraColors
 import io.github.sadami3066.sora.design.soraColors
 import io.github.sadami3066.sora.runtime.ToolTrace
 import io.github.sadami3066.sora.ui.common.chat.HtmlFileView
-import io.github.sadami3066.sora.ui.common.chat.MiniappCardApp
-import io.github.sadami3066.sora.ui.common.chat.MiniappChatCard
 import java.io.File
 import java.net.URI
 import java.util.Locale
@@ -77,7 +75,7 @@ import kotlinx.serialization.json.longOrNull
 
 
 
-enum class PresentedItemType { FILE, IMAGE, VIDEO, HTML, MINIAPP, CARD }
+enum class PresentedItemType { FILE, IMAGE, VIDEO, HTML, CARD }
 
 data class PresentedItem(
     val type: PresentedItemType,
@@ -125,7 +123,6 @@ private fun parsePresentedItem(element: JsonElement): PresentedItem? {
         "image" -> PresentedItemType.IMAGE
         "video" -> PresentedItemType.VIDEO
         "html" -> PresentedItemType.HTML
-        "miniapp" -> PresentedItemType.MINIAPP
         "card" -> PresentedItemType.CARD
         else -> return null
     }
@@ -138,18 +135,6 @@ private fun parsePresentedItem(element: JsonElement): PresentedItem? {
             name = title ?: id,
             title = title,
             id = id,
-        )
-    }
-    if (type == PresentedItemType.MINIAPP) {
-        val id = item.stringOrNull("id")?.trim().orEmpty()
-        if (id.isEmpty()) return null
-        return PresentedItem(
-            type = type,
-            name = item.stringOrNull("name")?.trim()?.takeIf { it.isNotEmpty() } ?: id,
-            title = title,
-            id = id,
-            icon = item.stringOrNull("icon")?.trim()?.takeIf { it.isNotEmpty() },
-            version = item.stringOrNull("version")?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
     val path = item.stringOrNull("path")?.trim().orEmpty()
@@ -170,7 +155,6 @@ private fun derivePresentedName(path: String): String =
 
 private val PresentedItem.key: String
     get() = when (type) {
-        PresentedItemType.MINIAPP -> "miniapp:${id.orEmpty()}"
         PresentedItemType.CARD -> "card:${id.orEmpty()}"
         else -> "${type.name}:${path.orEmpty()}"
     }
@@ -193,7 +177,6 @@ internal fun PresentCard(
     attachmentRoot: File,
     onOpenFile: (String) -> Unit,
     onShareFile: (String) -> Unit,
-    onOpenMiniapp: (String) -> Unit,
     modifier: Modifier = Modifier,
     resolveCard: (String) -> PresentedCardRef? = { null },
     remoteContext: RemotePresentContext? = null,
@@ -237,16 +220,6 @@ internal fun PresentCard(
                     )
                 }
 
-                PresentedItemType.MINIAPP -> if (remoteContext != null) {
-                    PresentedRemoteStatusRow(
-                        name = item.title ?: item.name,
-                        status = stringResource(R.string.present_remote_miniapp_hint, remoteContext.deviceName),
-                        icon = DdIcons.Apps,
-                        colors = colors,
-                    )
-                } else {
-                    PresentedMiniappItem(item, onOpenMiniapp)
-                }
                 PresentedItemType.CARD -> PresentedCardItem(item, colors, resolveCard)
             }
         }
@@ -865,21 +838,6 @@ private fun PresentedFileItem(
 }
 
 @Composable
-private fun PresentedMiniappItem(item: PresentedItem, onOpenMiniapp: (String) -> Unit) {
-    MiniappChatCard(
-        app = MiniappCardApp(
-            id = item.id.orEmpty(),
-            name = item.title ?: item.name,
-            icon = item.icon.orEmpty().ifBlank { "✦" },
-            version = item.version.orEmpty(),
-            entryPath = item.path,
-        ),
-        onOpen = onOpenMiniapp,
-        subtitle = stringResource(R.string.present_miniapp),
-    )
-}
-
-@Composable
 private fun PresentedFailureRow(name: String, colors: SoraColors) {
     Row(
         modifier = Modifier
@@ -915,7 +873,7 @@ private val PresentedItemType.icon: DdIcon
         PresentedItemType.IMAGE -> DdIcons.Image
         PresentedItemType.VIDEO -> DdIcons.Play
         PresentedItemType.HTML -> DdIcons.Globe
-        PresentedItemType.FILE, PresentedItemType.MINIAPP, PresentedItemType.CARD -> DdIcons.File
+        PresentedItemType.FILE, PresentedItemType.CARD -> DdIcons.File
     }
 
 @Composable

@@ -54,7 +54,6 @@ import io.github.sadami3066.sora.runtime.McpOAuthService
 import io.github.sadami3066.sora.runtime.McpServerProbe
 import io.github.sadami3066.sora.runtime.MemoryAccessScope
 import io.github.sadami3066.sora.runtime.MemoryModelMode
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.OAuthCredentialStore
 import io.github.sadami3066.sora.runtime.Personalization
 import io.github.sadami3066.sora.runtime.PiSessionEngine
@@ -97,7 +96,6 @@ import io.github.sadami3066.sora.runtime.memory.MemoryPreferencesStore
 import io.github.sadami3066.sora.runtime.memory.MemoryStore
 import kotlinx.coroutines.sync.withLock
 import io.github.sadami3066.sora.runtime.memory.memoryTools
-import io.github.sadami3066.sora.runtime.miniappLookup
 import io.github.sadami3066.sora.runtime.presentTool
 import io.github.sadami3066.sora.runtime.superagent.LocalWorkerBotSpec
 import io.github.sadami3066.sora.runtime.superagent.LocalWorkerPool
@@ -247,7 +245,6 @@ class SoraController(
     val worktreeManager = WorktreeManager(File(paths.homeDir, "worktrees"))
     val checkpointStore = ShadowCheckpointStore(File(paths.homeDir, "checkpoints"))
     val ptySessionManager = PtySessionManager()
-    val miniappStore = MiniappStore(File(paths.homeDir, "miniapps"))
     val inboxStore = AutomationInboxStore(File(paths.homeDir, "inbox.json"))
 
     @Volatile
@@ -794,7 +791,6 @@ class SoraController(
                         personalization = { currentPersonalization() },
                         memoryStore = memoryStore,
                         timerService = { timerService },
-                        miniappStore = miniappStore,
                         extraTools = {
                             val disabled = settingsStore.current().disabledExtensions.toSet()
                             if ("builtin:web" in disabled) emptyList() else webTools(webProvider)
@@ -996,7 +992,6 @@ class SoraController(
                     mcpServers = mcpServers,
                     screenToolsSupported = false,
                     screenToolsReady = false,
-                    miniappToolsSupported = false,
                     browserToolsSupported = true,
                     browserToolsReady = desktopBrowserBridge.isAvailable(),
                     availableBaseTools = io.github.sadami3066.sora.runtime.BaseToolCatalog.availableFor(
@@ -1491,7 +1486,6 @@ class SoraController(
         if (policy.isBaseToolEnabled("present")) {
             add(
                 presentTool(
-                    miniappLookup = miniappLookup(miniappStore),
                     session = { binding.current() },
                     cardExists = { cardId -> binding.hasCardToolResult(cardId) },
                 ),
@@ -1589,7 +1583,6 @@ class SoraController(
                         if (policy.isBaseToolEnabled("present")) {
                             add(
                                 presentTool(
-                                    miniappLookup = miniappLookup(miniappStore),
                                     session = { binding.current() },
                                     cardExists = { cardId -> binding.hasCardToolResult(cardId) },
                                 ),
@@ -1924,7 +1917,6 @@ class SoraController(
                     plugins = caps?.plugins.orEmpty(),
                     mcpServers = caps?.mcpServers.orEmpty(),
                     screenTools = caps?.screenTools ?: false,
-                    miniappTools = caps?.miniappTools ?: false,
                     browserTools = caps?.browserTools ?: false,
                     memoryDispatch = caps?.memoryDispatch ?: false,
                     memoryScope = caps?.memoryScope?.let { MemoryAccessScope.fromWire(it) }
@@ -1964,7 +1956,6 @@ class SoraController(
                     plugins = emptyList(),
                     mcpServers = allMcp.filterNot { it in exclusions.mcpServers },
                     screenTools = false,
-                    miniappTools = false,
                     browserTools = desktopBrowserBridge.isAvailable() &&
                         resolved.policy.effectiveBrowserTools(defaultEnabled = true),
                     memoryDispatch = resolved.policy.effectiveMemoryDispatch(ws.isHome),
@@ -2179,7 +2170,6 @@ class SoraController(
             deviceNoun = "this computer",
             hasCalendar = false,
             hasScreenAutomation = false,
-            hasMiniapps = false,
             hasPlugins = false,
             isDesktop = true,
         )

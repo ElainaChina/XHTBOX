@@ -25,7 +25,7 @@ internal fun toolIconKind(name: String): ToolIconKind = when {
     name == "bash" || name == "system_shell" -> ToolIconKind.Terminal
     name == "web_search" || name == "web_fetch" -> ToolIconKind.Search
     name.startsWith("memory_") -> ToolIconKind.Brain
-    name == "miniapp_data" || name.startsWith("miniapp_") || name == "worker" -> ToolIconKind.Apps
+    name == "worker" -> ToolIconKind.Apps
     name == "job" || name.startsWith("job_") || name == "timer" || name.startsWith("timer_") -> ToolIconKind.Clock
     name == "ls" || name == "find" -> ToolIconKind.Folder
     name == "grep" -> ToolIconKind.File

@@ -38,11 +38,9 @@ class PresentToolTest {
     }
 
     private fun tool(
-        miniappLookup: (suspend (String) -> PresentedMiniapp?)? = null,
         cwd: File = folder.root,
         cardExists: ((String) -> Boolean)? = null,
     ): CodingTool = presentTool(
-        miniappLookup = miniappLookup,
         cardExists = cardExists,
         session = { BoundSession("session-1", null, cwd.absolutePath) },
     )
@@ -96,7 +94,7 @@ class PresentToolTest {
             entry.getValue("required").jsonArray.map { (it as JsonPrimitive).content }.toSet(),
         )
         assertEquals(
-            setOf("file", "image", "video", "html", "miniapp", "card"),
+            setOf("file", "image", "video", "html", "card"),
             entry.getValue("properties").jsonObject.getValue("type").jsonObject
                 .getValue("enum").jsonArray.map { (it as JsonPrimitive).content }.toSet(),
         )
@@ -261,55 +259,6 @@ class PresentToolTest {
         val (result, text) = run(tool(), itemsArgs(JsonPrimitive("report.md")))
         assertEquals(true, result.isError)
         assertTrue(text.contains("must be an object"))
-    }
-
-    @Test
-    fun miniappNeedsLookupAndKnownApp() = runTest {
-        val (unavailableResult, unavailableText) = run(
-            tool(),
-            itemsArgs(item { put("type", "miniapp"); put("id", "weekly-board") }),
-        )
-        assertEquals(true, unavailableResult.isError)
-        assertTrue(unavailableText.contains("not available"))
-        val missingLookup: suspend (String) -> PresentedMiniapp? = { null }
-        val (missingResult, missingText) = run(
-            tool(miniappLookup = missingLookup),
-            itemsArgs(item { put("type", "miniapp"); put("id", "weekly-board") }),
-        )
-        assertEquals(true, missingResult.isError)
-        assertTrue(missingText.contains("miniapp not found"))
-    }
-
-    @Test
-    fun miniappIsNormalizedFromLookup() = runTest {
-        val lookup: suspend (String) -> PresentedMiniapp? = { id ->
-            if (id == "weekly-board") {
-                PresentedMiniapp(id = "weekly-board", name = "周报看板", icon = "📊", version = "1.2.0")
-            } else {
-                null
-            }
-        }
-        val (result, text) = run(
-            tool(miniappLookup = lookup),
-            itemsArgs(item { put("type", "miniapp"); put("id", "weekly-board"); put("title", "本周") }),
-        )
-        assertNull(result.isError)
-        val miniapp = outputItems(text).single()
-        assertEquals("miniapp", miniapp.string("type"))
-        assertEquals("weekly-board", miniapp.string("id"))
-        assertEquals("周报看板", miniapp.string("name"))
-        assertEquals("📊", miniapp.string("icon"))
-        assertEquals("1.2.0", miniapp.string("version"))
-        assertEquals("本周", miniapp.string("title"))
-        assertFalse(miniapp.containsKey("path"))
-    }
-
-    @Test
-    fun miniappRequiresId() = runTest {
-        val lookup: suspend (String) -> PresentedMiniapp? = { PresentedMiniapp(it, "A") }
-        val (result, text) = run(tool(miniappLookup = lookup), itemsArgs(item { put("type", "miniapp") }))
-        assertEquals(true, result.isError)
-        assertTrue(text.contains("id is required"))
     }
 
     @Test

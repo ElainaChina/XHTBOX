@@ -28,7 +28,6 @@ import io.github.sadami3066.sora.plugin.api.LocationService
 import io.github.sadami3066.sora.plugin.api.LogService
 import io.github.sadami3066.sora.plugin.api.McpService
 import io.github.sadami3066.sora.plugin.api.MediaService
-import io.github.sadami3066.sora.plugin.api.MiniappService
 import io.github.sadami3066.sora.plugin.api.NetworkService
 import io.github.sadami3066.sora.plugin.api.NotificationService
 import io.github.sadami3066.sora.plugin.api.PackageService
@@ -364,8 +363,6 @@ internal class FakePluginHost(
     override fun timers(): TimerService = unavailable()
 
     override fun goals(): GoalService = unavailable()
-
-    override fun miniapp(): MiniappService = unavailable()
 
     override fun mcp(): McpService = unavailable()
 

@@ -269,18 +269,6 @@ Mounted directories:
 </plugin_context>
 ```
 
-### `run_lifetime`
-
-位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappAgentService.kt:157`
-
-只在小程序页面的一次性 Agent 会话出现：
-
-```text
-<run_lifetime>
-This is a one-shot page run. Return final text and retain work files. Parallel jobs exist only for this run and will be stopped on completion or cancellation.
-</run_lifetime>
-```
-
 ## 提示词文件与目录
 
 | 来源 | 是否进入 | 位置 / 规则 |

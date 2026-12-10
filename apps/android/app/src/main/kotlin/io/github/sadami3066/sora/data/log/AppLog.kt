@@ -239,7 +239,6 @@ private object ModuleMapper {
         listOf("market") to LogEvent.Module.MKT,
         listOf("update") to LogEvent.Module.UPD,
         listOf("plugin") to LogEvent.Module.PLG,
-        listOf("miniapp", "mini") to LogEvent.Module.MIA,
         listOf("engine", "llama", "iris") to LogEvent.Module.ENG,
         listOf("net", "http", "download", "okhttp") to LogEvent.Module.NET,
         listOf("storage", "store", "database", "memory", "dir") to LogEvent.Module.STO,

@@ -98,7 +98,6 @@ class ToolTextPolicyTest {
     private fun tools(): List<CodingTool> {
         val binding = SessionBinding()
         val registry = JobRegistry(scope = scope, notifier = { _, _, _ -> })
-        val store = MiniappStore(File(root, "miniapp"))
         val timers = TimerService(
             io.github.sadami3066.sora.runtime.testing.FakeAgentRuntime(),
             TimerStore(File(root, "timers")),
@@ -115,12 +114,10 @@ class ToolTextPolicyTest {
         )
         return buildList {
             add(askUserQuestionTool(QuestionCenter(), binding))
-            add(presentTool(null) { null })
+            add(presentTool(session = { null }))
             addAll(goalTools(binding, GoalService()))
             addAll(jobTools(binding, registry))
             addAll(timerTools(timers, binding))
-            addAll(miniappTools(store))
-            add(miniappDataTool(store))
             add(todoWriteTool({ "session-1" }) { _, _, _, _ -> true })
             addAll(
                 memoryTools(

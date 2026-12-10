@@ -157,15 +157,6 @@
         </provider>
 
         <receiver
-            android:name=".ui.miniapp.MiniappReminderReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
             android:name=".service.SoraBootReceiver"
             android:exported="false">
             <intent-filter>
@@ -230,7 +221,6 @@
                 <data android:host="mcp" />
                 <data android:host="skills" />
                 <data android:host="timers" />
-                <data android:host="miniapp" />
             </intent-filter>
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />

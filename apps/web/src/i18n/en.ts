@@ -632,7 +632,6 @@ export const en: Record<I18nKey, string> = {
   "bot.baseTool.system_shell.desc": "Run commands with granted elevated system access",
   "bot.toolsScreen": "Screen tools",
   "bot.toolsScreenPermission": "Requires higher-level control in phone System Access",
-  "bot.toolsMiniapp": "Mini app tools",
   "bot.toolsBrowser": "Browser control",
   "bot.toolsBrowserNotReady": "Enable and open the desktop built-in browser to take effect",
 

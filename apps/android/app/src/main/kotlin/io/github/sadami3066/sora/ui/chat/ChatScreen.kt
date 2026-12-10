@@ -208,7 +208,6 @@ data class ChatScreenActions(
     val onOpenForeignQuestion: (String) -> Unit,
     val onOpenPresentFile: (String) -> Unit,
     val onSharePresentFile: (String) -> Unit,
-    val onOpenMiniapp: (String) -> Unit,
     val onOpenPluginPage: (String, String) -> Unit,
     val onOpenFiles: () -> Unit,
     val onExportSession: () -> Unit,
@@ -271,7 +270,7 @@ fun ChatScreen(
         onOpenAttachment, onOpenFile, onOpenTimers, onRetry, onPickCommand,
         onPauseGoal, onResumeGoal, onExtendGoal, onOpenJobs, onModelsOpenChange, onOpenUsage,
         onAnswerQuestion, onOpenForeignQuestion, onOpenPresentFile, onSharePresentFile,
-        onOpenMiniapp, onOpenPluginPage, onOpenFiles, onExportSession, onRemoveQueued, onSendQueued, onScrollAnchorChange,
+        onOpenPluginPage, onOpenFiles, onExportSession, onRemoveQueued, onSendQueued, onScrollAnchorChange,
         onOpenBotSettings, onEndGoal,
     ) = actions
     val (reminderCount, reloading, compacting, commandItems, goal, jobCount, modelsOpen, pendingQuestions, foreignQuestion) = overlay
@@ -673,7 +672,6 @@ fun ChatScreen(
                                         onAnswerQuestion = onAnswerQuestion,
                                         onOpenPresentFile = onOpenPresentFile,
                                         onSharePresentFile = onSharePresentFile,
-                                        onOpenMiniapp = onOpenMiniapp,
                                         presentedCards = presentedCards,
                                         remotePresentContext = remotePresentContext,
                                         retryAttempt = if (message.id == retryTargetId) {

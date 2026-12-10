@@ -97,7 +97,6 @@ public interface PluginHost {
     public fun jobs(): JobService
     public fun timers(): TimerService
     public fun goals(): GoalService
-    public fun miniapp(): MiniappService
     public fun mcp(): McpService
     public fun ui(): UiService
     public fun images(): ImageService = throw PluginServiceUnavailable("images")
@@ -382,7 +381,7 @@ public interface MediaService {
 }
 ```
 
-### MCP and mini apps
+### MCP
 
 ```kotlin
 public interface McpService {
@@ -401,27 +400,6 @@ public value class McpServerStatus { companion object { val OK; val AUTH_REQUIRE
 
 public interface McpStructuredCallResult { val blocks: List<ToolBlock>; val structuredContent: JsonElement?; val isError: Boolean }
 public fun mcpStructuredCallResult(blocks: List<ToolBlock>, structuredContent: JsonElement?, isError: Boolean = false): McpStructuredCallResult
-
-public interface MiniappService {
-    public suspend fun scan(): MiniappScan
-    public suspend fun load(id: String): MiniappEntry
-    public suspend fun create(request: MiniappCreateRequest): MiniappApp?
-    public suspend fun edit(id: String, instruction: String): MiniappRun
-    public suspend fun delete(id: String): Boolean
-    public suspend fun run(id: String, instruction: String): MiniappRun
-}
-
-public data class MiniappApp(id: String, name: String, description: String? = null, updatedAt: Long = 0)
-public data class MiniappScan(apps: List<MiniappApp> = emptyList(), invalid: List<MiniappInvalid> = emptyList())
-public data class MiniappInvalid(id: String, reason: String)
-public interface MiniappEntry { val kind: MiniappEntryKind; val app: MiniappApp?; val manifest: JsonObject?; val id: String?; val reason: String? }
-public fun miniappValid(app: MiniappApp, manifest: JsonObject = JsonObject(emptyMap())): MiniappEntry
-public fun miniappInvalid(id: String, reason: String): MiniappEntry
-public fun miniappMissing(): MiniappEntry
-public interface MiniappCreateRequest { val name: String; val description: String; val prompt: String }
-public fun miniappCreateRequest(name: String, description: String, prompt: String = ""): MiniappCreateRequest
-public data class MiniappRun(appId: String, accepted: Boolean, error: String? = null)
-public value class MiniappEntryKind { companion object { val VALID; val INVALID; val MISSING; val ALL; fun fromWire(value: String): MiniappEntryKind? } }
 ```
 
 ### Device and system
@@ -1039,7 +1017,6 @@ Every capability, its accessor (if any), and the models its service returns. Ser
 | `jobs` | `jobs()` | `JobService`, `JobInfo`, `JobRead`, `JobStatus` |
 | `timers` | `timers()` | `TimerService`, `TimerRequest`, `TimerTrigger`, `TimerInfo` |
 | `goals` | `goals()` | `GoalService`, `GoalInfo`, `GoalPhase` |
-| `miniapp` | `miniapp()` | `MiniappService`, `MiniappScan`, `MiniappEntry`, `MiniappRun` |
 | `mcp` | `mcp()` | `McpService`, `McpServer`, `McpTool`, `McpProbe`, `McpCallResult`, `McpStructuredCallResult` |
 | `ui` | `ui()` | `UiService`, `UiConfirmRequest`, `UiPromptRequest`, `UiChooseRequest`, `UiDatePickRequest`, `UiTimePickRequest`, `UiFilePickRequest`, `UiImagePickRequest`, `PluginPickedFile` |
 | `app` | `app()` | `AppInfoService`, `AppInfo` |

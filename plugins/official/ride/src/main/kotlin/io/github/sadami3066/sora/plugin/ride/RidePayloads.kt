@@ -96,10 +96,9 @@ internal data class RideEstimate(
 
 internal data class RideLink(
     val appLink: String?,
-    val miniprogramLink: String?,
 ) {
     val isEmpty: Boolean
-        get() = appLink.isNullOrBlank() && miniprogramLink.isNullOrBlank()
+        get() = appLink.isNullOrBlank()
 }
 
 internal data class RideOrder(
@@ -373,12 +372,6 @@ internal fun parseRideLink(root: JsonObject?): RideLink {
     val source = root?.let { unwrapRidePayload(it) }
     return RideLink(
         appLink = source?.stringValue("appLink", "app_link", "deeplink"),
-        miniprogramLink = source?.stringValue(
-            "miniprogramLink",
-            "miniprogram_link",
-            "miniProgramLink",
-            "mpLink",
-        ),
     )
 }
 

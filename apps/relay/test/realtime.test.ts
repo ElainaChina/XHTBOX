@@ -1069,7 +1069,6 @@ describe('realtime hub', () => {
           plugins: ['mail'],
           mcpServers: ['calendar'],
           screenTools: true,
-          miniappTools: false,
           memoryScope: 'PERSONAL',
           memoryDispatch: true,
         },

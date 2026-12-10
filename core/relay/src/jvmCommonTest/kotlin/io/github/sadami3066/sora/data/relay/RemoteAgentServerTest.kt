@@ -1035,7 +1035,6 @@ class RemoteAgentServerTest {
                             put("plugins", kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive("p1")) })
                             put("mcpServers", kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive("github")) })
                             put("screenTools", true)
-                            put("miniappTools", true)
                             put("memoryScope", "WORK_ONLY")
                             put("memoryDispatch", true)
                         },
@@ -1049,7 +1048,6 @@ class RemoteAgentServerTest {
         assertEquals(setOf("p1"), stored.plugins)
         assertEquals(setOf("github"), stored.mcpServers)
         assertEquals(true, stored.screenTools)
-        assertEquals(true, stored.miniappTools)
         assertEquals(MemoryAccessScope.WORK_ONLY, stored.memoryScope)
         assertEquals(true, stored.memoryDispatch)
         assertEquals("capabilities_changed", syncEvents.last().kind)
@@ -1286,7 +1284,6 @@ class RemoteAgentServerTest {
                         buildJsonObject {
                             put("allCapabilities", true)
                             put("screenTools", true)
-                            put("miniappTools", false)
                         },
                     )
                 },

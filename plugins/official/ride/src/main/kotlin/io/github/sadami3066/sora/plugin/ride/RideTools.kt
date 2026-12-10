@@ -131,7 +131,7 @@ internal fun rideTools(host: PluginHost, toolState: RideToolState = RideToolStat
         name = "ride_app_link",
         label = host.t("打开滴滴", "Open Didi"),
         description = host.t(
-            "生成打开滴滴 App 或小程序完成发单的链接。参数 from_lng/from_lat/to_lng/to_lat，可选 product_category。不会自动下单。",
+            "生成打开滴滴 App 完成发单的链接。参数 from_lng/from_lat/to_lng/to_lat，可选 product_category。不会自动下单。",
             "Create a Didi app or mini program link to finish booking. Parameters: from_lng/from_lat/to_lng/to_lat, optional product_category. Never books automatically.",
         ),
         parameters = buildJsonObject {

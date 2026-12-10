@@ -52,7 +52,6 @@
     </string-array>
     <string-array name="super_starter_prompts">
         <item>拉团队分头开干，最后汇总给我：</item>
-        <item>按我的想法做一个可交互小程序：</item>
         <item>深挖这个议题，出一份可落地的研报：</item>
         <item>把这个复杂目标拆解成可执行路线：</item>
         <item>结合我的日程和记忆，帮我排一下优先级：</item>
@@ -83,7 +82,6 @@
     <string name="super_team_cap_plugins">%1$d 插件</string>
     <string name="super_team_cap_mcp">%1$d 连接器</string>
     <string name="super_team_cap_screen">屏幕</string>
-    <string name="super_team_cap_miniapp">小程序</string>
     <string name="super_team_cap_browser">浏览器</string>
     <string name="super_team_empty">暂无可加入的 Bot</string>
     <string name="super_worker_monitor_title">任务对话</string>
@@ -133,7 +131,6 @@
     <string name="super_settings_seconds_int">%1$d 秒</string>
     <string name="super_settings_chars_count">%1$d 字</string>
     <string name="super_worker_failed_fallback">任务未能完成</string>
-    <string name="super_miniapp_create_prompt">帮我创建一个新的小程序：</string>
     <string name="memory_source_worker_removed">这条记忆来自的后台任务已移除</string>
     <string name="super_host_section_title">Orch 主设备</string>
     <string name="super_host_row_title">当前主设备</string>

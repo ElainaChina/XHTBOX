@@ -631,8 +631,7 @@ class RelayLive(
         val policy = if (workspace.isHome) stored.copy(allCapabilities = true) else stored
         val enabledSkills = policy.enabledSkills(inventory.skills.toSet())
             .filterNot { skill ->
-                (skill == BundledSkillNames.SCREEN_OPS_SKILL && (!policy.screenTools || !inventory.screenToolsReady)) ||
-                    (skill == BundledSkillNames.MINIAPP_SKILL && !policy.miniappTools)
+                skill == BundledSkillNames.SCREEN_OPS_SKILL && (!policy.screenTools || !inventory.screenToolsReady)
             }
             .sorted()
         val installedPluginIds = inventory.plugins.mapTo(mutableSetOf()) { it.id }
@@ -647,7 +646,6 @@ class RelayLive(
             plugins = enabledPlugins,
             mcpServers = enabledMcp,
             screenTools = inventory.screenToolsSupported && policy.screenTools && inventory.screenToolsReady,
-            miniappTools = inventory.miniappToolsSupported && policy.miniappTools,
             browserTools = inventory.browserToolsSupported && inventory.browserToolsReady &&
                 policy.effectiveBrowserTools(defaultEnabled = true),
             memoryScope = policy.effectiveMemoryScope().wire,

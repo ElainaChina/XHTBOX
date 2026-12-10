@@ -1,7 +1,6 @@
 <resources>
     <string name="drawer_new_chat">新对话</string>
     <string name="drawer_nav_features">功能</string>
-    <string name="drawer_nav_miniapp">小程序</string>
     <string name="drawer_nav_skills">技能</string>
     <string name="drawer_nav_mcp">连接器</string>
     <string name="drawer_nav_plugins">插件</string>
@@ -106,7 +105,6 @@
     <string name="bot_base_tool_system_shell_title">系统级命令</string>
     <string name="bot_base_tool_system_shell_desc">使用已授权的高级权限执行系统操作</string>
     <string name="bot_tools_screen">屏幕工具</string>
-    <string name="bot_tools_miniapp">小程序工具</string>
     <string name="bot_tools_browser">浏览器操控</string>
     <string name="bot_tools_browser_not_ready">需在桌面端开启并运行内置浏览器后生效</string>
     <string name="bot_tools_screen_permission">需要在“系统访问”中开启更高级别的控制权限</string>

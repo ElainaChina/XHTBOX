@@ -163,10 +163,9 @@ class RidePayloadsTest {
     @Test
     fun parsesRideLinksAndDetectsEmpty() {
         val link = parseRideLink(
-            objectOf("""{"appLink":"https://didi/app","miniprogramLink":"https://didi/mp"}"""),
+            objectOf("""{"appLink":"https://didi/app"}"""),
         )
         assertEquals("https://didi/app", link.appLink)
-        assertEquals("https://didi/mp", link.miniprogramLink)
         assertFalse(link.isEmpty)
 
         assertTrue(parseRideLink(JsonObject(emptyMap())).isEmpty)

@@ -296,7 +296,7 @@ class LocalControlServer(
                         installRemoteDeviceRoutes(controller)
                         installWorkspaceFileRoutes(controller)
                         installWorktreeAndCheckpointRoutes(controller)
-                        installTerminalAndMiniappRoutes(controller, activeScope)
+                        installTerminalRoutes(controller, activeScope)
                         installSessionRoutes(controller, sseTickets)
                         installMemoryRoutes(controller)
                         installProviderExtensionRoutes(controller, activeScope)

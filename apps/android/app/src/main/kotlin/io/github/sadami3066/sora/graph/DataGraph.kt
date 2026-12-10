@@ -49,7 +49,6 @@ import io.github.sadami3066.sora.runtime.SessionCatalog
 import io.github.sadami3066.sora.runtime.SessionMetaStore
 import io.github.sadami3066.sora.runtime.SkillCatalog
 import io.github.sadami3066.sora.runtime.TimerStore
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.WorkspaceStore
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -131,7 +130,6 @@ internal class DataGraph(private val deps: DataGraphDeps) {
         activeDir = File(agentDir, "skills"),
     )
     val timerStore = TimerStore(TimerStore.prepareDataDirectory(deps.appContext.filesDir))
-    val miniappStore = MiniappStore(File(deps.appContext.filesDir, "miniapp"))
     val skillCatalog = SkillCatalog(agentDir)
     val pluginStrings = AndroidPluginStrings(deps.uiContext)
     val pluginBus = PluginBusImpl()

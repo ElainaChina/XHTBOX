@@ -81,7 +81,7 @@ class PiSessionEngineScopeTest {
                 file = null,
                 config = null,
                 shellEnabled = false,
-                toolsFilter = { tool -> miniappAgentToolVisible(tool.name) },
+                toolsFilter = { tool -> tool.name in setOf("read", "write", "edit") },
                 mcpEnabled = false,
             )
             try {
@@ -119,7 +119,7 @@ class PiSessionEngineScopeTest {
         try {
             assertEquals(
                 listOf("edit", "read", "write"),
-                buildMiniappAgentTools(engine.availableTools()).map { it.name },
+                engine.availableTools().map { it.name }.sorted(),
             )
             File(workspace, "notes.txt").writeText("hello scope\n")
             File(workspace, "draft").mkdirs()

@@ -395,7 +395,6 @@ class RelayEventMapperTest {
             plugins = listOf("Mail", "Calendar"),
             mcpServers = listOf("github"),
             screenTools = true,
-            miniappTools = false,
             memoryScope = "WORK_ONLY",
             memoryDispatch = true,
         )

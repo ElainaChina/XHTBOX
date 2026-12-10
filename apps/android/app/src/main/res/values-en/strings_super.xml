@@ -52,7 +52,6 @@
     </string-array>
     <string-array name="super_starter_prompts">
         <item>Dispatch the team in parallel and bring me one brief: </item>
-        <item>Design and build an interactive miniapp for: </item>
         <item>Deep-research this topic and compile an actionable brief: </item>
         <item>Break this ambitious goal into an execution roadmap: </item>
         <item>Use my schedule and memory to prioritize: </item>
@@ -83,7 +82,6 @@
     <string name="super_team_cap_plugins">%1$d plugins</string>
     <string name="super_team_cap_mcp">%1$d connectors</string>
     <string name="super_team_cap_screen">Screen</string>
-    <string name="super_team_cap_miniapp">Miniapps</string>
     <string name="super_team_cap_browser">Browser</string>
     <string name="super_team_empty">No Bots available to add</string>
     <string name="super_worker_monitor_title">Task conversation</string>
@@ -133,7 +131,6 @@
     <string name="super_settings_seconds_int">%1$d s</string>
     <string name="super_settings_chars_count">%1$d chars</string>
     <string name="super_worker_failed_fallback">Task failed</string>
-    <string name="super_miniapp_create_prompt">Create a new miniapp for me: </string>
     <string name="memory_source_worker_removed">The background task this memory came from has been removed</string>
     <string name="super_host_section_title">Orch host device</string>
     <string name="super_host_row_title">Active host</string>

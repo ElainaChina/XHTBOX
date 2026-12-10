@@ -62,8 +62,6 @@ public interface PluginHost {
 
     public fun goals(): GoalService
 
-    public fun miniapp(): MiniappService
-
     public fun mcp(): McpService
 
     public fun ui(): UiService

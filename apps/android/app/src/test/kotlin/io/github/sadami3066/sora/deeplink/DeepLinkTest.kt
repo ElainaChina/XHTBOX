@@ -24,7 +24,6 @@ class DeepLinkTest {
             "sora://mcp" to AppDestination.Mcp,
             "sora://skills" to AppDestination.Skills,
             "sora://timers" to AppDestination.Timers,
-            "sora://miniapp" to AppDestination.Miniapp,
         )
         pages.forEach { (raw, destination) ->
             assertEquals(raw, DeepLink.Page(destination), DeepLink.parse(raw))
@@ -36,10 +35,6 @@ class DeepLinkTest {
         assertEquals(
             DeepLink.Page(AppDestination.PluginPage("io.github.sadami3066.sora.sdk.foo", "home")),
             DeepLink.parse("sora://plugins/io.github.sadami3066.sora.sdk.foo/home"),
-        )
-        assertEquals(
-            DeepLink.Page(AppDestination.MiniappDetail("abc_def-123")),
-            DeepLink.parse("sora://miniapp/abc_def-123"),
         )
     }
 
@@ -78,12 +73,6 @@ class DeepLinkTest {
             "sora://plugins/demo/Thread/123",
             "sora://plugins/demo/thread/123?args=not-base64",
         ).forEach { raw -> assertNull(raw, DeepLink.parse(raw)) }
-    }
-
-    @Test
-    fun parsesMiniappIdAtLengthLimit() {
-        val id = "a".repeat(48)
-        assertEquals(DeepLink.Page(AppDestination.MiniappDetail(id)), DeepLink.parse("sora://miniapp/$id"))
     }
 
     @Test
@@ -182,24 +171,12 @@ class DeepLinkTest {
     }
 
     @Test
-    fun rejectsInvalidMiniappIds() {
-        listOf(
-            "sora://miniapp/ABC",
-            "sora://miniapp/-abc",
-            "sora://miniapp/a.b",
-            "sora://miniapp/a%20b",
-            "sora://miniapp/" + "a".repeat(49),
-        ).forEach { raw -> assertNull(raw, DeepLink.parse(raw)) }
-    }
-
-    @Test
     fun rejectsExtraPathSegments() {
         listOf(
             "sora://settings/runtime",
             "sora://mcp/extra",
             "sora://skills/a/b",
             "sora://timers/a",
-            "sora://miniapp/a/b",
         ).forEach { raw -> assertNull(raw, DeepLink.parse(raw)) }
     }
 }

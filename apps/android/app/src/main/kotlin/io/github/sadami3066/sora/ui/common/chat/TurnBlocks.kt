@@ -18,8 +18,6 @@ internal sealed interface AnswerCardSource {
 internal sealed interface HostAnswerCard {
     data class Present(val traceId: Long, val items: List<PresentedItem>) : HostAnswerCard
 
-    data class Miniapp(val traceId: Long, val app: MiniappCardApp) : HostAnswerCard
-
     data class AnsweredQuestion(val toolCallId: String, val record: QuestionRecord) : HostAnswerCard
 }
 
@@ -40,7 +38,6 @@ internal sealed interface TurnBlock {
                 is AnswerCardSource.Custom -> "card-${source.step.id}"
                 is AnswerCardSource.Host -> when (val card = source.card) {
                     is HostAnswerCard.Present -> "present-${card.traceId}"
-                    is HostAnswerCard.Miniapp -> "miniapp-${card.traceId}"
                     is HostAnswerCard.AnsweredQuestion -> "answered-${card.toolCallId}"
                 }
             }
@@ -155,10 +152,6 @@ private fun toolBlock(step: AssistantStep): TurnBlock? {
     if (trace.name == "present") {
         val items = parsePresentedItems(trace) ?: return null
         return TurnBlock.Card(AnswerCardSource.Host(HostAnswerCard.Present(trace.id, items)))
-    }
-    if (trace.name == "miniapp_load" || trace.name == "miniapp_register") {
-        val app = parseRegisteredMiniapp(trace) ?: return null
-        return TurnBlock.Card(AnswerCardSource.Host(HostAnswerCard.Miniapp(trace.id, app)))
     }
     if (trace.name == "ask_user_question" && trace.status == ToolActivityStatus.DONE) {
         val record = parseQuestionRecord(trace) ?: return null

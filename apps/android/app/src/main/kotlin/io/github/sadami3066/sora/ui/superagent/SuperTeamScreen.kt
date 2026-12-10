@@ -262,9 +262,6 @@ private fun TeamBlueprintRow(
         if (blueprint.capabilities.screenTools) {
             add(stringResource(R.string.super_team_cap_screen))
         }
-        if (blueprint.capabilities.miniappTools) {
-            add(stringResource(R.string.super_team_cap_miniapp))
-        }
         if (blueprint.capabilities.browserTools) {
             add(stringResource(R.string.super_team_cap_browser))
         }

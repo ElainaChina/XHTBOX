@@ -19,7 +19,6 @@ sealed interface DeepLink {
 
     companion object {
         private const val SCHEME = "sora"
-        private val MINIAPP_ID_REGEX = Regex("[a-z0-9][a-z0-9_-]{0,47}")
         private val PLUGIN_PATH_REGEX = Regex("^[a-z0-9][a-z0-9/._-]*$")
         private const val MAX_PLUGIN_PATH_LENGTH = 128
 
@@ -35,7 +34,6 @@ sealed interface DeepLink {
                 "skills" -> rootPage(segments, AppDestination.Skills)
                 "timers" -> rootPage(segments, AppDestination.Timers)
                 "plugins" -> pluginPage(segments, uri)
-                "miniapp" -> miniappPage(segments)
                 else -> null
             }
         }
@@ -82,15 +80,6 @@ sealed interface DeepLink {
                 }.getOrNull()
             }
             return null
-        }
-
-        private fun miniappPage(segments: List<String>): DeepLink? = when (segments.size) {
-            0 -> Page(AppDestination.Miniapp)
-            1 -> validId(segments[0])
-                ?.takeIf { it.matches(MINIAPP_ID_REGEX) }
-                ?.let { Page(AppDestination.MiniappDetail(it)) }
-
-            else -> null
         }
 
         private fun rootPage(segments: List<String>, destination: AppDestination): DeepLink? =

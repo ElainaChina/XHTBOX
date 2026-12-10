@@ -41,7 +41,7 @@ flowchart LR
 - **插件工具**——由 `.ddp` 插件的 `contributionsFor(host, session)` 返回。`DIRECT` 工具常驻列表；`DEFERRED` 工具可被搜索但不能直接调用。
 - **MCP 工具**——来自已配置的 MCP 服务，命名为 `mcp__<server>__<tool>`。
 - **延迟工具**——不进入常驻列表的 MCP/插件工具。模型先调用 `tool_search` 查看参数，再用 `tool_execute` 按名执行。
-- **平台工具**——屏幕控制、小程序工具、浏览器工具与记忆派发，由各自的 Bot 设置启用。
+- **平台工具**——屏幕控制、浏览器工具与记忆派发，由各自的 Bot 设置启用。
 
 工具组装位于 `AppTools.kt`（`AppToolContext`、`appTools`）以及宿主/会话装配处，由它们追加内置工具、插件工具、延迟工具与平台工具工厂。
 

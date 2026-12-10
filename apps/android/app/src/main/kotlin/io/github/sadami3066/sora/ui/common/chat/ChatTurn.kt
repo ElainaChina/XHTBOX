@@ -70,7 +70,7 @@ import io.github.sadami3066.sora.runtime.TurnNotice
 import io.github.sadami3066.sora.ui.common.chat.AttachmentCards
 import io.github.sadami3066.sora.ui.common.chat.PluginCustomMessageSlot
 import io.github.sadami3066.sora.ui.common.chat.AskQuestionCard
-import io.github.sadami3066.sora.ui.common.chat.MiniappChatCard
+import io.github.sadami3066.sora.ui.common.chat.HtmlFileView
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -146,7 +146,6 @@ internal fun ChatTurn(
     onAnswerQuestion: (PendingQuestion, List<QuestionAnswer>) -> Unit = { _, _ -> },
     onOpenPresentFile: (String) -> Unit = {},
     onSharePresentFile: (String) -> Unit = {},
-    onOpenMiniapp: (String) -> Unit = {},
     presentedCards: Map<String, PresentedCardRef> = emptyMap(),
     retryAttempt: Int? = null,
     remotePresentContext: RemotePresentContext? = null,
@@ -227,7 +226,6 @@ internal fun ChatTurn(
             onAnswerQuestion = onAnswerQuestion,
             onOpenPresentFile = onOpenPresentFile,
             onSharePresentFile = onSharePresentFile,
-            onOpenMiniapp = onOpenMiniapp,
             presentedCards = presentedCards,
             retryAttempt = retryAttempt,
             remotePresentContext = remotePresentContext,
@@ -935,7 +933,6 @@ private fun AssistantTurn(
     onAnswerQuestion: (PendingQuestion, List<QuestionAnswer>) -> Unit,
     onOpenPresentFile: (String) -> Unit,
     onSharePresentFile: (String) -> Unit,
-    onOpenMiniapp: (String) -> Unit,
     presentedCards: Map<String, PresentedCardRef>,
     retryAttempt: Int?,
     remotePresentContext: RemotePresentContext?,
@@ -987,7 +984,6 @@ private fun AssistantTurn(
                                 attachmentRoot = attachmentRoot,
                                 onOpenPresentFile = onOpenPresentFile,
                                 onSharePresentFile = onSharePresentFile,
-                                onOpenMiniapp = onOpenMiniapp,
                                 resolvePresentedCard = { id -> presentedCards[id] },
                                 remotePresentContext = remotePresentContext,
                             )
@@ -1094,7 +1090,6 @@ private fun AnswerCardBlock(
     attachmentRoot: File,
     onOpenPresentFile: (String) -> Unit,
     onSharePresentFile: (String) -> Unit,
-    onOpenMiniapp: (String) -> Unit,
     resolvePresentedCard: (String) -> PresentedCardRef?,
     remotePresentContext: RemotePresentContext?,
 ) {
@@ -1106,12 +1101,9 @@ private fun AnswerCardBlock(
                 attachmentRoot = attachmentRoot,
                 onOpenFile = onOpenPresentFile,
                 onShareFile = onSharePresentFile,
-                onOpenMiniapp = onOpenMiniapp,
                 resolveCard = resolvePresentedCard,
                 remoteContext = remotePresentContext,
             )
-
-            is HostAnswerCard.Miniapp -> MiniappChatCard(app = card.app, onOpen = onOpenMiniapp)
 
             is HostAnswerCard.AnsweredQuestion -> AnsweredAskCard(
                 record = card.record,

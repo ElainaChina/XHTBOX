@@ -249,7 +249,6 @@ private fun moduleLabel(module: LogEvent.Module): String = when (module) {
     LogEvent.Module.PVD -> "服务商"
     LogEvent.Module.NET -> "网络"
     LogEvent.Module.PLG -> "插件"
-    LogEvent.Module.MIA -> "小程序"
     LogEvent.Module.STO -> "存储"
     LogEvent.Module.UPD -> "更新"
     LogEvent.Module.MKT -> "市场"

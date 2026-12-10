@@ -49,7 +49,7 @@ class DesktopPromptToolsTest {
                 soraLsTool(FileSystem.SYSTEM, supportsRootAccess = false),
                 soraGrepTool(FileSystem.SYSTEM, supportsRootAccess = false),
                 soraFindTool(FileSystem.SYSTEM, supportsRootAccess = false),
-                presentTool(miniappLookup = null, session = { null }, cardExists = { false }),
+                presentTool(session = { null }, cardExists = { false }),
                 workerOrchestrationTool(dummyGateway),
             ) + timerTools(timerService, SessionBinding(), hasCalendarTool = false)
 

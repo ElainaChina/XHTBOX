@@ -96,7 +96,6 @@ data class BotCapabilitiesSummary(
     val plugins: List<String> = emptyList(),
     val mcpServers: List<String> = emptyList(),
     val screenTools: Boolean = false,
-    val miniappTools: Boolean = false,
     val browserTools: Boolean = false,
     val memoryDispatch: Boolean = false,
     val memoryScope: MemoryAccessScope = MemoryAccessScope.PERSONAL,

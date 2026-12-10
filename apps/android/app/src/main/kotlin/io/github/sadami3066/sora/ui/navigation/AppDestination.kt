@@ -165,16 +165,6 @@ sealed interface AppDestination {
         override val depth: Int = 1
     }
 
-    data object Miniapp : AppDestination {
-        override val routeKey: String = "miniapp"
-        override val depth: Int = 1
-    }
-
-    data class MiniappDetail(val id: String) : AppDestination {
-        override val routeKey: String = "miniapp/$id"
-        override val depth: Int = 2
-    }
-
     data class PluginPage(
         val pluginId: String,
         val pageId: String,
@@ -217,12 +207,10 @@ sealed interface AppDestination {
         private const val CUSTOM_PROVIDER_PREFIX = "providers/custom/"
         private const val CUSTOM_PROVIDER_NEW_ROUTE = "providers/custom"
         private const val PLUGIN_DETAIL_PREFIX = "plugins/"
-        private const val MINIAPP_DETAIL_PREFIX = "miniapp/"
         private const val WORKSPACE_SETTINGS_PREFIX = "workspaces/"
         private const val WORKSPACE_SETTINGS_SUFFIX = "/settings"
         private const val PLUGIN_PAGE_MARKER = "/page/"
         private const val PLUGIN_ARGUMENTS_QUERY = "?args="
-        private val MINIAPP_ID_REGEX = Regex("[a-z0-9][a-z0-9_-]{0,47}")
 
         fun encodeRoutePath(path: String): String =
             Base64.getUrlEncoder().withoutPadding().encodeToString(path.toByteArray(Charsets.UTF_8))
@@ -270,12 +258,6 @@ sealed interface AppDestination {
             routeKey == SuperTeam.routeKey -> SuperTeam
             routeKey.startsWith(WORKER_MONITOR_PREFIX) ->
                 decodeRoutePath(routeKey.removePrefix(WORKER_MONITOR_PREFIX))?.let(::WorkerMonitor)
-
-            routeKey == Miniapp.routeKey -> Miniapp
-            routeKey.startsWith(MINIAPP_DETAIL_PREFIX) -> {
-                val id = routeKey.removePrefix(MINIAPP_DETAIL_PREFIX)
-                MiniappDetail(id).takeIf { id.matches(MINIAPP_ID_REGEX) }
-            }
 
             routeKey.startsWith(PLUGIN_DETAIL_PREFIX) && PLUGIN_PAGE_MARKER in routeKey -> {
                 val encodedArguments = routeKey.substringAfter(PLUGIN_ARGUMENTS_QUERY, "")

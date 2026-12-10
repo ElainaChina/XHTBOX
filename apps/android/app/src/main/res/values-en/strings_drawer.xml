@@ -1,7 +1,6 @@
 <resources>
     <string name="drawer_new_chat">New chat</string>
     <string name="drawer_nav_features">Features</string>
-    <string name="drawer_nav_miniapp">Miniapp</string>
     <string name="drawer_nav_skills">Skills</string>
     <string name="drawer_nav_mcp">MCP</string>
     <string name="drawer_nav_plugins">Plugins</string>
@@ -106,7 +105,6 @@
     <string name="bot_base_tool_system_shell_title">System-level commands</string>
     <string name="bot_base_tool_system_shell_desc">Run commands with granted elevated system access</string>
     <string name="bot_tools_screen">Screen tools</string>
-    <string name="bot_tools_miniapp">Mini app tools</string>
     <string name="bot_tools_browser">Browser control</string>
     <string name="bot_tools_browser_not_ready">Enable and open the desktop built-in browser to take effect</string>
     <string name="bot_tools_screen_permission">Requires higher-level control in System Access</string>

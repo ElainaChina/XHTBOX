@@ -28,7 +28,6 @@ private fun capabilityLabelRes(capability: PluginCapability): Int = when (capabi
     PluginCapability.JOBS -> R.string.plugins_capability_jobs
     PluginCapability.TIMERS -> R.string.plugins_capability_timers
     PluginCapability.GOALS -> R.string.plugins_capability_goals
-    PluginCapability.MINIAPP -> R.string.plugins_capability_miniapp
     PluginCapability.MCP -> R.string.plugins_capability_mcp
     PluginCapability.UI -> R.string.plugins_capability_ui
     PluginCapability.APP -> R.string.plugins_capability_app

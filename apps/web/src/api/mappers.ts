@@ -342,7 +342,7 @@ export function parsePresentedItemsFromOutput(output?: string | null): Presented
   try {
     const parsed = JSON.parse(output) as { items?: unknown };
     if (!parsed || !Array.isArray(parsed.items)) return null;
-    const validTypes = new Set(["file", "image", "video", "html", "miniapp", "card"]);
+    const validTypes = new Set(["file", "image", "video", "html", "card"]);
     const items: PresentedItem[] = [];
     for (const raw of parsed.items) {
       if (!raw || typeof raw !== "object") continue;

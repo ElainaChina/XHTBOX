@@ -103,7 +103,6 @@ A plain string is also accepted and becomes `default` only. At runtime plugins r
 | `jobs` | `host.jobs()` | Background job start, read, kill |
 | `timers` | `host.timers()` | One-shot and cron reminders |
 | `goals` | `host.goals()` | Goal create, edit, pause, resume, complete |
-| `miniapp` | `host.miniapp()` | Mini-app scan, load, create, edit, run, delete |
 | `mcp` | `host.mcp()` | MCP server probing, tool listing, tool calls |
 | `ui` | `host.ui()` | Open URLs, sharing, pages, pickers, dialogs, Snackbar, theme state |
 | `app` | `host.app()` | Read-only app and device metadata |

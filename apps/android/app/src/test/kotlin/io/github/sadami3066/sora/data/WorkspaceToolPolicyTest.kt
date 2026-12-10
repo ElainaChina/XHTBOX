@@ -20,7 +20,6 @@ class WorkspaceToolPolicyTest {
         assertTrue(policy.enabledPlugins(installed).isEmpty())
         assertTrue(policy.enabledMcpServers(installed).isEmpty())
         assertFalse(policy.screenTools)
-        assertFalse(policy.miniappTools)
         assertEquals(MemoryAccessScope.PERSONAL, policy.effectiveMemoryScope())
         assertFalse(policy.effectiveMemoryDispatch())
         assertTrue(policy.effectiveMemoryDispatch(isHome = true))
@@ -56,7 +55,6 @@ class WorkspaceToolPolicyTest {
     fun toolSwitchesAndMemorySettingsMakePolicyNonEmpty() {
         assertTrue(WorkspaceToolPolicy().isEmpty)
         assertFalse(WorkspaceToolPolicy(screenTools = true).isEmpty)
-        assertFalse(WorkspaceToolPolicy(miniappTools = true).isEmpty)
         assertFalse(WorkspaceToolPolicy(memoryScope = MemoryAccessScope.WORK_ONLY).isEmpty)
         assertFalse(WorkspaceToolPolicy(memoryDispatch = true).isEmpty)
     }

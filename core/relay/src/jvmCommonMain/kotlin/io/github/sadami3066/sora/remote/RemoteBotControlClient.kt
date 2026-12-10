@@ -89,7 +89,6 @@ data class RemoteBotCapabilitiesSnapshot(
     val mcpServers: List<String> = emptyList(),
     val screenToolsSupported: Boolean = false,
     val screenToolsReady: Boolean = false,
-    val miniappToolsSupported: Boolean = false,
     val browserToolsSupported: Boolean = false,
     val browserToolsReady: Boolean = false,
     val availableBaseTools: List<io.github.sadami3066.sora.runtime.BaseToolDescriptor> = emptyList(),
@@ -377,7 +376,6 @@ class RemoteBotControlClient(
                     put("plugins", buildJsonArray { policy.plugins.sorted().forEach { add(JsonPrimitive(it)) } })
                     put("mcpServers", buildJsonArray { policy.mcpServers.sorted().forEach { add(JsonPrimitive(it)) } })
                     put("screenTools", policy.screenTools)
-                    put("miniappTools", policy.miniappTools)
                     policy.browserTools?.let { put("browserTools", it) }
                     policy.memoryScope?.let { put("memoryScope", it.wire) }
                     policy.memoryDispatch?.let { put("memoryDispatch", it) }
@@ -418,7 +416,6 @@ class RemoteBotControlClient(
             plugins = parseStringSet(policyObj["plugins"]),
             mcpServers = parseStringSet(policyObj["mcpServers"]),
             screenTools = policyObj.bool("screenTools") ?: false,
-            miniappTools = policyObj.bool("miniappTools") ?: false,
             browserTools = policyObj.bool("browserTools"),
             memoryScope = policyObj.str("memoryScope")?.let(::parseMemoryScopeStrict),
             memoryDispatch = policyObj.bool("memoryDispatch"),
@@ -465,7 +462,6 @@ class RemoteBotControlClient(
             mcpServers = parseStringList(availableObj["mcpServers"]),
             screenToolsSupported = availableObj.bool("screenToolsSupported") ?: legacyAndroidFallback,
             screenToolsReady = availableObj.bool("screenToolsReady") ?: false,
-            miniappToolsSupported = availableObj.bool("miniappToolsSupported") ?: legacyAndroidFallback,
             browserToolsSupported = browserSupported,
             browserToolsReady = availableObj.bool("browserToolsReady") ?: false,
             availableBaseTools = parsedBaseTools,

@@ -630,7 +630,6 @@ export const zhCN = {
   "bot.baseTool.system_shell.desc": "使用已授权的高级权限执行系统操作",
   "bot.toolsScreen": "屏幕工具",
   "bot.toolsScreenPermission": "需要在手机端「系统访问」中开启更高级别的控制权限",
-  "bot.toolsMiniapp": "小程序工具",
   "bot.toolsBrowser": "浏览器操控",
   "bot.toolsBrowserNotReady": "需在桌面端开启并运行内置浏览器后生效",
 

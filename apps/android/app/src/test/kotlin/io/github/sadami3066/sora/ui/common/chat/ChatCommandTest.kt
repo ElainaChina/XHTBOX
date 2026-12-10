@@ -81,24 +81,24 @@ class ChatCommandTest {
     }
 
     @Test
-    fun miniappIsLoadedThroughSkillNamespace() {
-        assertEquals(ParsedCommand.Skill("miniapp", ""), parseChatCommand("/skill:miniapp"))
+    fun notesIsLoadedThroughSkillNamespace() {
+        assertEquals(ParsedCommand.Skill("notes", ""), parseChatCommand("/skill:notes"))
         assertEquals(
-            ParsedCommand.Skill("miniapp", "build a todo app"),
-            parseChatCommand("/skill:miniapp build a todo app"),
+            ParsedCommand.Skill("notes", "build a todo app"),
+            parseChatCommand("/skill:notes build a todo app"),
         )
-        assertEquals(ParsedCommand.Unknown("miniapp-skill"), parseChatCommand("/miniapp-skill build"))
+        assertEquals(ParsedCommand.Unknown("notes-skill"), parseChatCommand("/notes-skill build"))
     }
 
     @Test
     fun extractsSkillMentionsFromAnyPosition() {
         assertEquals(
-            SkillMentions(listOf("miniapp"), "使用一下这个skill"),
-            extractSkillMentions("使用一下这个skill /skill:miniapp"),
+            SkillMentions(listOf("notes"), "使用一下这个skill"),
+            extractSkillMentions("使用一下这个skill /skill:notes"),
         )
         assertEquals(
-            SkillMentions(listOf("miniapp"), "用这个做"),
-            extractSkillMentions("/skill:miniapp 用这个做"),
+            SkillMentions(listOf("notes"), "用这个做"),
+            extractSkillMentions("/skill:notes 用这个做"),
         )
         assertEquals(
             SkillMentions(listOf("pdf-tools"), "看一下"),
@@ -109,30 +109,30 @@ class ChatCommandTest {
     @Test
     fun extractsMultipleSkillMentionsAndDeduplicates() {
         assertEquals(
-            SkillMentions(listOf("miniapp", "pdf-tools"), "先做 再导出"),
-            extractSkillMentions("/skill:miniapp 先做 /skill:pdf-tools 再导出"),
+            SkillMentions(listOf("notes", "pdf-tools"), "先做 再导出"),
+            extractSkillMentions("/skill:notes 先做 /skill:pdf-tools 再导出"),
         )
         assertEquals(
-            SkillMentions(listOf("miniapp"), "两次"),
-            extractSkillMentions("/skill:miniapp 两次 /skill:miniapp"),
+            SkillMentions(listOf("notes"), "两次"),
+            extractSkillMentions("/skill:notes 两次 /skill:notes"),
         )
     }
 
     @Test
     fun ignoresSkillMentionsThatAreNotStandaloneTokens() {
-        assertEquals(null, extractSkillMentions("x/skill:miniapp"))
-        assertEquals(null, extractSkillMentions("/skill:Miniapp"))
+        assertEquals(null, extractSkillMentions("x/skill:notes"))
+        assertEquals(null, extractSkillMentions("/skill:Notes"))
         assertEquals(null, extractSkillMentions("/skill:"))
         assertEquals(null, extractSkillMentions("plain"))
     }
 
     @Test
     fun ignoresSkillMentionsInsideCode() {
-        assertEquals(null, extractSkillMentions("`/skill:miniapp`"))
-        assertEquals(null, extractSkillMentions("```\n/skill:miniapp\n```"))
+        assertEquals(null, extractSkillMentions("`/skill:notes`"))
+        assertEquals(null, extractSkillMentions("```\n/skill:notes\n```"))
         assertEquals(
-            SkillMentions(listOf("miniapp"), "```\n/skill:miniapp\n```\n看代码"),
-            extractSkillMentions("```\n/skill:miniapp\n```\n看代码 /skill:miniapp"),
+            SkillMentions(listOf("notes"), "```\n/skill:notes\n```\n看代码"),
+            extractSkillMentions("```\n/skill:notes\n```\n看代码 /skill:notes"),
         )
     }
 

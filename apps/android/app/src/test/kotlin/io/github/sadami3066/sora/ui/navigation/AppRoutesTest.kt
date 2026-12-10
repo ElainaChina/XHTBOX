@@ -28,22 +28,19 @@ class AppRoutesTest {
         AppDestination.Timers,
         AppDestination.Plugins,
         AppDestination.Relay,
-        AppDestination.Miniapp,
-        AppDestination.MiniappDetail("demo-miniapp"),
         AppDestination.PluginPage("demo-plugin", "home"),
         AppDestination.WorkspaceSettings("workspace-1"),
         AppDestination.SuperTeam,
         AppDestination.WorkerMonitor("wrk-1"),
     )
     private val detailDestinations = allDestinations.filter {
-        it is AppDestination.PluginPage ||
-            it is AppDestination.MiniappDetail
+        it is AppDestination.PluginPage
     }
     private val rootDestinations = allDestinations - detailDestinations.toSet()
 
     @Test
     fun allRoutesRoundTripThroughRouteKey() {
-        assertEquals(26, allDestinations.size)
+        assertEquals(24, allDestinations.size)
         allDestinations.forEach { assertEquals(it, AppDestination.fromRouteKey(it.routeKey)) }
     }
 
@@ -67,7 +64,6 @@ class AppRoutesTest {
     @Test
     fun detailRoutesDeclareParentRouteKey() {
         assertEquals("plugins", routeSpec(AppDestination.PluginPage("demo-plugin", "home")).parentRouteKey)
-        assertEquals("miniapp", routeSpec(AppDestination.MiniappDetail("demo-miniapp")).parentRouteKey)
     }
 
     @Test
@@ -80,14 +76,6 @@ class AppRoutesTest {
         assertEquals(
             listOf(AppDestination.Plugins, AppDestination.PluginPage("demo-plugin", "home")),
             deepLinkStack(AppDestination.PluginPage("demo-plugin", "home")),
-        )
-    }
-
-    @Test
-    fun miniappDetailDeepLinkAddsMiniappParent() {
-        assertEquals(
-            listOf(AppDestination.Miniapp, AppDestination.MiniappDetail("demo-miniapp")),
-            deepLinkStack(AppDestination.MiniappDetail("demo-miniapp")),
         )
     }
 

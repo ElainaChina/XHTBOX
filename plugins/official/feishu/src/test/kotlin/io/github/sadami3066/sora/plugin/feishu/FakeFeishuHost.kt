@@ -24,7 +24,6 @@ import io.github.sadami3066.sora.plugin.api.LocationService
 import io.github.sadami3066.sora.plugin.api.LogService
 import io.github.sadami3066.sora.plugin.api.McpService
 import io.github.sadami3066.sora.plugin.api.MediaService
-import io.github.sadami3066.sora.plugin.api.MiniappService
 import io.github.sadami3066.sora.plugin.api.NetworkService
 import io.github.sadami3066.sora.plugin.api.NotificationService
 import io.github.sadami3066.sora.plugin.api.PackageService
@@ -100,7 +99,6 @@ internal class FakeFeishuHost(
     override fun jobs(): JobService = unavailable("jobs")
     override fun timers(): TimerService = unavailable("timers")
     override fun goals(): GoalService = unavailable("goals")
-    override fun miniapp(): MiniappService = unavailable("miniapp")
     override fun mcp(): McpService = unavailable("mcp")
     override fun ui(): UiService = unavailable("ui")
     override fun app(): AppInfoService = unavailable("app")

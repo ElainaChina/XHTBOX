@@ -27,7 +27,7 @@ import io.github.sadami3066.sora.runtime.JobSnapshot
 import io.github.sadami3066.sora.runtime.JobStatus
 import io.github.sadami3066.sora.runtime.MemoryAccessScope
 import io.github.sadami3066.sora.runtime.MemoryModelMode
-import io.github.sadami3066.sora.runtime.MiniappAgentService
+import io.github.sadami3066.sora.runtime.MessageStatus
 import io.github.sadami3066.sora.remote.RemoteSessionEngine
 import io.github.sadami3066.sora.remote.RemoteSessionRegistry
 import io.github.sadami3066.sora.runtime.PiSessionEngine
@@ -61,9 +61,6 @@ import io.github.sadami3066.sora.runtime.SessionBinding
 import io.github.sadami3066.sora.runtime.StorageMountInfo
 import io.github.sadami3066.sora.runtime.goalTools
 import io.github.sadami3066.sora.runtime.jobTools
-import io.github.sadami3066.sora.runtime.miniappDataTool
-import io.github.sadami3066.sora.runtime.miniappLookup
-import io.github.sadami3066.sora.runtime.miniappTools
 import io.github.sadami3066.sora.runtime.presentTool
 import io.github.sadami3066.sora.runtime.systemShellTool
 import io.github.sadami3066.sora.runtime.timerTools
@@ -174,7 +171,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         if (policy.isBaseToolEnabled("present")) {
             add(
                 presentTool(
-                    miniappLookup = miniappLookup(deps.miniappStore),
                     session = { binding.current() },
                     cardExists = { cardId -> binding.hasCardToolResult(cardId) },
                 ),
@@ -209,10 +205,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         }
         if (policy.isBaseToolEnabled("timer")) {
             addAll(timerTools(deps.timerService(), binding, hasCalendarTool = policy.isBaseToolEnabled("calendar")))
-        }
-        if (policy.miniappTools) {
-            addAll(miniappTools(deps.miniappStore, binding.supportsChatDelivery))
-            add(miniappDataTool(deps.miniappStore))
         }
         addAll(
             memoryTools(
@@ -308,9 +300,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         val excludedBundledSkills = buildSet {
             if (!policy.screenTools || !deps.hostEnvironment.current().capabilities.hasScreenControl) {
                 add(BundledSkills.SCREEN_OPS_SKILL)
-            }
-            if (!policy.miniappTools) {
-                add(BundledSkills.MINIAPP_SKILL)
             }
         }
         val mcp = installedMcpServers()
@@ -421,34 +410,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
             compactionSettingsProvider = {
                 CompactionSettings(enabled = true, triggerRatio = compactionTriggerPercent / 100.0)
             },
-        )
-    }
-
-    val miniappAgentService: MiniappAgentService by lazy {
-        MiniappAgentService(
-            providers = deps.providerCatalog,
-            credentials = deps.credentials,
-            transport = deps.httpTransport,
-            agentDir = deps.agentDir,
-            runRoot = File(deps.appContext.filesDir, "agent-runs"),
-            appToolContext = appToolContext,
-            defaultConfig = { deps.modelConfigStore.read() },
-            configuredProviders = deps.configuredProviderIds,
-            personalization = { deps.personalizationStore.read().toRuntime() },
-            pluginPromptBody = { deps.pluginManager().promptBody(homeExcludedPlugins()) },
-            pluginPromptOverrides = { deps.pluginManager().promptOverrides(homeExcludedPlugins()) },
-            excludedSkills = { homeExcludedSkills() },
-            excludedMcpServers = { homeExcludedMcpServers() },
-            sharedStorage = { deps.linuxSettings.isSharedStorageEnabled() && isSharedStorageGranted() },
-            storageMounts = { storageMountInfos() },
-            defaultMaxTurns = { 16 },
-            workspace = deps.homeDir,
-            hostEnvironment = deps.hostEnvironment,
-            shellExecutorFor = { workspace ->
-                runCatching { deps.hostEnvironment.current().bash(workspace.absolutePath) }.getOrNull()
-            },
-            backgroundRunnerFactory = { cwd -> LinuxJobRunner(deps.hostEnvironment, cwd) },
-            hooksFactory = { pluginRuntimeHooks() },
         )
     }
 
@@ -714,7 +675,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                         personalization = { deps.personalizationStore.read().toRuntime() },
                         memoryStore = memoryStore,
                         timerService = deps.timerService,
-                        miniappStore = deps.miniappStore,
                         extraTools = { webTools(webProvider) + arrangeTools(arrangeCalendar) },
                         workerGateway = gateway,
                         cardExists = cardExists,
@@ -980,7 +940,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                         .sorted(),
                     mcpServers = allMcp.filterNot { it in exclusions.mcpServers },
                     screenTools = policy.screenTools && screenCapable,
-                    miniappTools = policy.miniappTools,
                     memoryDispatch = policy.effectiveMemoryDispatch(),
                     memoryScope = policy.effectiveMemoryScope(),
                     disabledBaseTools = policy.disabledBaseTools.sorted(),
@@ -1027,7 +986,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                         if (policy.isBaseToolEnabled("present")) {
                             add(
                                 presentTool(
-                                    miniappLookup = miniappLookup(deps.miniappStore),
                                     session = { binding.current() },
                                     cardExists = { cardId -> binding.hasCardToolResult(cardId) },
                                 ),
@@ -1055,10 +1013,6 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
                         }
                         if (policy.isBaseToolEnabled("job")) {
                             addAll(jobTools(binding, workerJobRegistry))
-                        }
-                        if (policy.miniappTools) {
-                            addAll(miniappTools(deps.miniappStore, supportsChatDelivery = true))
-                            add(miniappDataTool(deps.miniappStore))
                         }
                         addAll(
                             memoryTools(

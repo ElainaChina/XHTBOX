@@ -54,8 +54,6 @@ class AppNavigatorTest {
             AppDestination.SystemAccess,
             AppDestination.Skills,
             AppDestination.Timers,
-            AppDestination.Miniapp,
-            AppDestination.MiniappDetail("study-board"),
             AppDestination.WorkspaceSettings("workspace-1"),
             AppDestination.Files("/data/user/0/io.github.sadami3066.sora/files/home"),
             AppDestination.AndroidSettings,
@@ -64,9 +62,6 @@ class AppNavigatorTest {
             assertEquals(destination, AppDestination.fromRouteKey(destination.routeKey))
         }
         assertEquals(null, AppDestination.fromRouteKey("workspaces//settings"))
-        assertEquals(null, AppDestination.fromRouteKey("miniapp/"))
-        assertEquals(null, AppDestination.fromRouteKey("miniapp/UPPER"))
-        assertEquals(null, AppDestination.fromRouteKey("miniapp/a/b"))
         assertEquals(null, AppDestination.fromRouteKey("files/"))
         assertEquals(null, AppDestination.fromRouteKey("files/!!!"))
     }

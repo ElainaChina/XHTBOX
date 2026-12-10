@@ -80,7 +80,6 @@ class ToolContractDeviceTest {
         var log: File? = null
         val downloaded = File(context.filesDir, "micloud/recordings/contract-${UUID.randomUUID()}.txt")
         downloaded.parentFile!!.mkdirs()
-        val draft = graph.miniappStore.createDraft("Contract ${UUID.randomUUID().toString().take(8)}")
         try {
             assertNull(run(tools.getValue("write"), buildJsonObject { put("path", file.absolutePath); put("content", "contract-marker\n") }).isError)
             val command = run(tools.getValue("bash"), buildJsonObject { put("command", "printf 'from-linux\\n' >> '${file.absolutePath}'; cat '${file.absolutePath}'"); put("description", "Append and read file") })
@@ -89,13 +88,6 @@ class ToolContractDeviceTest {
             downloaded.writeText("neutral-download")
             assertTrue(run(tools.getValue("bash"), buildJsonObject { put("command", "cat '${downloaded.absolutePath}'"); put("description", "Read downloaded file") }).text().contains("neutral-download"))
             assertTrue(run(tools.getValue("read"), args(downloaded)).text().contains("neutral-download"))
-            File(draft.directory, "index.html").writeText("<html><body>neutral-miniapp</body></html>")
-            val loader = io.github.sadami3066.sora.runtime.miniappTools(graph.miniappStore, false).first { it.name == "miniapp_load" }
-            val installed = run(loader, args(draft.directory))
-            assertNull(installed.text(), installed.isError)
-            val installedDirectory = File(Json.parseToJsonElement(installed.text()).jsonObject.getValue("path").jsonPrimitive.content)
-            assertTrue(run(tools.getValue("bash"), buildJsonObject { put("command", "cat '${File(installedDirectory, "index.html").absolutePath}'"); put("description", "Read installed miniapp") }).text().contains("neutral-miniapp"))
-            assertTrue(run(tools.getValue("read"), args(File(installedDirectory, "index.html"))).text().contains("neutral-miniapp"))
 
             assertTrue(run(tools.getValue("read"), args(file)).text().contains("from-linux"))
             val attachment = io.github.sadami3066.sora.data.AttachmentRef(
@@ -106,7 +98,7 @@ class ToolContractDeviceTest {
             val attachmentPath = io.github.sadami3066.sora.data.parseAttachmentBlock(attachmentPrompt).attachments.single().path
             assertEquals(file.absolutePath, attachmentPath)
             assertTrue(run(tools.getValue("read"), args(File(attachmentPath))).text().contains("from-linux"))
-            val delivery = presentTool(null) { io.github.sadami3066.sora.runtime.BoundSession("contract-device", null, graph.homeDir.absolutePath) }
+            val delivery = presentTool(session = { io.github.sadami3066.sora.runtime.BoundSession("contract-device", null, graph.homeDir.absolutePath) })
             val delivered = run(delivery, buildJsonObject { put("items", buildJsonArray { add(buildJsonObject { put("type", "file"); put("path", file.absolutePath) }) }) })
             assertNull(delivered.text(), delivered.isError)
             val missing = run(delivery, buildJsonObject { put("items", buildJsonArray { add(buildJsonObject { put("type", "file"); put("path", file.absolutePath + ".missing") }) }) })
@@ -119,7 +111,7 @@ class ToolContractDeviceTest {
             assertEquals(180013L, log.length())
             assertTrue(run(tools.getValue("read"), buildJsonObject { put("path", log.absolutePath); put("offset", 2); put("limit", 1) }).text().contains("FINAL_ERROR"))
             assertTrue(run(tools.getValue("bash"), buildJsonObject { put("command", "tail -c 32 '${log.absolutePath}'"); put("description", "Read output tail") }).text().contains("FINAL_ERROR"))
-        } finally { file.delete(); log?.delete(); downloaded.delete(); graph.miniappStore.delete(draft.manifest.id); draft.directory.deleteRecursively() }
+        } finally { file.delete(); log?.delete(); downloaded.delete() }
     }
 
     @Test

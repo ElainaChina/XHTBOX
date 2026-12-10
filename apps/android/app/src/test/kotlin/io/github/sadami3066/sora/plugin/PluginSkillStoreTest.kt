@@ -177,20 +177,20 @@ class PluginSkillStoreTest {
     @Test
     fun syncWritesSkillFilesIntoRepoAndActive() = runTest {
         val skill = pluginSkill(
-            id = "sora-miniapp",
+            id = "sora-notes",
             markdown = "# Skill",
             files = listOf(
                 pluginSkillFile("references/api.md", "# API"),
                 pluginSkillFile("examples/01-hello.html", "<html></html>"),
             ),
         )
-        store().sync("miniapp", listOf(skill), emptyList(), active = true)
+        store().sync("notes", listOf(skill), emptyList(), active = true)
 
-        listOf(File(repoDir, "sora-miniapp"), File(activeDir, "sora-miniapp")).forEach { dir ->
+        listOf(File(repoDir, "sora-notes"), File(activeDir, "sora-notes")).forEach { dir ->
             assertEquals("# Skill", File(dir, "SKILL.md").readText())
             assertEquals("# API", File(dir, "references/api.md").readText())
             assertEquals("<html></html>", File(dir, "examples/01-hello.html").readText())
-            assertEquals("miniapp", File(dir, ".sora-plugin").readText())
+            assertEquals("notes", File(dir, ".sora-plugin").readText())
         }
     }
 
@@ -199,7 +199,7 @@ class PluginSkillStoreTest {
         listOf("../escape.md", "/absolute.md", "a//b.md", "a/./b.md", "").forEach { path ->
             val failed = runCatching {
                 store().sync(
-                    "miniapp",
+                    "notes",
                     listOf(pluginSkill("safe", "body", files = listOf(pluginSkillFile(path, "x")))),
                     emptyList(),
                     active = true,
@@ -217,7 +217,7 @@ class PluginSkillStoreTest {
         File(foreign, "old.md").writeText("old")
 
         store().sync(
-            "miniapp",
+            "notes",
             listOf(
                 pluginSkill(
                     id = "claimed",
@@ -231,6 +231,6 @@ class PluginSkillStoreTest {
 
         assertFalse(File(foreign, "old.md").exists())
         assertEquals("# New", File(foreign, "references/new.md").readText())
-        assertEquals("miniapp", File(foreign, ".sora-plugin").readText())
+        assertEquals("notes", File(foreign, ".sora-plugin").readText())
     }
 }

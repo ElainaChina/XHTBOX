@@ -136,7 +136,6 @@ export interface BotCapabilitiesSummary {
   plugins: string[]
   mcpServers: string[]
   screenTools?: boolean
-  miniappTools?: boolean
   browserTools?: boolean
   memoryScope?: MemoryAccessScopeWire
   memoryDispatch?: boolean
@@ -901,11 +900,6 @@ function normalizeBotCapabilities(raw: unknown, tolerant: boolean): BotCapabilit
   } else if (raw.screenTools !== undefined && raw.screenTools !== null && !tolerant) {
     throw new ProtocolError('bot.capabilities.screenTools must be a boolean')
   }
-  if (typeof raw.miniappTools === 'boolean') {
-    summary.miniappTools = raw.miniappTools
-  } else if (raw.miniappTools !== undefined && raw.miniappTools !== null && !tolerant) {
-    throw new ProtocolError('bot.capabilities.miniappTools must be a boolean')
-  }
   if (typeof raw.browserTools === 'boolean') {
     summary.browserTools = raw.browserTools
   } else if (raw.browserTools !== undefined && raw.browserTools !== null && !tolerant) {
@@ -1547,9 +1541,6 @@ function validateBotCapabilitiesSetParams(
   }
   if (policy.screenTools !== undefined && typeof policy.screenTools !== 'boolean') {
     throw new RouteValidationError(routeId, 'policy.screenTools must be a boolean')
-  }
-  if (policy.miniappTools !== undefined && typeof policy.miniappTools !== 'boolean') {
-    throw new RouteValidationError(routeId, 'policy.miniappTools must be a boolean')
   }
   if (policy.browserTools !== undefined && policy.browserTools !== null && typeof policy.browserTools !== 'boolean') {
     throw new RouteValidationError(routeId, 'policy.browserTools must be a boolean')

@@ -426,7 +426,6 @@ fun SoraDrawer(
     userName: String,
     avatar: ImageBitmap?,
     onOpenSearch: () -> Unit,
-    onOpenMiniapp: () -> Unit,
     onOpenSkills: () -> Unit,
     onOpenMcp: () -> Unit,
     onOpenPlugins: () -> Unit,
@@ -614,7 +613,6 @@ fun SoraDrawer(
         DrawerFeaturesSection(
             expanded = featuresExpanded,
             onToggle = { featuresExpanded = !featuresExpanded },
-            onOpenMiniapp = onOpenMiniapp,
             onOpenSkills = onOpenSkills,
             onOpenPlugins = onOpenPlugins,
             onOpenMemory = onOpenMemory,
@@ -1491,7 +1489,6 @@ private fun DrawerRemoteSessionRow(
 private fun DrawerFeaturesSection(
     expanded: Boolean,
     onToggle: () -> Unit,
-    onOpenMiniapp: () -> Unit,
     onOpenSkills: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenMemory: () -> Unit,
@@ -1559,7 +1556,6 @@ private fun DrawerFeaturesSection(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(6.dp))
                     DrawerShortcutsGrid(
-                        onOpenMiniapp = onOpenMiniapp,
                         onOpenSkills = onOpenSkills,
                         onOpenPlugins = onOpenPlugins,
                         onOpenMemory = onOpenMemory,
@@ -1572,7 +1568,6 @@ private fun DrawerFeaturesSection(
         } else if (expanded) {
             Spacer(Modifier.height(6.dp))
             DrawerShortcutsGrid(
-                onOpenMiniapp = onOpenMiniapp,
                 onOpenSkills = onOpenSkills,
                 onOpenPlugins = onOpenPlugins,
                 onOpenMemory = onOpenMemory,
@@ -1586,7 +1581,6 @@ private fun DrawerFeaturesSection(
 
 @Composable
 private fun DrawerShortcutsGrid(
-    onOpenMiniapp: () -> Unit,
     onOpenSkills: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenMemory: () -> Unit,

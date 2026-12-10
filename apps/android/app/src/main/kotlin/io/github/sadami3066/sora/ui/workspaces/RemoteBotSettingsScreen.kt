@@ -395,7 +395,7 @@ fun RemoteBotSettingsScreen(
                         )
                     }
 
-                    if (active != null && (active.availableBaseTools.isNotEmpty() || active.browserToolsSupported || active.screenToolsSupported || active.miniappToolsSupported)) {
+                    if (active != null && (active.availableBaseTools.isNotEmpty() || active.browserToolsSupported || active.screenToolsSupported)) {
                         val policy = active.policy
                         Spacer(Modifier.height(20.dp))
                         DdSectionLabel(stringResource(R.string.bot_tools))
@@ -470,25 +470,6 @@ fun RemoteBotSettingsScreen(
                                     )
                                 }
                                 renderedTools += 1
-                            }
-                            if (active.miniappToolsSupported) {
-                                if (renderedTools > 0) DdRowDivider(leadingInset = 50.dp)
-                                DdListRow(
-                                    icon = DdIcons.Apps,
-                                    title = stringResource(R.string.bot_tools_miniapp),
-                                    enabled = !capSaving,
-                                    onClick = { applyPolicyUpdate(policy.copy(miniappTools = !policy.miniappTools)) },
-                                    modifier = Modifier.testTag("remote_bot_tools_miniapp"),
-                                    trailing = {
-                                        DdSwitch(
-                                            checked = policy.miniappTools,
-                                            enabled = !capSaving,
-                                            onCheckedChange = { checked ->
-                                                applyPolicyUpdate(policy.copy(miniappTools = checked))
-                                            },
-                                        )
-                                    },
-                                )
                             }
                         }
                     }

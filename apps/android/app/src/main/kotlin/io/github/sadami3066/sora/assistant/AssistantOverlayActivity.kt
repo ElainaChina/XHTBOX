@@ -356,7 +356,6 @@ class AssistantOverlayActivity : ComponentActivity() {
                         },
                         onOpenFile = openFile,
                         onShareFile = shareFile,
-                        onOpenMiniapp = { state.sessionId?.let(::openInApp) },
                         onOpenSession = controller::openSession,
                         onNewSessionInWorkspace = { workspaceId -> controller.newSession(workspaceId) },
                         onRefreshLists = controller::refreshLists,

@@ -36,12 +36,10 @@ class PresentCardParseTest {
         assertEquals("index.html", items[2].name)
         assertEquals(
             PresentedItem(
-                type = PresentedItemType.MINIAPP,
-                name = "周报看板",
+                type = PresentedItemType.CARD,
+                name = "本周",
                 title = "本周",
                 id = "weekly-board",
-                icon = "📊",
-                version = "1.2.0",
             ),
             items[3],
         )
@@ -57,21 +55,18 @@ class PresentCardParseTest {
                           {"type":"image","path":"a.png"},
                           {"type":"video","path":"b.mp4"},
                           {"type":"file"},
-                          {"type":"miniapp"},
-                          {"type":"miniapp","id":"flow","name":"Flow"},
+                          {"type":"card"},
                           {"path":"no-type.md"}
                         ]}
                     """.trimIndent(),
                 ),
             ),
         )
-        assertEquals(3, items.size)
+        assertEquals(2, items.size)
         assertEquals(PresentedItemType.IMAGE, items[0].type)
         assertEquals("a.png", items[0].name)
         assertEquals(PresentedItemType.VIDEO, items[1].type)
         assertEquals("b.mp4", items[1].name)
-        assertEquals(PresentedItemType.MINIAPP, items[2].type)
-        assertEquals("flow", items[2].id)
     }
 
     @Test
@@ -97,7 +92,7 @@ class PresentCardParseTest {
     @Test
     fun ignoresOtherToolsAndMissingOutput() {
         assertNull(parsePresentedItems(trace(name = "bash")))
-        assertNull(parsePresentedItems(trace(name = "miniapp_load")))
+        assertNull(parsePresentedItems(trace(name = "read")))
         assertNull(
             parsePresentedItems(
                 ToolTrace(id = 1L, name = "present", arguments = emptyMap(), output = null),
@@ -168,7 +163,7 @@ class PresentCardParseTest {
               {"type":"image","path":"/tmp/chart.png","name":"chart.png","mime":"image/png"},
               {"type":"file","path":"reports/q3.md","name":"q3.md","mime":"text/markdown","title":"Q3 报告"},
               {"type":"html","path":"site/index.html","name":"index.html","mime":"text/html"},
-              {"type":"miniapp","id":"weekly-board","name":"周报看板","icon":"📊","version":"1.2.0","title":"本周"}
+              {"type":"card","id":"weekly-board","title":"本周"}
             ]}
         """.trimIndent(),
         name: String = "present",

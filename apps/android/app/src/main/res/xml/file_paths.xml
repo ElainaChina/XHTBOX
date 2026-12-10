@@ -6,7 +6,6 @@
     <files-path name="workspaces" path="workspaces/" />
     <files-path name="plugins" path="plugins/" />
     <files-path name="gui" path="gui/" />
-    <files-path name="miniapp_userdata" path="miniapp/userdata/" />
     <files-path name="updates" path="updates/" />
     <files-path name="agent" path="agent/" />
     <cache-path name="camera" path="camera/" />

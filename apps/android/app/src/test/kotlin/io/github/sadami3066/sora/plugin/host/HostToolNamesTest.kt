@@ -5,7 +5,6 @@ import io.github.sadami3066.sora.arrange.arrangeTools
 import io.github.sadami3066.sora.runtime.AppToolContext
 import io.github.sadami3066.sora.runtime.GoalService
 import io.github.sadami3066.sora.runtime.JobRegistry
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.QuestionCenter
 import io.github.sadami3066.sora.runtime.SessionBinding
 import io.github.sadami3066.sora.runtime.TimerService
@@ -17,8 +16,6 @@ import io.github.sadami3066.sora.runtime.memory.MemoryAgentGateway
 import io.github.sadami3066.sora.runtime.memory.MemoryAgentService
 import io.github.sadami3066.sora.runtime.memory.MemoryStore
 import io.github.sadami3066.sora.runtime.memory.memoryTools
-import io.github.sadami3066.sora.runtime.miniappDataTool
-import io.github.sadami3066.sora.runtime.miniappTools
 import io.github.sadami3066.sora.runtime.presentTool
 import io.github.sadami3066.sora.runtime.superagent.WorkerOrchestrationGateway
 import io.github.sadami3066.sora.runtime.superagent.workerOrchestrationTool
@@ -54,7 +51,6 @@ class HostToolNamesTest {
         "read", "write", "edit", "bash", "ls", "grep", "find",
         "ask_user_question", "present", "system_shell",
         "goal", "job", "timer",
-        "miniapp_create", "miniapp_load", "miniapp_list", "miniapp_delete", "miniapp_data",
         "todo_write",
         "memory_search", "memory_inspect_entity", "memory_read_archive", "memory_dispatch",
         "web_search", "web_fetch", "calendar", "virtual_screen",
@@ -109,7 +105,6 @@ class HostToolNamesTest {
                 mutationQueue = FileMutationQueue(),
                 shellExecutor = noopShell,
             ).filter { it.name !in setOf("ls", "grep", "find") }
-            val store = MiniappStore(File(root, "miniapp"))
             val memoryStore = MemoryStore(File(root, "memory"))
             val memoryAgent = MemoryAgentService(
                 store = memoryStore,
@@ -129,14 +124,12 @@ class HostToolNamesTest {
                 questionCenter = QuestionCenter(),
                 extraToolFactories = listOf({ _, sessionBinding ->
                     buildList {
-                        add(presentTool(miniappLookup = null, session = { sessionBinding.current() }))
+                        add(presentTool(session = { sessionBinding.current() }))
                         add(systemShellTool { noopShell })
                         add(todoWriteTool({ "s-1" }) { _, _, _, _ -> true })
                         addAll(goalTools(sessionBinding, GoalService()))
                         addAll(jobTools(sessionBinding, registry))
                         addAll(timerTools(timers, sessionBinding))
-                        addAll(miniappTools(store))
-                        add(miniappDataTool(store))
                         addAll(
                             memoryTools(
                                 store = memoryStore,

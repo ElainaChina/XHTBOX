@@ -36,7 +36,6 @@ import io.github.sadami3066.sora.service.AppVisibility
 import io.github.sadami3066.sora.service.NotificationCenter
 import io.github.sadami3066.sora.theme.HostTheme
 import io.github.sadami3066.sora.ui.common.ProvideHostFiles
-import io.github.sadami3066.sora.ui.miniapp.MiniappLaunchEvents
 import io.github.sadami3066.sora.ui.common.chat.ProvidePluginManager
 import io.github.sadami3066.sora.ui.navigation.AppDestination
 import kotlinx.coroutines.flow.first
@@ -142,10 +141,6 @@ class MainActivity : ComponentActivity() {
                 is DeepLink.Session -> pendingSessionId.value = link.sessionId
                 is DeepLink.Page -> {
                     pendingDeepDestination.value = link.destination
-                    val destination = link.destination
-                    if (destination is AppDestination.MiniappDetail) {
-                        MiniappLaunchEvents.record(destination.id, miniappOpenParameters(intent.dataString.orEmpty()))
-                    }
                 }
                 is DeepLink.PluginPath -> dispatchPluginDeepLink(link)
 
@@ -223,16 +218,6 @@ class MainActivity : ComponentActivity() {
         } else {
             pendingShare.value = payload
             dispatchPluginShare(payload)
-        }
-    }
-
-    private fun miniappOpenParameters(raw: String): kotlinx.serialization.json.JsonObject {
-        val uri = runCatching { Uri.parse(raw) }.getOrNull()
-        val note = uri?.getQueryParameter("note")
-        return kotlinx.serialization.json.buildJsonObject {
-            if (!note.isNullOrBlank()) {
-                put("note", kotlinx.serialization.json.JsonPrimitive(note))
-            }
         }
     }
 

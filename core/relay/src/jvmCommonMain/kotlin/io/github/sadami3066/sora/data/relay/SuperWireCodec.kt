@@ -195,7 +195,6 @@ object SuperWireCodec {
                 put("plugins", buildJsonArray { bp.capabilities.plugins.forEach { add(JsonPrimitive(it)) } })
                 put("mcpServers", buildJsonArray { bp.capabilities.mcpServers.forEach { add(JsonPrimitive(it)) } })
                 put("screenTools", bp.capabilities.screenTools)
-                put("miniappTools", bp.capabilities.miniappTools)
                 put("browserTools", bp.capabilities.browserTools)
                 put("memoryDispatch", bp.capabilities.memoryDispatch)
                 put("memoryScope", bp.capabilities.memoryScope.name)
@@ -219,7 +218,6 @@ object SuperWireCodec {
                 plugins = capsObj.stringList("plugins"),
                 mcpServers = capsObj.stringList("mcpServers"),
                 screenTools = capsObj.bool("screenTools") ?: false,
-                miniappTools = capsObj.bool("miniappTools") ?: false,
                 browserTools = capsObj.bool("browserTools") ?: false,
                 memoryDispatch = capsObj.bool("memoryDispatch") ?: false,
                 memoryScope = capsObj.str("memoryScope")?.let { runCatching { MemoryAccessScope.valueOf(it) }.getOrNull() }

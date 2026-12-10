@@ -58,10 +58,10 @@ class ShellCommandsTest {
     fun commandItemsCarryEnabledFlags() {
         val items = buildCommandItems(
             "s1", sending = false, compacting = false,
-            skills = listOf(SkillSummary("miniapp", "build pages")),
+            skills = listOf(SkillSummary("notes", "build pages")),
             compactTitle = "c", compactDescription = "cd", goalTitle = "g", goalDescription = "gd",
         )
-        assertEquals(listOf("compact", "goal", "skill:miniapp"), items.map { it.id })
+        assertEquals(listOf("compact", "goal", "skill:notes"), items.map { it.id })
         assertEquals(listOf(true, true, true), items.map { it.enabled })
         val busy = buildCommandItems(
             "s1", sending = true, compacting = false, skills = emptyList(),
@@ -82,7 +82,7 @@ class ShellCommandsTest {
         )
         assertEquals(ShellSubmitPlan.Send, planSubmission("/goal pause", sending = false, isRemote = true))
         assertEquals(ShellSubmitPlan.Send, planSubmission("/custom-template", sending = false, isRemote = true))
-        assertEquals(ShellSubmitPlan.Send, planSubmission("/skill:miniapp", sending = true, isRemote = true))
+        assertEquals(ShellSubmitPlan.Send, planSubmission("/skill:notes", sending = true, isRemote = true))
     }
 
     @Test

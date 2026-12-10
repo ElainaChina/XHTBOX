@@ -66,7 +66,7 @@ features:
 
 | 界面 | 能力 | 继续阅读 |
 | --- | --- | --- |
-| **Android** | 系统级助手浮层、内置 Alpine Linux 工作区、ADB 与 Root 自动化、小程序与签名插件。 | [Android 指南](/zh/guide/android) |
+| **Android** | 系统级助手浮层、内置 Alpine Linux 工作区、ADB 与 Root 自动化、签名插件。 | [Android 指南](/zh/guide/android) |
 | **桌面端** | 多 Bot 对话、代码与 Diff 编辑、终端、Git Worktree，以及智能体可实时操控、你可随时接管的内置浏览器。 | [桌面端指南](/zh/guide/desktop) |
 | **中继** | 可选的自托管同步：在线状态、跨端 Bot 与 Worker 路由、文件传输、共享 Memory v3。 | [自部署中继](/zh/guide/self-hosting-relay) |
 

@@ -37,8 +37,6 @@ import io.github.sadami3066.sora.runtime.QuestionCenter
 import io.github.sadami3066.sora.runtime.TimerService
 import io.github.sadami3066.sora.runtime.SdkCredentialStore
 import io.github.sadami3066.sora.runtime.SkillCatalog
-import io.github.sadami3066.sora.runtime.MiniappAgentService
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.memory.MemoryAgentService
 import io.github.sadami3066.sora.runtime.memory.MemoryPreferencesStore
 import io.github.sadami3066.sora.runtime.memory.MemoryStore
@@ -105,8 +103,6 @@ interface StorageDependencies {
     val workspaceToolPolicies: WorkspaceToolPolicyStore
 
     val shareStaging: ShareStaging
-
-    val miniappStore: MiniappStore
 
     val mcpConfigStore: McpConfigStore
 
@@ -191,8 +187,6 @@ interface ServiceDependencies {
     val mcpServerProbe: McpServerProbe
 
     val mcpOAuthService: McpOAuthService
-
-    val miniappAgentService: MiniappAgentService
 
     val processRuntime: ProcessRuntime
 }

@@ -14,7 +14,6 @@ import io.github.sadami3066.sora.plugin.manager.PluginHostManager
 import io.github.sadami3066.sora.runtime.BotBlueprint
 import io.github.sadami3066.sora.runtime.GoalService
 import io.github.sadami3066.sora.runtime.JobRegistry
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.McpConfigStore
 import io.github.sadami3066.sora.runtime.ModelConfigStore
 import io.github.sadami3066.sora.runtime.ProviderCatalog
@@ -54,7 +53,6 @@ internal class RuntimeGraphDeps(
     val mcpConfigStore: McpConfigStore,
     val questionCenter: QuestionCenter,
     val goalService: GoalService,
-    val miniappStore: MiniappStore,
     val pluginManager: () -> PluginHostManager,
     val hostAccess: HostAccessController,
     val hostEnvironment: HostEnvironmentProvider,

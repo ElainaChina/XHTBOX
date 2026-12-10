@@ -139,7 +139,7 @@ flowchart TD
 | `adb/` | Wireless-debugging shell daemon client with HMAC-SHA256 challenge-response |
 | `plugin/` | Plugin loading, API-level checks, `.ddp` install and lifecycle |
 | `market/` | Signed registry parsing, catalog, install/update |
-| `arrange/`, `voice/`, `theme/`, `service/` | Mini-apps, voice, design tokens, foreground services |
+| `arrange/`, `voice/`, `theme/`, `service/` | Voice, design tokens, foreground services |
 
 The sibling modules are shared with the published SDK:
 

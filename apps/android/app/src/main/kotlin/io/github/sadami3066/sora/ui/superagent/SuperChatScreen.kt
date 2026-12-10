@@ -140,7 +140,6 @@ internal fun SuperChatScreen(
     onOpenSettings: () -> Unit = {},
     onOpenWorkerMonitor: (String) -> Unit,
     onManageProviders: () -> Unit,
-    onOpenMiniapp: (String) -> Unit,
     onOpenPluginPage: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     nickname: String = "",
@@ -452,7 +451,6 @@ internal fun SuperChatScreen(
                                         },
                                         onOpenPresentFile = ::openFileRef,
                                         onSharePresentFile = ::shareFileRef,
-                                        onOpenMiniapp = onOpenMiniapp,
                                         presentedCards = ui.presentedCards,
                                     )
                                 }

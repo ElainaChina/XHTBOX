@@ -41,7 +41,6 @@ import io.github.sadami3066.sora.plugin.api.SecretService
 import io.github.sadami3066.sora.plugin.api.SessionService
 import io.github.sadami3066.sora.plugin.api.TimerService
 import io.github.sadami3066.sora.plugin.api.UiService
-import io.github.sadami3066.sora.plugin.api.MiniappService
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 
@@ -57,7 +56,6 @@ internal data class PluginServices(
     val jobs: JobService? = null,
     val timers: TimerService? = null,
     val goals: GoalService? = null,
-    val miniapp: MiniappService? = null,
     val mcp: McpService? = null,
     val ui: UiService? = null,
     val app: AppInfoService? = null,
@@ -100,7 +98,6 @@ internal fun PluginServices.declaredOnly(capabilities: Set<PluginCapability>): P
     jobs = jobs.takeIf { PluginCapability.JOBS in capabilities },
     timers = timers.takeIf { PluginCapability.TIMERS in capabilities },
     goals = goals.takeIf { PluginCapability.GOALS in capabilities },
-    miniapp = miniapp.takeIf { PluginCapability.MINIAPP in capabilities },
     mcp = mcp.takeIf { PluginCapability.MCP in capabilities },
     ui = ui.takeIf { PluginCapability.UI in capabilities },
     app = app.takeIf { PluginCapability.APP in capabilities },
@@ -163,8 +160,6 @@ internal class PluginHostImpl(
     override fun timers(): TimerService = service("timers", services.timers)
 
     override fun goals(): GoalService = service("goals", services.goals)
-
-    override fun miniapp(): MiniappService = service("miniapp", services.miniapp)
 
     override fun mcp(): McpService = service("mcp", services.mcp)
 

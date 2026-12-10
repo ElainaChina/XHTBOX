@@ -35,8 +35,6 @@ import io.github.sadami3066.sora.runtime.QuestionCenter
 import io.github.sadami3066.sora.runtime.TimerService
 import io.github.sadami3066.sora.runtime.SdkCredentialStore
 import io.github.sadami3066.sora.runtime.SkillCatalog
-import io.github.sadami3066.sora.runtime.MiniappAgentService
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.memory.MemoryAgentService
 import io.github.sadami3066.sora.runtime.memory.MemoryPreferencesStore
 import io.github.sadami3066.sora.runtime.memory.MemoryStore
@@ -114,8 +112,6 @@ internal class FakeAppDependencies(
 
     override val shareStaging: ShareStaging get() = unavailable("shareStaging")
 
-    override val miniappStore: MiniappStore get() = unavailable("miniappStore")
-
     override val mcpConfigStore: McpConfigStore get() = unavailable("mcpConfigStore")
 
     override val agentDocStore: AgentDocStore get() = unavailable("agentDocStore")
@@ -158,8 +154,6 @@ internal class FakeAppDependencies(
     override val mcpServerProbe: McpServerProbe get() = unavailable("mcpServerProbe")
 
     override val mcpOAuthService: McpOAuthService get() = unavailable("mcpOAuthService")
-
-    override val miniappAgentService: MiniappAgentService get() = unavailable("miniappAgentService")
 
     override val processRuntime: ProcessRuntime get() = unavailable("processRuntime")
 

@@ -109,8 +109,6 @@ export interface HostBotPolicyDto {
   screenTools?: boolean;
   screenToolsSupported?: boolean;
   screenToolsReady?: boolean;
-  miniappTools?: boolean;
-  miniappToolsSupported?: boolean;
   browserTools?: boolean;
   browserToolsSupported?: boolean;
   browserToolsReady?: boolean;
@@ -445,7 +443,7 @@ export type ActivityStep =
   | { id: string; kind: "tool"; tool: ToolTraceItem };
 
 export interface PresentedItem {
-  type: "file" | "image" | "video" | "html" | "miniapp" | "card";
+  type: "file" | "image" | "video" | "html" | "card";
   path?: string;
   id?: string;
   name: string;

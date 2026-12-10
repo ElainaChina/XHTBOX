@@ -1,7 +1,6 @@
 <resources>
     <string name="present_share">Share</string>
     <string name="present_open">Open</string>
-    <string name="present_miniapp">Miniapp</string>
     <string name="present_fullscreen">Full screen</string>
     <string name="present_failed">Could not preview</string>
     <string name="present_tool_delivered">Delivered %1$d</string>
@@ -13,5 +12,4 @@
     <string name="present_remote_retry">Tap to retry</string>
     <string name="present_remote_unavailable">File unavailable</string>
     <string name="present_remote_upgrade">Update the other device to view</string>
-    <string name="present_remote_miniapp_hint">Runs on %1$s</string>
 </resources>

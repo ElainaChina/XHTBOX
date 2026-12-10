@@ -44,7 +44,6 @@ data class LogEvent(
         PVD, // 服务商
         NET, // 网络
         PLG, // 插件
-        MIA, // 小程序
         STO, // 存储
         UPD, // 更新
         MKT, // 市场

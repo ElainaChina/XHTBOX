@@ -312,7 +312,6 @@ internal fun AssistantOverlayPanel(
                                     onAnswerQuestion = actions.onAnswerQuestion,
                                     onOpenPresentFile = actions.onOpenFile,
                                     onSharePresentFile = actions.onShareFile,
-                                    onOpenMiniapp = actions.onOpenMiniapp,
                                     presentedCards = presentedCards,
                                     retryAttempt = if (message.id == retryTargetId) {
                                         retryActivity?.attempt

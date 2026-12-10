@@ -348,12 +348,6 @@ internal fun RideLinkCard(host: PluginHost, state: ToolResultState) {
                     onClick = { openRideUrl(host, url) },
                 )
             }
-            link.miniprogramLink?.let { url ->
-                DdTextAction(
-                    text = host.t("打开小程序", "Open mini program"),
-                    onClick = { openRideUrl(host, url) },
-                )
-            }
         }
         DdText(
             host.t("插件不会自动下单或支付。", "The plugin never books or pays for you."),

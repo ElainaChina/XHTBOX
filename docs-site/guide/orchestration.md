@@ -23,7 +23,7 @@ Open **Team** in an Orch conversation to choose who can execute work.
 
 - **This device** — local bots that can serve as workers.
 - **Paired devices** — bots on phones and desktops connected through the same Relay.
-- Each member exposes its capabilities: skills, plugins, MCP connectors, screen control, mini apps, and browser access. Use them to decide who should get which kind of task.
+- Each member exposes its capabilities: skills, plugins, MCP connectors, screen control, and browser access. Use them to decide who should get which kind of task.
 - **Team Rules** hold persistent instructions for the coordinator — how aggressively to split work, what to check with you first, and what to avoid.
 - **Concurrency** controls capacity and reporting.
 

@@ -1,6 +1,6 @@
 ---
 title: Android Guide
-description: Use Sora on Android — Nebula overlay, system access tiers, the bundled Alpine Linux workspace, mini apps, and updates.
+description: Use Sora on Android — Nebula overlay, system access tiers, the bundled Alpine Linux workspace, and updates.
 outline: deep
 ---
 
@@ -26,7 +26,7 @@ Sora asks for more capability only when a task needs it, and always shows which 
 
 | Tier | What it unlocks | What is required |
 | --- | --- | --- |
-| **Standard** | Bundled Linux workspace, files, calendar, mini apps, plugins, web tools | Nothing — this is the default |
+| **Standard** | Bundled Linux workspace, files, calendar, plugins, web tools | Nothing — this is the default |
 | **Wireless debugging (ADB)** | Screen inspection, tap / scroll / type, background virtual display automation | One-time wireless debugging pairing |
 | **Root** | A system-level Linux environment in its own snapshot, with root-authorized commands | Root on the device |
 
@@ -63,18 +63,9 @@ Sora runs Linux commands inside a bundled Alpine environment powered by `proot`,
 
 Typical uses: processing documents and spreadsheets, scripting, batch image or file operations, and long-running jobs that keep running while the overlay is closed.
 
-## Mini apps
-
-A mini app is a small interactive HTML app that Sora can generate and host on the device.
-
-- Each mini app has a `manifest.json`, an entry page, and its own isolated SQLite state.
-- Ask for one in chat ("build me a reading tracker") and Sora creates it; open it from the mini apps screen, search it, or pin a home-screen shortcut.
-- Mini apps can run full screen, send reminders through the miniapp notification channel, and keep their data between launches.
-- They are sandboxed from each other and can be deleted from the mini apps screen.
-
 ## Bots, tools, and permissions
 
-Every bot on Android has its own instructions, avatar, workspace folder, and tool policy. A bot can be limited to specific skills, plugins, MCP connectors, screen tools, browser tools, and mini apps — and can set its memory scope to **Personal**, **Work only**, or **Off**.
+Every bot on Android has its own instructions, avatar, workspace folder, and tool policy. A bot can be limited to specific skills, plugins, MCP connectors, screen tools, and browser tools — and can set its memory scope to **Personal**, **Work only**, or **Off**.
 
 Tool calls stream into the conversation as process cards with their arguments and output. Structured deliverables — cards, tables, media — render as clean result cards instead of raw tool output. Approvals appear inline when a tool needs explicit permission.
 

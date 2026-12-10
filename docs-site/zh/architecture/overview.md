@@ -139,7 +139,7 @@ flowchart TD
 | `adb/` | 无线调试 Shell 守护进程客户端，使用 HMAC-SHA256 挑战应答 |
 | `plugin/` | 插件加载、API 级别校验、`.ddp` 安装与生命周期 |
 | `market/` | 签名 registry 解析、市场目录、安装与更新 |
-| `arrange/`、`voice/`、`theme/`、`service/` | 小程序、语音、设计令牌、前台服务 |
+| `arrange/`、`voice/`、`theme/`、`service/` | 语音、设计令牌、前台服务 |
 
 同级模块与已发布 SDK 共用：
 

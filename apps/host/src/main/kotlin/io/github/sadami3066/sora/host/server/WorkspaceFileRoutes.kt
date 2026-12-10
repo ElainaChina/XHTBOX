@@ -1410,12 +1410,12 @@ private suspend fun resolveAuthorizedArtifactFile(
         }
     }
 
-    // 2. Inside allowed artifact subdirectories of ~/.sora (never exposing miniapps/userdata/*.db!)
+    // 2. Inside allowed artifact subdirectories of ~/.sora
     val homeReal = runCatching { controller.paths.homeDir.toPath().toRealPath() }.getOrNull()
     if (homeReal != null && targetReal.startsWith(homeReal)) {
         val rel = homeReal.relativize(targetReal).toString().replace('\\', '/')
         val firstSeg = rel.substringBefore('/')
-        if (firstSeg in ALLOWED_HOME_ARTIFACT_SUBDIRS || rel.startsWith("miniapps/apps/")) {
+        if (firstSeg in ALLOWED_HOME_ARTIFACT_SUBDIRS) {
             return targetReal.toFile()
         }
     }

@@ -72,7 +72,6 @@ data class RemoteCapabilitiesInventory(
     val mcpServers: List<String> = emptyList(),
     val screenToolsSupported: Boolean = false,
     val screenToolsReady: Boolean = false,
-    val miniappToolsSupported: Boolean = false,
     val browserToolsSupported: Boolean = false,
     val browserToolsReady: Boolean = false,
     val availableBaseTools: List<io.github.sadami3066.sora.runtime.BaseToolDescriptor> = emptyList(),
@@ -1062,7 +1061,6 @@ class RemoteAgentServer(
         val plugins = parseStringSet("plugins", fallback.plugins) ?: return null
         val mcpServers = parseStringSet("mcpServers", fallback.mcpServers) ?: return null
         val screenTools = parseBool("screenTools", fallback.screenTools) ?: return null
-        val miniappTools = parseBool("miniappTools", fallback.miniappTools) ?: return null
         val browserTools = when (val elem = json["browserTools"]) {
             null -> fallback.browserTools
             JsonNull -> null
@@ -1094,7 +1092,6 @@ class RemoteAgentServer(
             plugins = plugins,
             mcpServers = mcpServers,
             screenTools = screenTools,
-            miniappTools = miniappTools,
             browserTools = browserTools,
             memoryScope = memoryScope,
             memoryDispatch = memoryDispatch,
@@ -1117,7 +1114,6 @@ class RemoteAgentServer(
                 put("plugins", buildJsonArray { policy.plugins.sorted().forEach { add(JsonPrimitive(it)) } })
                 put("mcpServers", buildJsonArray { policy.mcpServers.sorted().forEach { add(JsonPrimitive(it)) } })
                 put("screenTools", policy.screenTools)
-                put("miniappTools", policy.miniappTools)
                 put("browserTools", policy.effectiveBrowserTools(defaultEnabled = inventory.browserToolsSupported))
                 policy.memoryScope?.let { put("memoryScope", it.wire) }
                 policy.memoryDispatch?.let { put("memoryDispatch", it) }
@@ -1142,7 +1138,6 @@ class RemoteAgentServer(
                 put("mcpServers", buildJsonArray { inventory.mcpServers.forEach { add(JsonPrimitive(it)) } })
                 put("screenToolsSupported", inventory.screenToolsSupported)
                 put("screenToolsReady", inventory.screenToolsReady)
-                put("miniappToolsSupported", inventory.miniappToolsSupported)
                 put("browserToolsSupported", inventory.browserToolsSupported)
                 put("browserToolsReady", inventory.browserToolsReady)
                 put(

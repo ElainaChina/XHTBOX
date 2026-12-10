@@ -103,7 +103,6 @@ outline: deep
 | `jobs` | `host.jobs()` | 后台任务启动、读取、终止 |
 | `timers` | `host.timers()` | 一次性与 cron 提醒 |
 | `goals` | `host.goals()` | 目标创建、编辑、暂停、恢复、完成 |
-| `miniapp` | `host.miniapp()` | 小程序扫描、加载、创建、编辑、运行、删除 |
 | `mcp` | `host.mcp()` | MCP 服务器探测、工具列表与调用 |
 | `ui` | `host.ui()` | 打开链接、分享、页面、选择器、对话框、Snackbar、主题状态 |
 | `app` | `host.app()` | 只读的应用与设备元信息 |

@@ -34,7 +34,6 @@ data class WorkspaceToolPolicy(
     val plugins: Set<String> = emptySet(),
     val mcpServers: Set<String> = emptySet(),
     val screenTools: Boolean = false,
-    val miniappTools: Boolean = false,
     val browserTools: Boolean? = null,
     val memoryScope: MemoryAccessScope? = null,
     val memoryDispatch: Boolean? = null,
@@ -42,7 +41,7 @@ data class WorkspaceToolPolicy(
 ) {
     val isEmpty: Boolean
         get() = !allCapabilities && skills.isEmpty() && plugins.isEmpty() &&
-            mcpServers.isEmpty() && !screenTools && !miniappTools &&
+            mcpServers.isEmpty() && !screenTools &&
             browserTools == null &&
             memoryScope == null && memoryDispatch == null &&
             disabledBaseTools.isEmpty()
@@ -138,7 +137,6 @@ class WorkspaceToolPolicyStore(private val file: File) {
                             plugins = item.stringSet("plugins"),
                             mcpServers = item.stringSet("mcpServers"),
                             screenTools = (item["screenTools"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                            miniappTools = (item["miniappTools"] as? JsonPrimitive)?.booleanOrNull ?: false,
                             browserTools = (item["browserTools"] as? JsonPrimitive)?.booleanOrNull,
                             memoryScope = (item["memoryScope"] as? JsonPrimitive)?.contentOrNull
                                 ?.takeIf { it.isNotBlank() }
@@ -163,7 +161,6 @@ class WorkspaceToolPolicyStore(private val file: File) {
                         put("plugins", buildJsonArray { policy.plugins.forEach { add(JsonPrimitive(it)) } })
                         put("mcpServers", buildJsonArray { policy.mcpServers.forEach { add(JsonPrimitive(it)) } })
                         put("screenTools", policy.screenTools)
-                        put("miniappTools", policy.miniappTools)
                         policy.browserTools?.let { put("browserTools", it) }
                         policy.memoryScope?.let { put("memoryScope", it.wire) }
                         policy.memoryDispatch?.let { put("memoryDispatch", it) }

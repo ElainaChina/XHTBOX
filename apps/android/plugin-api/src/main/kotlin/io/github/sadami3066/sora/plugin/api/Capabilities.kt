@@ -13,7 +13,6 @@ public value class PluginCapability private constructor(public val wire: String)
         public val JOBS: PluginCapability = PluginCapability("jobs")
         public val TIMERS: PluginCapability = PluginCapability("timers")
         public val GOALS: PluginCapability = PluginCapability("goals")
-        public val MINIAPP: PluginCapability = PluginCapability("miniapp")
         public val MCP: PluginCapability = PluginCapability("mcp")
         public val UI: PluginCapability = PluginCapability("ui")
         public val APP: PluginCapability = PluginCapability("app")
@@ -55,7 +54,6 @@ public value class PluginCapability private constructor(public val wire: String)
             JOBS,
             TIMERS,
             GOALS,
-            MINIAPP,
             MCP,
             UI,
             APP,

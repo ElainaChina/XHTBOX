@@ -3,8 +3,8 @@
 [← 返回地图](README.md)
 
 > **体系**：不是用户手打、但会进入会话的文本  
-> **进入时机**：附件、提醒、目标续轮、后台任务完成、能力变化、插件/小程序触发  
-> **修改入口**：`Attachment.kt`、`TimerService.kt`、`GoalService.kt`、`JobRegistry.kt`、`CapabilityNotices.kt`、`MiniappPluginService.kt`
+> **进入时机**：附件、提醒、目标续轮、后台任务完成、能力变化、插件触发  
+> **修改入口**：`Attachment.kt`、`TimerService.kt`、`GoalService.kt`、`JobRegistry.kt`、`CapabilityNotices.kt`
 
 ```mermaid
 flowchart TB
@@ -13,7 +13,7 @@ flowchart TB
     C[目标续轮] --> U
     D[后台任务完成] --> U
     E[能力变化通知] --> U
-    F[插件/小程序触发] --> U
+    F[插件触发] --> U
     U --> M[模型]
 ```
 
@@ -27,7 +27,6 @@ flowchart TB
 | 后台任务完成 | user message | `background job ... finished ...` |
 | 能力变化 | user message（custom message 投影） | `Capabilities changed for this turn: ...` |
 | 插件轮次 | user message | 插件传入的 `text` 原样 |
-| 小程序插件任务 | 一次性 Agent prompt | `Create/Edit/Run this ...` |
 
 ## 附件块
 
@@ -115,24 +114,6 @@ Capabilities changed for this turn: added tools: a, b; removed tools: c; added s
 
 - 用户原文：不加工；分享/附件会前置 6.1 的块。
 - 远程 Bot 的 prompt：由调用端原文传入，宿主不额外包装。
-- 小程序页面请求的 `systemPrompt`：写入临时 `APPEND_SYSTEM.md`，作为 `addendum` 进入系统提示词。
-- 插件通过 `MiniappPluginService` 触发的一次性 Agent 任务，固定 prompt 为：
-
-```text
-Create a mini app: <name>
-<description>
-<prompt>
-Write the app files under the absolute path <draftDir> (entry defaults to index.html), then call miniapp_load with that absolute path.
-```
-
-```text
-Edit the installed mini app <id> (directory <dir>): <instruction>
-```
-
-```text
-Run this inside the mini app <id> (directory <dir>): <instruction>
-```
-
 - MCP prompt / `.pi/prompts` 模板：展开后的文本作为用户消息。
 - 压缩摘要、分支摘要：见 4.6，均以 user message 进入上下文。
 - 图片：作为 image content 进入，不产生文本（除非被工具以文本描述）。

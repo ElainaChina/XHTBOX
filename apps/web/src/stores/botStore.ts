@@ -67,7 +67,6 @@ export interface BotStoreState {
       plugins?: string[];
       mcpServers?: string[];
       screenTools?: boolean;
-      miniappTools?: boolean;
       browserTools?: boolean;
       memoryScope?: string;
       memoryDispatch?: boolean;

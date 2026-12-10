@@ -114,7 +114,6 @@ internal fun WorkerMonitorScreen(
     voiceLanguage: AppLanguage,
     onBack: () -> Unit,
     onManageProviders: () -> Unit,
-    onOpenMiniapp: (String) -> Unit,
     onOpenPluginPage: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     remotePresentContext: RemotePresentContext? = null,
@@ -350,7 +349,6 @@ internal fun WorkerMonitorScreen(
                                         },
                                         onOpenPresentFile = ::openFileRef,
                                         onSharePresentFile = ::shareFileRef,
-                                        onOpenMiniapp = onOpenMiniapp,
                                         presentedCards = ui.presentedCards,
                                         remotePresentContext = remotePresentContext,
                                     )

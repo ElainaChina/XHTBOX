@@ -151,7 +151,6 @@ export function BotSettingsDialog({
           ...(hasPlugins ? { plugins: policy.plugins ?? [] } : {}),
           mcpServers: policy.mcpServers,
           ...(policy.screenToolsSupported ? { screenTools: Boolean(policy.screenTools) } : {}),
-          ...(policy.miniappToolsSupported ? { miniappTools: Boolean(policy.miniappTools) } : {}),
           ...(policy.browserToolsSupported ? { browserTools: Boolean(policy.browserTools) } : {}),
           memoryScope: policy.memoryScope,
           memoryDispatch: policy.memoryDispatch,
@@ -470,8 +469,7 @@ export function BotSettingsDialog({
 
                 {((policy.availableBaseTools?.length ?? 0) > 0 ||
                   policy.browserToolsSupported ||
-                  policy.screenToolsSupported ||
-                  policy.miniappToolsSupported) && (
+                  policy.screenToolsSupported) && (
                   <div className="space-y-2.5 pt-2">
                     <div className="text-[12px] font-medium" style={{ color: "var(--pi-ink-tertiary)" }}>
                       {t("bot.toolsSection")}
@@ -544,18 +542,6 @@ export function BotSettingsDialog({
                             {t("bot.toolsScreenPermission")}
                           </p>
                         )}
-                      </div>
-                    )}
-
-                    {policy.miniappToolsSupported && (
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-[13.5px]" style={{ color: "var(--pi-ink)" }}>
-                          {t("bot.toolsMiniapp")}
-                        </span>
-                        <Switch
-                          checked={Boolean(policy.miniappTools)}
-                          onCheckedChange={(checked) => setPolicy({ ...policy, miniappTools: checked })}
-                        />
                       </div>
                     )}
                   </div>

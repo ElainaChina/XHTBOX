@@ -577,7 +577,6 @@ private fun ShellDrawerHost(
                 remoteShowArchivedWorkspaceIds = state.remoteShowArchivedWorkspaceIds,
                 canCreateRemoteBotDeviceIds = state.canCreateRemoteBotDeviceIds,
                 onOpenSearch = { actions.onNavigate(AppDestination.Search) },
-                onOpenMiniapp = { actions.onNavigate(AppDestination.Miniapp) },
                 onOpenSkills = { actions.onNavigate(AppDestination.Skills) },
                 onOpenMcp = { actions.onNavigate(AppDestination.Mcp) },
                 onOpenPlugins = { actions.onNavigate(AppDestination.Plugins) },

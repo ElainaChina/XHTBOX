@@ -20,7 +20,7 @@ export function toolIconKind(name: string): ToolIconKind {
   if (name === "bash" || name === "system_shell") return "terminal";
   if (name === "web_search" || name === "web_fetch") return "search";
   if (name.startsWith("memory_")) return "brain";
-  if (name === "miniapp_data" || name.startsWith("miniapp_") || name === "worker") return "apps";
+  if (name === "worker") return "apps";
   if (name === "job" || name.startsWith("job_") || name === "timer" || name.startsWith("timer_")) {
     return "clock";
   }

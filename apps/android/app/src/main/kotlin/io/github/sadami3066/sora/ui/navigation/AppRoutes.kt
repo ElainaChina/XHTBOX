@@ -37,9 +37,7 @@ import io.github.sadami3066.sora.ui.navigation.routes.SettingsRoute
 import io.github.sadami3066.sora.ui.navigation.routes.SoftwareUpdateRoute
 import io.github.sadami3066.sora.ui.navigation.routes.SystemAccessRoute
 import io.github.sadami3066.sora.ui.navigation.routes.TimersRoute
-import io.github.sadami3066.sora.ui.navigation.routes.MiniappDetailRoute
 import io.github.sadami3066.sora.ui.navigation.routes.MemoryRoute
-import io.github.sadami3066.sora.ui.navigation.routes.MiniappRoute
 import io.github.sadami3066.sora.ui.navigation.routes.WorkspaceSettingsRoute
 import io.github.sadami3066.sora.ui.settings.AgreementScreen
 import io.github.sadami3066.sora.ui.skills.SkillsScreen
@@ -56,11 +54,9 @@ data class RouteSpec(
 
 private const val PLUGIN_DETAIL_PREFIX = "plugins/"
 private const val PLUGIN_PAGE_MARKER = "/page/"
-private const val MINIAPP_DETAIL_PREFIX = "miniapp/"
 
 fun parentRouteKey(routeKey: String): String? = when {
     routeKey.startsWith(PLUGIN_DETAIL_PREFIX) -> "plugins"
-    routeKey.startsWith(MINIAPP_DETAIL_PREFIX) -> "miniapp"
     else -> null
 }
 
@@ -247,19 +243,6 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
             onBack = onBack,
         )
 
-        AppDestination.Miniapp -> MiniappRoute(
-            dependencies = dependencies,
-            navigator = host.navigator,
-            onOpenMiniappCreate = host.onOpenMiniappCreate,
-            onBack = onBack,
-        )
-
-        is AppDestination.MiniappDetail -> MiniappDetailRoute(
-            dependencies = dependencies,
-            creationId = destination.id,
-            onBack = onBack,
-        )
-
         AppDestination.SuperTeam -> SuperTeamScreen(
             superRuntime = dependencies.superRuntime,
             onBack = onBack,
@@ -316,7 +299,6 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
                 voiceLanguage = host.ui.voiceLanguage,
                 onBack = onBack,
                 onManageProviders = { host.navigator.push(AppDestination.Providers) },
-                onOpenMiniapp = { id -> host.navigator.push(AppDestination.MiniappDetail(id)) },
                 onOpenPluginPage = { pluginId, pageId ->
                     host.navigator.push(AppDestination.PluginPage(pluginId, pageId))
                 },

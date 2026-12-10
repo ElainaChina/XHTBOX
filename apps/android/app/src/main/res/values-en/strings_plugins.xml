@@ -28,7 +28,6 @@
     <string name="plugins_capability_jobs">Background jobs</string>
     <string name="plugins_capability_timers">Timers</string>
     <string name="plugins_capability_goals">Goals</string>
-    <string name="plugins_capability_miniapp">Mini apps</string>
     <string name="plugins_capability_mcp">MCP servers</string>
     <string name="plugins_capability_ui">UI extensions</string>
     <string name="plugins_capability_app">App info</string>

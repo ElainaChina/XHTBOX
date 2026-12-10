@@ -81,7 +81,7 @@ Sora runs tools inside an execution tier. Start with **Standard** and upgrade on
 
 | Tier | What it enables | Permission |
 | --- | --- | --- |
-| **Standard** | Bundled Alpine Linux workspace, files, calendar, mini apps, plugins | None |
+| **Standard** | Bundled Alpine Linux workspace, files, calendar, plugins | None |
 | **Wireless debugging (ADB)** | Screen inspection, tap/scroll/type automation, background virtual display | Pair once in **Settings → System access** |
 | **Root** | System-level Linux snapshot shared with Standard files | Root authorization on the device |
 
@@ -93,7 +93,7 @@ Each bot is a separate assistant identity with its own:
 
 - avatar, description, and system instructions,
 - workspace folder,
-- tool policy — skills, plugins, MCP connectors, screen/browser tools, mini apps,
+- tool policy — skills, plugins, MCP connectors, screen/browser tools,
 - memory scope: **Personal**, **Work only**, or **Off**.
 
 A single Sora install can host several bots, and paired devices can use each other's bots as remote workers.
@@ -109,7 +109,7 @@ If you run several Sora devices and want them to share bots, memory, and orchest
 ## First things to try
 
 - Ask for a multi-step task in **Orch** mode and watch workers appear as task cards.
-- Create a **mini app** from a chat ("build me a small tracker") and add it to your home screen.
+- Ask Sora to generate an illustrated report and save it as a file.
 - Install a signed plugin from **Sora-Market**, then enable it for one bot.
 - Schedule a **timer** — once, daily, weekdays, weekends, or weekly — that sends a prompt to a specific conversation.
 
@@ -119,7 +119,7 @@ Android builds check the latest `Sadami3066/Sora` release at most once every 24 
 
 ## Next steps
 
-- [Android guide](/guide/android) — overlay, Linux, ADB, Root, mini apps.
+- [Android guide](/guide/android) — overlay, Linux, ADB, Root.
 - [Desktop guide](/guide/desktop) — workbench, built-in browser, CLI.
 - [Orch orchestration](/guide/orchestration) — teams, workers, host handover.
 - [Memory v3](/guide/memory) — what Sora remembers and how to control it.

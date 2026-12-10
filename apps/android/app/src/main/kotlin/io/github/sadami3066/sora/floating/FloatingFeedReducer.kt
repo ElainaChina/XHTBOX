@@ -386,4 +386,4 @@ fun deliveryItemLabel(item: PresentedItem): String =
     item.title?.takeIf { it.isNotBlank() } ?: item.name
 
 private fun PresentedItem.deliveryKey(): String =
-    id?.let { "miniapp:$it" } ?: "${type.name}:${path ?: name}"
+    id?.let { "card:$it" } ?: "${type.name}:${path ?: name}"

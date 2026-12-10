@@ -182,7 +182,7 @@ class PluginValidationTest {
         assertFalse(PluginValidation.isValidEntryClass("HelloPlugin"))
         assertTrue(PluginValidation.isValidToolName("screen_tap"))
         assertFalse(PluginValidation.isValidToolName("Screen Tap"))
-        assertTrue(PluginValidation.isSafeRelativePath("skills/miniapp/SKILL.md"))
+        assertTrue(PluginValidation.isSafeRelativePath("skills/notes/SKILL.md"))
         assertFalse(PluginValidation.isSafeRelativePath("../escape.md"))
         assertFalse(PluginValidation.isSafeRelativePath("/absolute.md"))
         assertFalse(PluginValidation.isSafeRelativePath("a\\b.md"))
@@ -191,7 +191,7 @@ class PluginValidationTest {
     @Test
     fun validatesSkillFiles() {
         val valid = pluginSkill(
-            id = "miniapp",
+            id = "notes",
             markdown = "# Skill",
             files = listOf(
                 pluginSkillFile(path = "references/api.md", content = "body"),

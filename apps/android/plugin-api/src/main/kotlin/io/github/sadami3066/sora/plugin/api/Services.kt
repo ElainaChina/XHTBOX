@@ -233,20 +233,6 @@ public interface GoalService {
     public suspend fun clear(sessionId: String)
 }
 
-public interface MiniappService {
-    public suspend fun scan(): MiniappScan
-
-    public suspend fun load(id: String): MiniappEntry
-
-    public suspend fun create(request: MiniappCreateRequest): MiniappApp?
-
-    public suspend fun edit(id: String, instruction: String): MiniappRun
-
-    public suspend fun delete(id: String): Boolean
-
-    public suspend fun run(id: String, instruction: String): MiniappRun
-}
-
 public interface McpService {
     public suspend fun servers(): List<McpServer>
 

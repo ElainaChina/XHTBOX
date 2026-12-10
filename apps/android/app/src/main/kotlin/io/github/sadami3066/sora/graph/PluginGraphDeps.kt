@@ -25,8 +25,6 @@ import io.github.sadami3066.sora.runtime.McpConfigStore
 import io.github.sadami3066.sora.runtime.McpPluginBridge
 import io.github.sadami3066.sora.runtime.McpServerProbe
 import io.github.sadami3066.sora.runtime.TimerService
-import io.github.sadami3066.sora.runtime.MiniappAgentService
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.host.HostEnvironmentProvider
 import io.github.sadami3066.sora.screen.ScreenController
 import io.github.sadami3066.sora.shell.LinuxEnvironment
@@ -51,8 +49,6 @@ internal class PluginGraphDeps(
     val pluginBus: PluginBusImpl,
     val mcpConfigStore: McpConfigStore,
     val mcpServerProbe: McpServerProbe,
-    val miniappStore: MiniappStore,
-    val miniappAgentService: () -> MiniappAgentService,
     val jobRegistry: () -> JobRegistry,
     val timerService: () -> TimerService,
     val goalService: () -> GoalService,

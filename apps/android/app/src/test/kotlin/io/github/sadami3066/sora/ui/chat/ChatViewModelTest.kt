@@ -1054,18 +1054,18 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun miniappSkillExpandsPromptBeforeSending() = runTest(dispatcher) {
+    fun notesSkillExpandsPromptBeforeSending() = runTest(dispatcher) {
         val runtime = FakeAgentRuntime()
-        val expander = FakeSkillExpander(SkillExpansion("miniapp", SKILL_PROMPT))
+        val expander = FakeSkillExpander(SkillExpansion("notes", SKILL_PROMPT))
         val viewModel = viewModel(runtime, skillExpander = expander)
         settle()
 
-        viewModel.onInputChange("/skill:miniapp build a todo app")
+        viewModel.onInputChange("/skill:notes build a todo app")
         viewModel.send()
         assertTrue(viewModel.state.value.sending)
         settle()
 
-        assertEquals(listOf(Triple(HOME_CWD, "miniapp", "build a todo app")), expander.calls)
+        assertEquals(listOf(Triple(HOME_CWD, "notes", "build a todo app")), expander.calls)
         assertEquals(SKILL_PROMPT, runtime.sent.single())
         assertEquals(SKILL_PROMPT, viewModel.state.value.messages.first().text)
         assertEquals("build a todo app", viewModel.state.value.conversationTitle)
@@ -1073,19 +1073,19 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun miniappSkillWithoutArgsUsesSkillNameAsTitle() = runTest(dispatcher) {
+    fun notesSkillWithoutArgsUsesSkillNameAsTitle() = runTest(dispatcher) {
         val runtime = FakeAgentRuntime()
-        val expander = FakeSkillExpander(SkillExpansion("miniapp", SKILL_PROMPT))
+        val expander = FakeSkillExpander(SkillExpansion("notes", SKILL_PROMPT))
         val viewModel = viewModel(runtime, skillExpander = expander)
         settle()
 
-        viewModel.onInputChange("/skill:miniapp")
+        viewModel.onInputChange("/skill:notes")
         viewModel.send()
         settle()
 
-        assertEquals(Triple(HOME_CWD, "miniapp", ""), expander.calls.single())
+        assertEquals(Triple(HOME_CWD, "notes", ""), expander.calls.single())
         assertEquals(SKILL_PROMPT, runtime.sent.single())
-        assertEquals("miniapp", viewModel.state.value.conversationTitle)
+        assertEquals("notes", viewModel.state.value.conversationTitle)
     }
 
     @Test
@@ -1106,16 +1106,16 @@ class ChatViewModelTest {
     @Test
     fun trailingSkillMentionExpandsInlineBeforeSending() = runTest(dispatcher) {
         val runtime = FakeAgentRuntime()
-        val expander = FakeSkillExpander(SkillExpansion("miniapp", SKILL_PROMPT))
+        val expander = FakeSkillExpander(SkillExpansion("notes", SKILL_PROMPT))
         val viewModel = viewModel(runtime, skillExpander = expander)
         settle()
 
-        viewModel.onInputChange("使用一下这个skill /skill:miniapp")
+        viewModel.onInputChange("使用一下这个skill /skill:notes")
         viewModel.send()
         assertTrue(viewModel.state.value.sending)
         settle()
 
-        assertEquals(listOf(Triple(HOME_CWD, "miniapp", "")), expander.calls)
+        assertEquals(listOf(Triple(HOME_CWD, "notes", "")), expander.calls)
         assertEquals("$SKILL_PROMPT\n\n使用一下这个skill", runtime.sent.single())
         assertEquals("使用一下这个skill", viewModel.state.value.conversationTitle)
     }
@@ -1127,14 +1127,14 @@ class ChatViewModelTest {
         val viewModel = viewModel(runtime, skillExpander = expander)
         settle()
 
-        viewModel.onInputChange("使用一下这个skill /skill:miniapp")
+        viewModel.onInputChange("使用一下这个skill /skill:notes")
         viewModel.send()
         settle()
 
-        assertEquals(Triple(HOME_CWD, "miniapp", ""), expander.calls.single())
+        assertEquals(Triple(HOME_CWD, "notes", ""), expander.calls.single())
         assertFalse(viewModel.state.value.sending)
         assertTrue(runtime.sent.isEmpty())
-        assertEquals(ConversationStrings.fallback().skillMissing("miniapp"), viewModel.state.value.error)
+        assertEquals(ConversationStrings.fallback().skillMissing("notes"), viewModel.state.value.error)
     }
 
     @Test
@@ -1177,14 +1177,14 @@ class ChatViewModelTest {
         val viewModel = viewModel(runtime, skillExpander = expander)
         settle()
 
-        viewModel.onInputChange("/skill:miniapp build something")
+        viewModel.onInputChange("/skill:notes build something")
         viewModel.send()
         settle()
 
-        assertEquals(Triple(HOME_CWD, "miniapp", "build something"), expander.calls.single())
+        assertEquals(Triple(HOME_CWD, "notes", "build something"), expander.calls.single())
         assertFalse(viewModel.state.value.sending)
         assertTrue(runtime.sent.isEmpty())
-        assertEquals(ConversationStrings.fallback().skillMissing("miniapp"), viewModel.state.value.error)
+        assertEquals(ConversationStrings.fallback().skillMissing("notes"), viewModel.state.value.error)
     }
 
     @Test
@@ -1193,10 +1193,10 @@ class ChatViewModelTest {
         val viewModel = viewModel(runtime)
         settle()
 
-        viewModel.newSession(HOME_ID, initialInput = "/skill:miniapp build a todo app")
+        viewModel.newSession(HOME_ID, initialInput = "/skill:notes build a todo app")
         settle()
 
-        assertEquals("/skill:miniapp build a todo app", viewModel.state.value.input)
+        assertEquals("/skill:notes build a todo app", viewModel.state.value.input)
         assertTrue(viewModel.state.value.messages.isEmpty())
     }
 
@@ -1882,6 +1882,6 @@ class ChatViewModelTest {
 
     private companion object {
         const val SKILL_PROMPT =
-            "<skill name=\"miniapp\" location=\"/home/skills/miniapp/SKILL.md\">\n# Miniapp\n</skill>\n\nbuild a todo app"
+            "<skill name=\"notes\" location=\"/home/skills/notes/SKILL.md\">\n# Notes\n</skill>\n\nbuild a todo app"
     }
 }

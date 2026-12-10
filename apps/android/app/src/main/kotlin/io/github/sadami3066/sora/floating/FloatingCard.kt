@@ -395,7 +395,7 @@ private fun PresentedItemType.icon(): DdIcon = when (this) {
     PresentedItemType.IMAGE -> DdIcons.Image
     PresentedItemType.VIDEO -> DdIcons.Play
     PresentedItemType.HTML -> DdIcons.Globe
-    PresentedItemType.FILE, PresentedItemType.MINIAPP, PresentedItemType.CARD -> DdIcons.File
+    PresentedItemType.FILE, PresentedItemType.CARD -> DdIcons.File
 }
 
 internal fun FloatingEventCard.sessionId(): String = when (this) {

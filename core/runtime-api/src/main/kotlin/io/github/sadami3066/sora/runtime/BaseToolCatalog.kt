@@ -106,7 +106,7 @@ object BaseToolCatalog {
 
     /**
      * Built-in tools that users can toggle per bot inside "基础工具配置".
-     * Memory, Screen, Miniapp, and Browser already have dedicated first-class settings entries.
+     * Memory, Screen, and Browser already have dedicated first-class settings entries.
      */
     val CONFIGURABLE_SPECS: List<Spec> = listOf(
         Spec("web_search", BaseToolGroup.WEB, BaseToolTier.CONFIGURABLE, ToolKind.NETWORK, ToolRisk.SAFE),

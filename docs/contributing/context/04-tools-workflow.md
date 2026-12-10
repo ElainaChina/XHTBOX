@@ -1,16 +1,15 @@
-# 04 · 工具：流程 / 小程序 / 工具发现
+# 04 · 工具：流程 / 工具发现
 
 [← 返回地图](README.md)
 
-> **体系**：目标、后台任务、定时器、任务列表、小程序、插件/MCP 工具  
+> **体系**：目标、后台任务、定时器、任务列表、插件/MCP 工具  
 > **进入时机**：工具定义随请求进入；结果进入下一轮  
-> **修改入口**：`GoalTools.kt`、`JobTools.kt`、`TimerTools.kt`、`TodoTools.kt`、`MiniappTools.kt`、`DeferredTools.kt`
+> **修改入口**：`GoalTools.kt`、`JobTools.kt`、`TimerTools.kt`、`TodoTools.kt`、`DeferredTools.kt`
 
 ```mermaid
 flowchart TB
     A[模型] --> B[goal / job / timer]
     A --> C[todo_write]
-    A --> D[miniapp_*]
     A --> E[tool_search]
     E --> F[tool_execute]
     F --> G[插件 / MCP 工具]
@@ -23,7 +22,6 @@ flowchart TB
 | goal | 变更要带当前 `id`/`revision`；create/edit/pause/resume 需要用户直接请求 |
 | job | `job_output` 只返回上次读取后的增量；完成后会注入提醒 |
 | timer | 绑定当前会话；`once` 需要日期时间，`cron` 需要五段表达式 |
-| miniapp | 先写草稿目录，再 `miniapp_load`；`miniapp_edit` 只改数据层 |
 | tool_search | 延迟工具先搜后调；未知名称直接失败 |
 
 ## 本文件工具
@@ -34,7 +32,6 @@ flowchart TB
 | `job_start` / `job_output` / `job_list` / `job_kill` | 后台 shell 任务 | `JobTools.kt:61` |
 | `timer_create` / `timer_list` / `timer_update` / `timer_delete` | 定时提醒 | `TimerTools.kt:84` |
 | `todo_write` | 会话任务清单 | `TodoTools.kt:58` |
-| `miniapp_*` | 小程序草稿/安装/数据 | `MiniappTools.kt` |
 | `tool_search` / `tool_execute` | 发现并调用延迟工具 | `DeferredTools.kt:74` |
 
 ## 目标、任务、后台
@@ -155,52 +152,7 @@ Use todo_write for multi-step work so the user can follow progress.
 Send the complete list on every call; keep at most one item in_progress.
 ```
 
-## 小程序、工具发现
-
-### `miniapp_create`
-
-- 位置：`core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/MiniappTools.kt:72`
-- description：
-
-```text
-Create a miniapp draft: a self-contained HTML/CSS/JS folder the user can open on the phone. Returns the draft folder where you write the app files; call miniapp_load afterwards to install it.
-```
-
-### `miniapp_load`
-
-- 位置：`MiniappTools.kt:100`
-- description：
-
-```text
-Install a miniapp draft so the user can open it. Call it with the absolute draft path returned by miniapp_create after writing all app files; relative paths are rejected.
-```
-
-### `miniapp_list`
-
-- 位置：`MiniappTools.kt:130`
-- description：
-
-```text
-List installed miniapps and the current drafts with their absolute folder paths.
-```
-
-### `miniapp_delete`
-
-- 位置：`MiniappTools.kt:174`
-- description：
-
-```text
-Delete an installed miniapp together with all of its saved data. Use it when the user asks to remove a mini app; this cannot be undone.
-```
-
-### `miniapp_edit`
-
-- 位置：`MiniappTools.kt:234`
-- description：
-
-```text
-Read or edit one JSON value in a miniapp's persisted data layer (not its code): action get reads a key, set writes or overwrites it, delete removes it, keys lists all keys.
-```
+## 工具发现
 
 ### `tool_search`（宿主版）
 
@@ -273,9 +225,6 @@ Execute one deferred MCP or plugin tool found with tool_search.
 - `timer_create/update/delete`：返回 `timerJson`，包含 `id/name/trigger/nextRunAt/enabled/lastDeliveredAt/lastError`；`timer_list` 返回 `{"timers":[...]}`。
 - `goal`：返回 `{"goal": {...} | null, "activation": {"armed": bool}}`；错误文本见 `GoalTools.kt`。
 - `present`：返回 `{"items":[{"type":...}]}`；文件项带 `path/name/mime`，卡片项带 `id/title`。
-- `miniapp_create`：返回 `{"ok":true,"draft":{"id":...,"name":...,"path":...},"next":"Write the app files under <path> with absolute paths using read/write/edit (entry defaults to index.html). Follow the miniapp skill. Then call miniapp_load with path=<path>."}`。
-- `miniapp_load`：返回 `{"ok":true,"delivery":"present","app":{...},"path":...,"next":"Deliver this app with present: {items:[{type:miniapp, id:<id>}]}. Do not restate the app details in your reply."}`。
-- `miniapp_delete`：`{"ok":true,"deleted":true,"app":"..."}`。
 - `ask_user_question`：成功返回 `{"answers":[{"id":...,"selected":[...],"custom":...}]}`（只含已回答的问题）；超时 `Timed out waiting for the user's answer.`；取消 `The user cancelled the question`。
 
 ### 工具发现 / MCP / 插件返回

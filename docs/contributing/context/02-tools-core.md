@@ -35,7 +35,7 @@ sequenceDiagram
 | `edit` | 精确文本替换 | `EditTool.kt:49` |
 | `write` | 新建/覆盖文件 | `WriteTool.kt:27` |
 | `system_shell` | Android system shell | `SystemShellTool.kt:33` |
-| `present` | 交付文件/图片/页面/小程序/卡片 | `PresentTool.kt:107` |
+| `present` | 交付文件/图片/页面/卡片 | `PresentTool.kt:107` |
 | `ask_user_question` | 结构化提问 | `AskUserQuestionTool.kt:79` |
 
 ## 通用规则
@@ -135,10 +135,10 @@ System shell output may already be truncated upstream; never claim a complete lo
 - description：
 
 ```text
-Deliver finished work to the user: files, images, videos, web pages, installed miniapps, or a card produced by a tool. Use type=card with the id shown in a tool result when showing that card helps the answer; skip cards that add nothing to the text.
+Deliver finished work to the user: files, images, videos, web pages, or a card produced by a tool. Use type=card with the id shown in a tool result when showing that card helps the answer; skip cards that add nothing to the text.
 ```
 
-- snippet：`Deliver finished work to the user: files, images, pages, miniapps, or cards from tool results`
+- snippet：`Deliver finished work to the user: files, images, pages, or cards from tool results`
 
 ### `ask_user_question`
 
@@ -217,7 +217,6 @@ Command terminated without an exit code
 | `TimerTools.kt:118` | `Current conversation is not saved yet; cannot create a timer` |
 | `TimerTools.kt:159` | `Timer not found: <id>` |
 | `MemoryTools.kt:198` | `Memory recording is paused for this conversation, so nothing was saved. Let the user know they can re-enable memory recording from the top-right menu if needed.` |
-| `MiniappTools.kt:181` | `miniapp not found: <app> (use miniapp_list to see installed apps)` |
 | `WebTools.kt:100` | `Fetch failed: page has no readable text content` |
 | `DeferredTools.kt:87` | `tool_search requires a non-empty query.` |
 | `DeferredTools.kt:168` | `Unknown deferred tool: <name>. Call tool_search first.` |

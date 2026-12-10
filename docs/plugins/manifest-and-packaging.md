@@ -55,7 +55,6 @@ The manifest does not support fields such as `source`/`installable`/`sizeLabel`/
 | `jobs` | `host.jobs()` | Start, read and kill background tasks | `start` returns null when there is no session |
 | `timers` | `host.timers()` | One-shot and cron reminders | invalid parameters return null |
 | `goals` | `host.goals()` | Goal create, edit, pause/resume/complete/clear | invalid state returns null |
-| `miniapp` | `host.miniapp()` | Mini app scan, load, create, edit, run, delete | throws `PluginServiceUnavailable` when the host does not provide it |
 | `mcp` | `host.mcp()` | MCP server probing, tool list and calls | returns an error result when the server does not exist |
 | `ui` | `host.ui()` | Open URL/share/pages, interactive pickers, Snackbar, theme | throws `PluginServiceUnavailable("ui.xxx")` when not wired |
 | `app` | `host.app()` | Read-only app version, language, device info; app foreground/background events | always available |

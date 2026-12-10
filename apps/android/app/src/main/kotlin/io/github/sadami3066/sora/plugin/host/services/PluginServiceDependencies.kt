@@ -25,8 +25,6 @@ import io.github.sadami3066.sora.runtime.McpServerProbe
 import io.github.sadami3066.sora.runtime.Maintenance
 import io.github.sadami3066.sora.runtime.SessionCommands
 import io.github.sadami3066.sora.runtime.TimerService
-import io.github.sadami3066.sora.runtime.MiniappAgentService
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.host.HostEnvironmentProvider
 import io.github.sadami3066.sora.screen.ScreenController
 import java.io.File
@@ -63,9 +61,6 @@ internal data class PluginServiceDependencies(
     val jobs: JobRegistry? = null,
     val timers: TimerService? = null,
     val goals: GoalService? = null,
-    val miniappStore: MiniappStore? = null,
-    val miniappAgent: MiniappAgentService? = null,
-    val miniappMaxTurns: () -> Int = { 16 },
     val mcpConfig: McpConfigStore? = null,
     val mcpProbe: McpServerProbe? = null,
     val mcpTools: (suspend (String) -> List<McpTool>)? = null,
@@ -146,14 +141,6 @@ internal fun buildPluginServices(deps: PluginServiceDependencies): PluginService
             )
         },
         goals = deps.goals?.let { GoalPluginService(it) },
-        miniapp = deps.miniappStore?.let {
-            MiniappPluginService(
-                store = it,
-                agent = deps.miniappAgent,
-                scope = deps.scope,
-                maxTurns = deps.miniappMaxTurns,
-            )
-        },
         mcp = deps.mcpConfig?.let {
             McpPluginService(
                 config = it,

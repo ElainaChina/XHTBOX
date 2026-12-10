@@ -120,7 +120,7 @@ pluginTool(
 
 `DEFERRED` tools are not resident in the system prompt and only appear in the host's `tool_search` catalog. The model calls `tool_search(query)` to get the tool name and parameter docs, then executes with `tool_execute(name, arguments)`; the host never loads the tool into the session. Whether to fold is up to the plugin; a plugin can also offer a switch in its pages and make it take effect on new sessions through `requestContributionsRefresh()` (the current run's contribution set is frozen when the run starts).
 
-Host reserved tool names (conflicts are rejected at install time): the engine defaults `read`/`write`/`edit`/`bash`; app built-ins `ask_user_question`/`present`/`system_shell`/`get_goal`/`create_goal`/`update_goal`/`job_*`/`timer_*`/`miniapp_*`/`web_search`/`web_fetch`/`calendar`/`screen_*`/`virtual_screen`/`todo_write`; host on-demand tools `tool_search`/`tool_execute` and the SDK's `list_mcp_resources`/`list_mcp_resource_templates`/`read_mcp_resource`; plus every `mcp__` prefix.
+Host reserved tool names (conflicts are rejected at install time): the engine defaults `read`/`write`/`edit`/`bash`; app built-ins `ask_user_question`/`present`/`system_shell`/`get_goal`/`create_goal`/`update_goal`/`job_*`/`timer_*`/`web_search`/`web_fetch`/`calendar`/`screen_*`/`virtual_screen`/`todo_write`; host on-demand tools `tool_search`/`tool_execute` and the SDK's `list_mcp_resources`/`list_mcp_resource_templates`/`read_mcp_resource`; plus every `mcp__` prefix.
 
 `PluginToolCall`:
 
@@ -186,7 +186,7 @@ override fun contributionsFor(host: PluginHost, session: PluginSessionInfo?) = c
 
 - `session` in `contributionsFor` is a **live session handle**: do not cache or copy its fields, and do not assume an active session exists when it is called.
 - Inside a tool's `execute`, call `session?.snapshot()` for the latest `PluginSessionSnapshot(sessionId, file, cwd)`; it returns `null` when there is no active session.
-- `session.supportsChatDelivery` says whether the session supports delivering custom cards (mini app one-off agents and similar scenarios do not).
+- `session.supportsChatDelivery` says whether the session supports delivering custom cards (short-lived host-driven sessions may not).
 
 ## Skills and prompt sections
 
@@ -231,9 +231,7 @@ Every `PluginHooks` callback is a `suspend` function with a default empty implem
 
 **Run-level freeze**: when a run starts (`RunStartedEvent`), the host freezes the hook set in effect, and all observation events and transforms/gates in that run go through it: enabling or disabling plugins, refreshing contributions or adding plugins after the freeze has no effect on this run — a frozen plugin still receives the run's remaining events even if disabled; newly enabled plugins take effect from the next run. After the run ends (`RunFinishedEvent`; a failed run also arrives as `RunFinishedEvent(error)`) and the events of the run are dispatched, hooks unfreeze and the next run freezes the latest plugin snapshot.
 
-Note: a plugin disabled during the freeze may still receive the run's remaining events, so callbacks must tolerate the plugin having been closed or state having changed; do not rely on callback timing for resource cleanup (put cleanup in `close()`/`onDisable`). The premise is one active run per session at a time.
-
-A mini app one-off agent reuses the same prompt/input/tool hooks and session binding, but its session events do not go through the host session observation pipeline, so the 21 session observation events and run freezing cover only the main session run path; there are 6 more system events below.
+Note: a plugin disabled during the freeze may still receive the run's remaining events, so callbacks must tolerate the plugin having been closed or state having changed; do not rely on callback timing for resource cleanup (put cleanup in `close()`/`onDisable`). The premise is one active run per session at a time. There are 6 system events below in addition to the 21 session observation events.
 
 ### Observation events (notify only, cannot change the flow)
 
@@ -332,7 +330,6 @@ if (linux == null || !linux.available) {
 | `jobs()` | `observe()`, `start(command,label,cwd,sessionId)`, `read(jobId)`, `kill(jobId)` | with no session or no host support, `start` returns null; there is no `list()`, so read once with `observe().first()` |
 | `timers()` | `schedule(TimerRequest)` (built with `timerRequest(...)` + `timerOnce`/`timerCron`), `list()`, `cancel(id)` | invalid parameters or no host support return null or throw |
 | `goals()` | `observe()`, `get/create/edit/pause/resume/complete/clear` | returns null for invalid goal state |
-| `miniapp()` | Mini apps: `scan/load/create/edit/delete/run` | throws `PluginServiceUnavailable` when the host does not provide it |
 | `mcp()` | `servers()`, `probe(name)`, `tools(server)`, `call(server,tool,arguments)`, `callStructured(server,tool,arguments)` | returns an error result or throws when the server does not exist; `callStructured` gives text blocks and the structured result together |
 | `ui()` | Open URLs/sharing/Toast, pages and arguments, interactive pickers, Snackbar, `isDark` (see "UI extensions") | throws `PluginServiceUnavailable("ui.xxx")` for an individual unwired item; `openPage` only accepts this plugin's page ids, not `sora://` deep links |
 | `app()` | `info: AppInfo` (versionName/versionCode/pluginApiLevel/uiApiLevel/language/androidSdkInt/deviceModel/installationId) | always available |
@@ -355,7 +352,6 @@ host.sessions().prompt("Continue", sessionId)
 host.jobs().start("sleep 5", "demo", cwd = null)
 host.timers().schedule(timerRequest("Reminder", "Drink water", timerOnce(System.currentTimeMillis() + 60_000)))
 host.goals().get(sessionId)
-host.miniapp().scan()
 host.mcp().servers()
 host.ui().toast("Copied")
 host.app().info.versionName

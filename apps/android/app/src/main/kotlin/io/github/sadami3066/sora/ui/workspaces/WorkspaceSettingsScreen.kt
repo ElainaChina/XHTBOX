@@ -307,20 +307,6 @@ fun WorkspaceSettingsScreen(
                     )
                 }
                 DdRowDivider(leadingInset = 50.dp)
-                DdListRow(
-                    icon = DdIcons.Apps,
-                    title = stringResource(R.string.bot_tools_miniapp),
-                    enabled = policyLoaded,
-                    onClick = { updatePolicy { it.copy(miniappTools = !it.miniappTools) } },
-                    modifier = Modifier.testTag("bot_tools_miniapp"),
-                    trailing = {
-                        DdSwitch(
-                            checked = policy.miniappTools,
-                            onCheckedChange = { checked -> updatePolicy { it.copy(miniappTools = checked) } },
-                            enabled = policyLoaded,
-                        )
-                    },
-                )
             }
             Spacer(Modifier.height(20.dp))
             BotMemoryPolicySection(

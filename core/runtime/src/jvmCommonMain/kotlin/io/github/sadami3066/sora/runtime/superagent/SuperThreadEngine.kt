@@ -9,7 +9,6 @@ import io.github.sadami3066.sora.runtime.BoundSession
 import io.github.sadami3066.sora.runtime.ImagePart
 import io.github.sadami3066.sora.runtime.MemoryAccessScope
 import io.github.sadami3066.sora.runtime.MessageStatus
-import io.github.sadami3066.sora.runtime.MiniappStore
 import io.github.sadami3066.sora.runtime.ModelConfig
 import io.github.sadami3066.sora.runtime.Personalization
 import io.github.sadami3066.sora.runtime.PiSessionEngine
@@ -37,7 +36,6 @@ import io.github.sadami3066.sora.runtime.logWarn
 import io.github.sadami3066.sora.runtime.memory.MemoryAgentService
 import io.github.sadami3066.sora.runtime.memory.MemoryStore
 import io.github.sadami3066.sora.runtime.memory.memoryTools
-import io.github.sadami3066.sora.runtime.miniappLookup
 import io.github.sadami3066.sora.runtime.presentTool
 import io.github.sadami3066.sora.runtime.runtimeValue
 import io.github.sadami3066.sora.runtime.text
@@ -103,7 +101,6 @@ data class SuperPlatformProfile(
     val deviceNoun: String = "this phone",
     val hasCalendar: Boolean = true,
     val hasScreenAutomation: Boolean = true,
-    val hasMiniapps: Boolean = true,
     val hasPlugins: Boolean = true,
     val isDesktop: Boolean = false,
 )
@@ -1273,7 +1270,6 @@ class SuperThreadEngine(
                     add("mcp=${bot.capabilities.mcpServers.take(MAX_CAP_ITEMS).joinToString(",")}")
                 }
                 if (bot.capabilities.screenTools) add("screen=yes")
-                if (bot.capabilities.miniappTools) add("miniapp=yes")
                 if (bot.capabilities.browserTools) add("browser=yes")
                 if (bot.capabilities.disabledBaseTools.isNotEmpty()) {
                     add("disabled_base=${bot.capabilities.disabledBaseTools.take(MAX_CAP_ITEMS).joinToString(",")}")
@@ -1382,7 +1378,6 @@ class SuperThreadEngine(
                 add("file writes/edits")
                 add("shell execution")
                 if (profile.hasScreenAutomation) add("screen automation")
-                if (profile.hasMiniapps) add("miniapp authoring")
                 if (profile.hasPlugins) add("plugins")
                 add("MCP")
                 add("tasks targeting another device")
@@ -1416,7 +1411,6 @@ class SuperThreadEngine(
             personalization: suspend () -> Personalization,
             memoryStore: MemoryStore?,
             timerService: () -> TimerService,
-            miniappStore: MiniappStore? = null,
             extraTools: () -> List<CodingTool>,
             workerGateway: WorkerOrchestrationGateway,
             cardExists: (String) -> Boolean,
@@ -1459,7 +1453,6 @@ class SuperThreadEngine(
                             }
                             add(
                                 presentTool(
-                                    miniappLookup = miniappStore?.let(::miniappLookup),
                                     session = { binding.current() },
                                     cardExists = { id -> binding.hasCardToolResult(id) || cardExists(id) },
                                     artifactResolver = artifactResolver,
@@ -1502,7 +1495,7 @@ class SuperThreadEngine(
                     } else {
                         val access = hostEnvironment?.current()?.access?.name?.lowercase() ?: "local"
                         listOf(
-                            "Env: $hostPlatformLabel Sora orchestrator (read-only local inspection via read/ls/grep/find; host access: $access; delegate file writes, bash, screen, miniapp, plugins and MCP to workers).",
+                            "Env: $hostPlatformLabel Sora orchestrator (read-only local inspection via read/ls/grep/find; host access: $access; delegate file writes, bash, screen, plugins and MCP to workers).",
                         )
                     }
                 },

@@ -23,19 +23,19 @@ class FloatingDeliveryTest {
     }
 
     @Test
-    fun parsesImageAndMiniappItems() {
+    fun parsesImageAndCardItems() {
         val raw = """
             {"items":[
               {"type":"image","path":"/tmp/cover.png"},
-              {"type":"miniapp","id":"weather","name":"天气助手","icon":"☀","version":"1.2"}
+              {"type":"card","id":"call-9","name":"订单卡片"}
             ]}
         """.trimIndent()
         val items = parsePresentedItems(raw) ?: error("expected parsed items")
         assertEquals(2, items.size)
         assertEquals(PresentedItemType.IMAGE, items[0].type)
-        assertEquals(PresentedItemType.MINIAPP, items[1].type)
-        assertEquals("weather", items[1].id)
-        assertEquals("天气助手", items[1].name)
+        assertEquals(PresentedItemType.CARD, items[1].type)
+        assertEquals("call-9", items[1].id)
+        assertEquals("订单卡片", items[1].name)
     }
 
     @Test

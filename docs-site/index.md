@@ -66,7 +66,7 @@ features:
 
 | Surface | What it gives you | Read more |
 | --- | --- | --- |
-| **Android** | A system-wide assistant overlay, a bundled Alpine Linux workspace, ADB and Root automation, mini apps, and signed plugins. | [Android guide](/guide/android) |
+| **Android** | A system-wide assistant overlay, a bundled Alpine Linux workspace, ADB and Root automation, and signed plugins. | [Android guide](/guide/android) |
 | **Desktop** | Multi-bot chats, code and diff editing, a terminal, git worktrees, and a built-in browser the agent can drive while you watch. | [Desktop guide](/guide/desktop) |
 | **Relay** | Optional self-hosted sync: presence, cross-device bot and worker routing, file transfer, and shared Memory v3. | [Self-hosting Relay](/guide/self-hosting-relay) |
 

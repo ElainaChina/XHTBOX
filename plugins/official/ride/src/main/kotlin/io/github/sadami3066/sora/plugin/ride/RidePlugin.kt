@@ -94,7 +94,7 @@ private const val SKILL_ID = "sora-ride"
 private val SKILL_MARKDOWN = """
     ---
     name: sora-ride
-    description: 滴滴出行打车用法：地点搜索、车型与价格预估、生成滴滴 App/小程序发单链接、订单状态、司机位置；当用户提到打车、网约车、滴滴、快车、专车、叫车或司机时使用。
+    description: 滴滴出行打车用法：地点搜索、车型与价格预估、生成滴滴 App 发单链接、订单状态、司机位置；当用户提到打车、网约车、滴滴、快车、专车、叫车或司机时使用。
     ---
 
     # 滴滴打车

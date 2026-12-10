@@ -1023,16 +1023,6 @@ internal fun AppShell(
         drawerOpen = false
     }
 
-    fun openMiniappCreate() {
-        drawerOpen = false
-        if (uiPreferences.appMode == AppMode.SUPER) {
-            superChatViewModel.onInputChange(appResources.getString(R.string.super_miniapp_create_prompt))
-        } else {
-            chatViewModel.newSession(AgentRuntimeHost.HOME_ID, MINIAPP_SKILL_COMMAND)
-        }
-        navigator.reset(AppDestination.Chat)
-    }
-
     fun openChat() {
         drawerOpen = false
         navigator.reset(AppDestination.Chat)
@@ -1180,7 +1170,6 @@ internal fun AppShell(
                             navigator.push(AppDestination.WorkerMonitor(workerId))
                         },
                         onManageProviders = ::openProviders,
-                        onOpenMiniapp = { id -> navigator.push(AppDestination.MiniappDetail(id)) },
                         onOpenPluginPage = { pluginId, pageId ->
                             navigator.push(AppDestination.PluginPage(pluginId, pageId))
                         },
@@ -1559,7 +1548,6 @@ internal fun AppShell(
                                                     }
                                                 }
                                             },
-                        onOpenMiniapp = { id -> navigator.push(AppDestination.MiniappDetail(id)) },
                         onOpenPluginPage = { pluginId, pageId -> navigator.push(AppDestination.PluginPage(pluginId, pageId)) },
                         onOpenFiles = {
                             val activeWorkspace = state.workspaces.firstOrNull { it.id == state.currentWorkspaceId }
@@ -1719,7 +1707,6 @@ internal fun AppShell(
                         conversationStrings = shellConversationStrings,
                     ),
                     onOpenChat = ::openChat,
-                    onOpenMiniappCreate = ::openMiniappCreate,
                     onOpenFile = openWorkspaceFile,
                     onOpenAssistantSettings = { navigator.push(AppDestination.AndroidSettings) },
                     pluginImportUri = pluginImportUri,
@@ -2089,5 +2076,3 @@ internal fun AppShell(
     }
     }
 }
-
-private const val MINIAPP_SKILL_COMMAND = "/skill:miniapp "
