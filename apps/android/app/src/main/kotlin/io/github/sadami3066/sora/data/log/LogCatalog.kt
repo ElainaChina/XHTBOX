@@ -31,6 +31,10 @@ object LogCatalog {
             Entry("XHT-SYS-0002", "日志系统内部异常，已静默降级到 logcat", "磁盘空间不足或写入权限异常", "检查设备剩余存储空间", false),
         )
         put(
+            "XHT-SYS-0004",
+            Entry("XHT-SYS-0004", "主日志目录不可写，已切换到兜底目录", "应用私有目录被清理或存储权限异常", "重启应用；若持续出现请导出日志反馈", false),
+        )
+        put(
             "XHT-SYS-0003",
             Entry("XHT-SYS-0003", "启动阶段组件异常（不影响继续启动）", "见技术原文", "如伴随功能异常，导出日志反馈", false),
         )
@@ -44,16 +48,38 @@ object LogCatalog {
             "XHT-ENG-0103",
             Entry("XHT-ENG-0103", "模型加载失败：内存不足", "可用内存低于模型所需", "关闭其他后台应用，或换用更小的模型", true),
         )
-        // ── NET 网络（功能一预留） ────────────────────────────────
+        put("XHT-ENG-0105", Entry("XHT-ENG-0105", "模型下载完成", "—", "—", false))
+        put("XHT-ENG-0106", Entry("XHT-ENG-0106", "本地 OpenAI 服务启动失败", "端口被占用或权限异常", "更换端口后重试", true))
+        // ── NET 网络（功能一） ────────────────────────────────────
+        put("XHT-NET-0301", Entry("XHT-NET-0301", "模型文件校验失败", "下载内容损坏或源文件已变更", "删除后重新下载", true))
         put(
             "XHT-NET-0302",
-            Entry("XHT-NET-0302", "下载中断，正在自动重试", "网络波动", "保持网络畅通即可自动恢复", false),
+            Entry("XHT-NET-0302", "下载中断，正在自动重试", "网络波动或当前源不可用", "保持网络畅通即可自动恢复", false),
         )
         // ── PLG 插件（功能三/四预留） ─────────────────────────────
         put(
             "XHT-PLG-0401",
             Entry("XHT-PLG-0401", "插件签名校验未通过", "插件包来源异常或被篡改", "从市场重新获取该插件", true),
         )
+        // ── USE 使用埋点（M3，仅本地留存，零上报） ─────────────────
+        put("XHT-USE-0101", Entry("XHT-USE-0101", "发送聊天消息", "—", "—", false))
+        put("XHT-USE-0201", Entry("XHT-USE-0201", "打开模型管理", "—", "—", false))
+        put("XHT-USE-0202", Entry("XHT-USE-0202", "开始下载模型", "—", "—", false))
+        put("XHT-USE-0203", Entry("XHT-USE-0203", "模型下载完成", "—", "—", false))
+        put("XHT-USE-0204", Entry("XHT-USE-0204", "模型下载失败", "网络中断、存储不足或校验不通过", "检查网络与存储后重试", true))
+        put("XHT-USE-0205", Entry("XHT-USE-0205", "取消模型下载", "—", "—", false))
+        put("XHT-USE-0206", Entry("XHT-USE-0206", "删除本地模型", "—", "—", false))
+        put("XHT-USE-0301", Entry("XHT-USE-0301", "开始加载本地模型", "—", "—", false))
+        put("XHT-USE-0302", Entry("XHT-USE-0302", "本地模型加载完成", "—", "—", false))
+        put("XHT-USE-0303", Entry("XHT-USE-0303", "本地模型加载失败", "模型损坏、内存不足或运行库缺失", "查看详情后重试或更换模型", true))
+        put("XHT-USE-0304", Entry("XHT-USE-0304", "本地推理开始", "—", "—", false))
+        put("XHT-USE-0305", Entry("XHT-USE-0305", "本地推理完成", "—", "—", false))
+        put("XHT-USE-0306", Entry("XHT-USE-0306", "本地推理失败", "引擎异常或内存不足", "重试；频繁失败请导出日志", true))
+        put("XHT-USE-0307", Entry("XHT-USE-0307", "本地推理取消", "—", "—", false))
+        put("XHT-USE-0401", Entry("XHT-USE-0401", "本地 OpenAI 服务已启动", "—", "—", false))
+        put("XHT-USE-0402", Entry("XHT-USE-0402", "本地 OpenAI 服务已停止", "—", "—", false))
+        put("XHT-USE-0403", Entry("XHT-USE-0403", "本地 OpenAI 服务收到请求", "—", "—", false))
+        put("XHT-USE-0501", Entry("XHT-USE-0501", "导出运维日志包", "—", "—", false))
     }
 
     /** 查询条目；未收录的 code 返回兜底条目（不丢信息，UI 可渲染）。 */

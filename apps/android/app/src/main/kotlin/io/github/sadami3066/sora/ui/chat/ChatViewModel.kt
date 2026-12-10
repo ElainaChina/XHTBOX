@@ -561,6 +561,17 @@ class ChatViewModel(
             prepareImages = { sessionDrafts.normalizeImages(sessionId, imageRefs, root) },
         )
         if (!sent) return
+        io.github.sadami3066.sora.data.log.Telemetry.track(
+            io.github.sadami3066.sora.data.log.Telemetry.Event.CHAT_SEND,
+            mapOf(
+                "图片数" to imageRefs.size.toString(),
+                "提示长度" to when {
+                    prompt.length < 200 -> "<200"
+                    prompt.length < 2000 -> "200-2000"
+                    else -> ">2000"
+                },
+            ),
+        )
         mutableState.update {
             it.copy(
                 conversation = store.peek(sessionId) ?: it.conversation,

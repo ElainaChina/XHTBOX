@@ -45,6 +45,7 @@ import io.github.sadami3066.sora.R
 import io.github.sadami3066.sora.data.log.AppLog
 import io.github.sadami3066.sora.data.log.LogCatalog
 import io.github.sadami3066.sora.data.log.LogEvent
+import io.github.sadami3066.sora.data.log.Telemetry
 import io.github.sadami3066.sora.design.DdChip
 import io.github.sadami3066.sora.design.DdDialog
 import io.github.sadami3066.sora.design.DdEmptyState
@@ -187,6 +188,10 @@ fun LogsScreen(
                         scope.launch {
                             val done = withContext(Dispatchers.IO) { exportLogBundle(context) }
                             exporting = false
+                            Telemetry.track(
+                                Telemetry.Event.LOG_EXPORT,
+                                mapOf("结果" to if (done) "成功" else "空包"),
+                            )
                             Toast.makeText(
                                 context,
                                 if (done) R.string.log_export_done else R.string.log_export_empty,

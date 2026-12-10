@@ -304,6 +304,61 @@ class LogSystemTest {
         assertFalse(zip.isFile)
     }
 
+    // ── 落盘兜底 / M3 埋点 / M5 导出打磨 ─────────────────────────────
+
+    @Test
+    fun `file sink falls back when primary directory is not writable`() {
+        val blocked = tmp.resolve("blocked").toFile().apply { writeText("not a directory") }
+        val fallback = tmp.resolve("fallback").toFile()
+        val sink = JsonlFileSink(blocked, fallbackDir = fallback)
+        assertTrue(sink.append(listOf("""{"code":"XHT-T-0901"}""")))
+        assertTrue(sink.usingFallback())
+        val files = fallback.listFiles().orEmpty()
+        assertEquals(1, files.size)
+        assertTrue(files.single().readText().contains("XHT-T-0901"))
+    }
+
+    @Test
+    fun `export bundle writes readable txt next to every jsonl`() {
+        AppLog.init(logsDir.toFile(), crashDir.toFile(), fallbackDir = tmp.resolve("fallback").toFile())
+        AppLog.info(LogEvent.Module.SYS, "XHT-T-0902", "可读文本测试", args = mapOf("键" to "值"))
+        assertTrue(awaitFileContains { it.contains("XHT-T-0902") })
+        val zip = tmp.resolve("bundle-txt.zip").toFile()
+        assertTrue(AppLog.exportBundle(zip))
+        val contents = java.util.zip.ZipFile(zip).use { zf ->
+            zf.entries().asSequence().associate { entry ->
+                entry.name to zf.getInputStream(entry).bufferedReader().readText()
+            }
+        }
+        val txtName = contents.keys.first { it.startsWith("logs/") && it.endsWith(".txt") }
+        assertTrue(contents.getValue(txtName).contains("可读文本测试"))
+        assertTrue(contents.getValue(txtName).contains("键=值"))
+        assertTrue(contents.containsKey("manifest.txt"))
+    }
+
+    @Test
+    fun `telemetry events bypass rate limit and stay searchable`() {
+        AppLog.init(logsDir.toFile(), crashDir.toFile(), fallbackDir = tmp.resolve("fallback").toFile())
+        repeat(5) { index ->
+            Telemetry.track(Telemetry.Event.CHAT_SEND, mapOf("序号" to index.toString()))
+        }
+        val deadline = System.currentTimeMillis() + 5000
+        while (System.currentTimeMillis() < deadline &&
+            readLines().count { it.contains("XHT-USE-0101") } < 5
+        ) {
+            Thread.sleep(25)
+        }
+        assertEquals(5, readLines().count { it.contains("XHT-USE-0101") })
+    }
+
+    @Test
+    fun `every telemetry code is registered in catalog`() {
+        Telemetry.Event.entries.forEach { event ->
+            assertTrue("未登记埋点码 ${event.code}", event.known)
+            assertEquals(event.label, LogCatalog.lookup(event.code).title)
+        }
+    }
+
     // ── helpers ──────────────────────────────────────────────────────
 
     private fun readLines(): List<String> =

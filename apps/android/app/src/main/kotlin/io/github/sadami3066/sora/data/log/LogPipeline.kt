@@ -183,6 +183,9 @@ class LogPipeline(
     /** 内存环快照（测试/排查用，倒序为最新）。 */
     fun ringSnapshot(): List<LogEvent> = synchronized(lock) { ring.toList() }
 
+    /** 文件 sink 是否已因主目录不可写切到兜底目录。 */
+    fun usingFallbackDirectory(): Boolean = fileSink?.usingFallback() == true
+
     private fun writeBatch(batch: List<LogEvent>) {
         if (batch.isEmpty()) return
         val lines = batch.map { it.toJsonLine() }

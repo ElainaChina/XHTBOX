@@ -177,11 +177,11 @@ class MarketLogicTest {
         assertNull(marketIconUrl(null))
         assertNull(marketIconUrl("  "))
         assertEquals(
-            "https://sadami3066.github.io/Sora-Market/icons/a.png",
+            "https://elainachina.github.io/Sora-Market/icons/a.png",
             marketIconUrl("icons/a.png"),
         )
         assertEquals(
-            "https://sadami3066.github.io/Sora-Market/icons/a.png",
+            "https://elainachina.github.io/Sora-Market/icons/a.png",
             marketIconUrl("/icons/a.png"),
         )
     }

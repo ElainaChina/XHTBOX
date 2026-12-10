@@ -4,7 +4,7 @@
     <string name="log_title">运行日志</string>
     <string name="log_count_format">共 %1$d 条（内存保留最近 %2$d 条）</string>
     <string name="log_export">导出运维日志包</string>
-    <string name="log_export_hint">打包运行日志与崩溃记录为一个 zip，用于问题反馈</string>
+    <string name="log_export_hint">打包运行日志（txt + jsonl）与崩溃记录为一个 zip，用于问题反馈</string>
     <string name="log_export_done">已导出日志包，可分享给开发者</string>
     <string name="log_export_failed">日志包导出失败</string>
     <string name="log_export_empty">暂无可导出的日志文件</string>

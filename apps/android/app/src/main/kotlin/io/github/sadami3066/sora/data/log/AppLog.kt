@@ -1,5 +1,6 @@
 package io.github.sadami3066.sora.data.log
 
+import io.github.sadami3066.sora.BuildConfig
 import io.github.sadami3066.sora.runtime.RuntimeLog
 import io.github.sadami3066.sora.runtime.RuntimeLogSink
 import java.io.File
@@ -7,6 +8,9 @@ import java.io.FileOutputStream
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 自有代码的统一日志入口（AppLog = 五级 + 结构化 Event；core 三级按字面映射
@@ -21,21 +25,26 @@ object AppLog {
     @Volatile private var debugEnabled: Boolean = false
     @Volatile private var logsDirRef: File? = null
     @Volatile private var crashDirRef: File? = null
+    @Volatile private var fallbackDirRef: File? = null
+    @Volatile private var fallbackNoted: Boolean = false
 
     /**
      * 应用启动时调用（SoraApplication.onCreate 最先）。
      * [crashTailDir] 为崩溃报告目录（CrashLogStore 所在目录），崩溃 dump 落在其中。
+     * [fallbackDir] 为落盘兜底目录：主目录不可写时自动切换，默认使用同级的 logs-fallback。
      */
     fun init(
         logsDir: File,
         crashTailDir: File? = null,
         debug: Boolean = false,
+        fallbackDir: File = File(logsDir.parentFile ?: logsDir, "logs-fallback"),
     ) {
         if (pipeline != null) return
         debugEnabled = debug
         logsDirRef = logsDir
         crashDirRef = crashTailDir
-        val sink = JsonlFileSink(logsDir, crashTailDir)
+        fallbackDirRef = fallbackDir
+        val sink = JsonlFileSink(logsDir, crashTailDir, fallbackDir)
         val newPipeline = LogPipeline(sink)
         pipeline = newPipeline
         newPipeline.start()
@@ -51,6 +60,7 @@ object AppLog {
         runCatching { pipeline?.stop() }
         pipeline = null
         debugEnabled = false
+        fallbackNoted = false
         RuntimeLog.setSink(null)
     }
 
@@ -103,6 +113,18 @@ object AppLog {
     ) {
         if (debugEnabled) emit(LogEvent.Level.DEBUG, module, code, message, args, traceId, null)
     }
+
+    /**
+     * M3 埋点：用户行为/功能使用事件。
+     * 与分析类日志不同，埋点**不参与同码 10 秒限流**（否则连续操作会被吞掉），
+     * 但仍走脱敏、内存环、落盘与导出链路；默认零上报，仅本地留存。
+     */
+    fun track(
+        module: LogEvent.Module,
+        code: String,
+        message: String,
+        args: Map<String, String> = emptyMap(),
+    ) = emit(LogEvent.Level.INFO, module, code, message, args, null, null, analytics = true)
 
     // ── traceId ──────────────────────────────────────────────────────
 
@@ -174,31 +196,111 @@ object AppLog {
     fun snapshot(): List<LogEvent> =
         pipeline?.ringSnapshot()?.reversed().orEmpty()
 
-    /** 当前所有日志文件（logs/ 与 crash/），最近修改在前。 */
+    /** 当前所有日志文件（logs/、兜底目录与 crash/），最近修改在前。 */
     fun logFiles(): List<File> = buildList {
         logsDirRef?.let { dir -> addAll(dir.listFiles().orEmpty()) }
+        fallbackDirRef?.let { dir -> addAll(dir.listFiles().orEmpty()) }
         crashDirRef?.let { dir -> addAll(dir.listFiles().orEmpty()) }
-    }.filter { it.isFile }.sortedByDescending { it.lastModified() }
+    }.filter { it.isFile }.distinctBy { it.absolutePath }.sortedByDescending { it.lastModified() }
 
     /**
-     * 打包日志与崩溃文件为 zip 写入 [target]（先排空待写队列）。
-     * 条目名带来源目录前缀：logs/…、crash/…。失败返回 false（不抛出）。
+     * 导出运维日志包为 zip（先排空待写队列）。
+     *
+     * M5 打磨：每个 JSONL 日志同时导出两份——
+     *  - `*.jsonl` 原始结构化数据，供脚本/开发者检索；
+     *  - `*.txt` 人类可读文本，供用户直接查看与粘贴反馈；
+     * 崩溃记录保持原样，并附 `manifest.txt` 说明来源与版本。
+     * 若磁盘尚无文件但内存环已有事件，则从内存环生成快照，避免“空包”。
+     * 失败返回 false（不抛出）。
      */
     fun exportBundle(target: File): Boolean = runCatching {
         pipeline?.flushNow()
-        val files = logFiles()
-        if (files.isEmpty()) return false
+        val entries = buildList {
+            logsDirRef?.let { dir -> addAll(dir.logEntries("logs")) }
+            fallbackDirRef?.let { dir -> addAll(dir.logEntries("logs-fallback")) }
+            crashDirRef?.let { dir -> addAll(dir.logEntries("crash")) }
+        }.distinctBy { it.zipName }.sortedByDescending { it.file.lastModified() }
+
+        val ring = pipeline?.ringSnapshot().orEmpty()
+        if (entries.isEmpty() && ring.isEmpty()) return false
+
         target.parentFile?.let { parent -> runCatching { parent.mkdirs() } }
         ZipOutputStream(FileOutputStream(target)).use { zip ->
-            for (file in files) {
-                val prefix = if (crashDirRef?.let { file.startsWith(it) } == true) "crash/" else "logs/"
-                zip.putNextEntry(ZipEntry(prefix + file.name))
-                file.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
+            if (entries.isEmpty()) {
+                val jsonl = ring.joinToString("\n") { it.toJsonLine() } + "\n"
+                val txt = ring.joinToString("\n", postfix = "\n") { it.toTextLine() }
+                zip.writeEntry("logs/app-snapshot.jsonl", jsonl)
+                zip.writeEntry("logs/app-snapshot.txt", txt)
+            } else {
+                for (entry in entries) {
+                    zip.writeEntry(entry.zipName, entry.file.readText())
+                    if (entry.zipName.endsWith(".jsonl") && !entry.zipName.startsWith("crash/")) {
+                        zip.writeEntry(
+                            entry.zipName.removeSuffix(".jsonl") + ".txt",
+                            entry.file.readLines().filter { it.isNotBlank() }
+                                .joinToString("\n", postfix = "\n") { jsonlToText(it) },
+                        )
+                    }
+                }
             }
+            zip.writeEntry("manifest.txt", manifestText(entries, ring.size))
         }
         true
     }.getOrDefault(false)
+
+    private class LogEntry(val file: File, val zipName: String)
+
+    private fun File.logEntries(prefix: String): List<LogEntry> =
+        runCatching { listFiles().orEmpty().toList() }.getOrDefault(emptyList())
+            .filter { it.isFile }
+            .map { LogEntry(it, "$prefix/${it.name}") }
+
+    private fun ZipOutputStream.writeEntry(name: String, text: String) {
+        putNextEntry(ZipEntry(name))
+        write(text.toByteArray(Charsets.UTF_8))
+        closeEntry()
+    }
+
+    private fun manifestText(entries: List<LogEntry>, ringSize: Int): String = buildString {
+        appendLine("# 小海兔 运维日志包")
+        appendLine("应用版本：${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        appendLine("导出时间：${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
+        appendLine("导出文件：${entries.size} 个；内存环事件：$ringSize 条")
+        appendLine("说明：同名 .txt 为 .jsonl 的可读版本，内容一致；crash/ 为崩溃现场。")
+        appendLine()
+        entries.forEach { appendLine("${it.zipName}\t${it.file.length()} bytes") }
+    }
+
+    /** JSONL → 人类可读单行；解析失败时原样返回，保证不丢信息。 */
+    internal fun jsonlToText(line: String): String = runCatching {
+        val obj = Json.parseToJsonElement(line).jsonObject
+        val args = obj["args"]?.jsonObject
+            ?.entries?.joinToString(" ") { (k, v) -> "$k=${v.jsonPrimitive.content}" }
+            .orEmpty()
+        buildString {
+            append(obj["ts"]?.jsonPrimitive?.content ?: "")
+            append(' ')
+            append(obj["level"]?.jsonPrimitive?.content ?: "")
+            append(' ')
+            append('[').append(obj["module"]?.jsonPrimitive?.content ?: "").append(']')
+            append(' ')
+            append(obj["code"]?.jsonPrimitive?.content ?: "")
+            append(' ')
+            append(obj["msg"]?.jsonPrimitive?.content ?: "")
+            if (args.isNotEmpty()) append(" {").append(args).append('}')
+            obj["traceId"]?.jsonPrimitive?.content?.let { append(" trace=").append(it) }
+        }
+    }.getOrDefault(line)
+
+    private fun LogEvent.toTextLine(): String = buildString {
+        append(java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(timestampMs)))
+        append(' ').append(level.name)
+        append(" [").append(module.name).append("] ")
+        append(code).append(' ').append(message)
+        if (args.isNotEmpty()) append(" {").append(args.entries.joinToString(" ") { "${it.key}=${it.value}" }).append('}')
+        traceId?.let { append(" trace=").append(it) }
+        stack?.let { append('\n').append(it) }
+    }
 
     // ── 内部 ─────────────────────────────────────────────────────────
 
@@ -211,6 +313,7 @@ object AppLog {
         traceId: String? = null,
         throwable: Throwable? = null,
         sourceTag: String? = null,
+        analytics: Boolean = false,
     ) {
         val current = pipeline ?: return
         val event = try {
@@ -228,7 +331,19 @@ object AppLog {
         } catch (_: Exception) {
             return
         }
-        runCatching { current.submit(event) }
+        runCatching { current.submit(event, suppressCounter = analytics) }
+        if (!fallbackNoted && current.usingFallbackDirectory()) {
+            fallbackNoted = true
+            val fallbackEvent = LogEvent(
+                timestampMs = System.currentTimeMillis(),
+                level = LogEvent.Level.WARN,
+                module = LogEvent.Module.SYS,
+                code = "XHT-SYS-0004",
+                message = "主日志目录不可写，已自动切换到兜底目录",
+                args = mapOf("兜底目录" to (fallbackDirRef?.name ?: "logs-fallback")),
+            )
+            runCatching { current.submit(fallbackEvent, suppressCounter = true) }
+        }
     }
 }
 

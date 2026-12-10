@@ -4,7 +4,7 @@
     <string name="log_title">Runtime Logs</string>
     <string name="log_count_format">%1$d entries (last %2$d kept in memory)</string>
     <string name="log_export">Export diagnostics zip</string>
-    <string name="log_export_hint">Bundle runtime logs and crash records into one zip for feedback</string>
+    <string name="log_export_hint">Bundle runtime logs (txt + jsonl) and crash records into one zip for feedback</string>
     <string name="log_export_done">Log bundle exported, ready to share with the developer</string>
     <string name="log_export_failed">Failed to export log bundle</string>
     <string name="log_export_empty">No log files to export yet</string>

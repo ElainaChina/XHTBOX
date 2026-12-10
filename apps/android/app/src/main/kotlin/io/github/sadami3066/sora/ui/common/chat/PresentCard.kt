@@ -130,9 +130,10 @@ private fun parsePresentedItem(element: JsonElement): PresentedItem? {
     if (type == PresentedItemType.CARD) {
         val id = item.stringOrNull("id")?.trim().orEmpty()
         if (id.isEmpty()) return null
+        val name = title ?: item.stringOrNull("name")?.trim()?.takeIf { it.isNotEmpty() } ?: id
         return PresentedItem(
             type = type,
-            name = title ?: id,
+            name = name,
             title = title,
             id = id,
         )

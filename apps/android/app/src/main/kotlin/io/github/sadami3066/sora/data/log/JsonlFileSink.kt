@@ -11,12 +11,15 @@ import java.util.Locale
 
 /**
  * JSONL 文件 sink：私有目录 files/logs/，按天切分，单文件超 5MB 追加序号轮转。
- * 保留策略：logs/ 与 crash/ 合计超过 [TOTAL_CAP_BYTES] 时删除最旧文件。
+ * 保留策略：logs/、fallback/ 与 crash/ 合计超过 [TOTAL_CAP_BYTES] 时删除最旧文件。
+ * 落盘兜底：主目录不可写（被删/权限异常/挂载点失效）时自动切到 [fallbackDir]，
+ * 保证日志链路不中断；实际使用目录由 [activeDirectory] 暴露。
  * 任何内部异常静默失败（不抛到业务层），由调用方记录 XHT-SYS-0002。
  */
 class JsonlFileSink(
     private val logsDir: File,
     private val crashDir: File? = null,
+    private val fallbackDir: File? = null,
     private val maxFileBytes: Long = MAX_FILE_BYTES,
     private val totalCapBytes: Long = TOTAL_CAP_BYTES,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -27,6 +30,13 @@ class JsonlFileSink(
     private var currentWriter: BufferedWriter? = null
     private var currentSize: Long = 0
     private var rollSequence: Int = 0
+    @Volatile private var activeDir: File? = null
+
+    /** 当前实际写入目录；从未成功写入时为 null。 */
+    fun activeDirectory(): File? = activeDir
+
+    /** 主目录不可写并已切到兜底目录。 */
+    fun usingFallback(): Boolean = activeDir != null && activeDir?.absolutePath != logsDir.absolutePath
 
     /** 追加一批事件；失败返回 false（不抛出）。 */
     fun append(lines: List<String>): Boolean = try {
@@ -47,7 +57,7 @@ class JsonlFileSink(
     }
 
     /** 同步读取今天及轮转序号文件之外不需要——dump 由内存环负责，这里仅提供目录。 */
-    fun directory(): File = logsDir
+    fun directory(): File = activeDir ?: logsDir
 
     fun enforceRetention() {
         runCatching { retentionLocked() }
@@ -66,18 +76,26 @@ class JsonlFileSink(
         currentWriter != null && currentFile != null && currentDay == day && currentFile?.isFile == true
 
     private fun openLocked(day: String): BufferedWriter? {
-        val dirReady = runCatching { logsDir.mkdirs() || logsDir.isDirectory }.getOrDefault(false)
-        if (!dirReady) return null
-        val file = File(logsDir, "app-$day-${"%02d".format(Locale.US, rollSequence)}.jsonl")
-        val exists = file.isFile
-        val writer = BufferedWriter(
-            OutputStreamWriter(FileOutputStream(file, true), StandardCharsets.UTF_8),
-            WRITE_BUFFER,
-        )
-        currentFile = file
-        currentSize = if (exists) file.length() else 0
-        currentWriter = writer
-        return writer
+        // 主目录优先；不可写时切到兜底目录，保证日志仍能落盘。
+        val candidates = listOfNotNull(logsDir, fallbackDir).distinctBy { it.absolutePath }
+        for (dir in candidates) {
+            val dirReady = runCatching { dir.mkdirs() || dir.isDirectory }.getOrDefault(false)
+            if (!dirReady) continue
+            val file = File(dir, "app-$day-${"%02d".format(Locale.US, rollSequence)}.jsonl")
+            val exists = file.isFile
+            val writer = runCatching {
+                BufferedWriter(
+                    OutputStreamWriter(FileOutputStream(file, true), StandardCharsets.UTF_8),
+                    WRITE_BUFFER,
+                )
+            }.getOrNull() ?: continue
+            currentFile = file
+            currentSize = if (exists) file.length() else 0
+            currentWriter = writer
+            activeDir = dir
+            return writer
+        }
+        return null
     }
 
     private fun rollLocked() {
@@ -102,6 +120,7 @@ class JsonlFileSink(
     private fun retentionLocked() {
         val candidates = buildList {
             addAll(listFiles(logsDir))
+            fallbackDir?.let { addAll(listFiles(it)) }
             crashDir?.let { addAll(listFiles(it)) }
         }.filter { it.isFile }
             .sortedBy { it.lastModified() }
