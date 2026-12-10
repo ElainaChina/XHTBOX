@@ -37,14 +37,14 @@ class UpdatePolicyTest {
     @Test
     fun evaluatesNewerRelease() {
         val result = UpdatePolicy.evaluateLatest(
-            latestJson(version = "1.0.3", assetName = "Sora-1.0.3.apk"),
+            latestJson(version = "1.0.3", assetName = "XHTBOX_1.0.3.apk"),
             currentVersion = "1.0.2",
         )
         val release = (result as UpdatePolicy.Latest.Newer).release
         assertEquals("v1.0.3", release.tag)
         assertEquals("1.0.3", release.versionName)
         assertEquals("更新内容", release.notes)
-        assertEquals("https://example.com/Sora-1.0.3.apk", release.apkUrl)
+        assertEquals("https://example.com/XHTBOX_1.0.3.apk", release.apkUrl)
         assertEquals(3L, release.apkSize)
         assertEquals("b".repeat(64), release.sha256)
         assertEquals("https://github.com/example/releases/tag/v1.0.3", release.pageUrl)
@@ -90,7 +90,7 @@ class UpdatePolicyTest {
             """
             [
               {"name":"PI-other.apk","browser_download_url":"https://example.com/other.apk","size":1},
-              {"name":"Sora-1.0.3.apk","browser_download_url":"https://example.com/main.apk","size":2}
+              {"name":"XHTBOX_1.0.3.apk","browser_download_url":"https://example.com/main.apk","size":2}
             ]
             """.trimIndent(),
         )
