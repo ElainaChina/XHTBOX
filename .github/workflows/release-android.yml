@@ -81,7 +81,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          echo "secret长度诊断: b64=${#KEYSTORE_BASE64} storePwd=${#KEYSTORE_PASSWORD} alias=${#KEY_ALIAS} keyPwd=${#KEY_PASSWORD}"
           test -n "$KEYSTORE_BASE64"
+          test -n "$KEY_ALIAS" || { echo "KEY_ALIAS 为空"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
