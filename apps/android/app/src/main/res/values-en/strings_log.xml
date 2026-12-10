@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="log_menu_entry">Runtime logs</string>
+    <string name="log_title">Runtime Logs</string>
+    <string name="log_count_format">%1$d entries (last %2$d kept in memory)</string>
+    <string name="log_export">Export diagnostics zip</string>
+    <string name="log_export_hint">Bundle runtime logs and crash records into one zip for feedback</string>
+    <string name="log_export_done">Log bundle exported, ready to share with the developer</string>
+    <string name="log_export_failed">Failed to export log bundle</string>
+    <string name="log_export_empty">No log files to export yet</string>
+    <string name="log_filter_all">All</string>
+    <string name="log_level_fatal">Fatal</string>
+    <string name="log_level_error">Error</string>
+    <string name="log_level_warn">Warn</string>
+    <string name="log_level_info">Info</string>
+    <string name="log_level_debug">Debug</string>
+    <string name="log_search_hint">Search code or content</string>
+    <string name="log_empty">No logs yet</string>
+    <string name="log_detail_time">Time</string>
+    <string name="log_detail_level">Level</string>
+    <string name="log_detail_module">Module</string>
+    <string name="log_detail_code">Code</string>
+    <string name="log_detail_title">Event</string>
+    <string name="log_detail_cause">Likely cause</string>
+    <string name="log_detail_action">Suggested action</string>
+    <string name="log_detail_message">Technical message</string>
+    <string name="log_detail_args">Extra args</string>
+    <string name="log_detail_trace">Trace ID</string>
+    <string name="log_detail_tag">Source tag</string>
+    <string name="log_detail_stack">Stack</string>
+    <string name="log_copy">Copy details</string>
+    <string name="log_copied">Copied to clipboard</string>
+    <string name="log_close">Close</string>
+</resources>
