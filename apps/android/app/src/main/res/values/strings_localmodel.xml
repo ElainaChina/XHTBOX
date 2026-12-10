@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_local_model">本地模型</string>
+    <string name="local_model_title">本地模型</string>
+    <string name="local_model_intro">离线运行 GGUF 模型，无需联网；启动后同时提供 OpenAI 兼容接口。</string>
+    <string name="local_model_section_models">模型</string>
+    <string name="local_model_section_service">本地服务</string>
+    <string name="local_model_section_test">试运行</string>
+    <string name="local_model_download">下载</string>
+    <string name="local_model_cancel">取消</string>
+    <string name="local_model_delete">删除</string>
+    <string name="local_model_activate">设为当前</string>
+    <string name="local_model_active_badge">当前模型</string>
+    <string name="local_model_installed">已下载</string>
+    <string name="local_model_not_installed">未下载</string>
+    <string name="local_model_verifying">校验中…</string>
+    <string name="local_model_failed">失败：%1$s</string>
+    <string name="local_model_size_mb">%1$d MB</string>
+    <string name="local_model_source">来源：%1$s</string>
+    <string name="local_model_service_running">运行中 · 127.0.0.1:%1$d</string>
+    <string name="local_model_service_stopped">未启动</string>
+    <string name="local_model_start">启动服务</string>
+    <string name="local_model_stop">停止服务</string>
+    <string name="local_model_port">端口</string>
+    <string name="local_model_base_url">接口地址</string>
+    <string name="local_model_copy">复制</string>
+    <string name="local_model_copied">已复制</string>
+    <string name="local_model_service_loading">正在加载模型…</string>
+    <string name="local_model_service_error">服务启动失败：%1$s</string>
+    <string name="local_model_no_active">请先下载并选择当前模型</string>
+    <string name="local_model_test_hint">输入一句话，测试本地推理</string>
+    <string name="local_model_test_run">运行</string>
+    <string name="local_model_test_empty">请输入测试内容</string>
+    <string name="local_model_test_running">生成中…</string>
+    <string name="local_model_engine_missing">当前设备缺少本地推理运行库（仅支持 arm64-v8a）</string>
+    <string name="local_model_delete_confirm">删除模型文件？</string>
+    <string name="local_model_delete_confirm_desc">删除后需要重新下载，已下载的进度不会保留。</string>
+    <string name="local_model_notice_channel">本地模型服务</string>
+    <string name="local_model_notice_loading">正在加载本地模型…</string>
+    <string name="local_model_notice_running">本地模型服务运行中 · 端口 %1$d</string>
+    <string name="local_model_notice_error">启动失败：%1$s</string>
+    <string name="local_model_notice_stop">停止</string>
+    <string name="local_model_port_invalid">端口需在 1024–65535 之间</string>
+    <string name="local_model_download_hint">支持断点续传，可在三个镜像间自动切换</string>
+</resources>

@@ -5,6 +5,7 @@ import io.github.sadami3066.sora.data.crash.CrashReporter
 import io.github.sadami3066.sora.data.log.AppLog
 import io.github.sadami3066.sora.data.log.LogEvent
 import io.github.sadami3066.sora.design.DdFonts
+import io.github.sadami3066.sora.localmodel.LocalModelManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +43,7 @@ class SoraApplication : Application() {
             .onFailure {
                 AppLog.warn(LogEvent.Module.SYS, "XHT-SYS-0003", "HiddenApiBypass 豁免失败", throwable = it)
             }
+        LocalModelManager.initialize(this)
         graph = AppGraph(this)
         DdFonts.apply(graph.fontPreferences.read())
         graph.processRuntime.startAsync()

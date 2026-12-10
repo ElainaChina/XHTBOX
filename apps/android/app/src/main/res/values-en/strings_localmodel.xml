@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_local_model">Local models</string>
+    <string name="local_model_title">Local models</string>
+    <string name="local_model_intro">Run GGUF models offline and expose an OpenAI-compatible endpoint on this device.</string>
+    <string name="local_model_section_models">Models</string>
+    <string name="local_model_section_service">Local service</string>
+    <string name="local_model_section_test">Try it</string>
+    <string name="local_model_download">Download</string>
+    <string name="local_model_cancel">Cancel</string>
+    <string name="local_model_delete">Delete</string>
+    <string name="local_model_activate">Use this model</string>
+    <string name="local_model_active_badge">Active</string>
+    <string name="local_model_installed">Downloaded</string>
+    <string name="local_model_not_installed">Not downloaded</string>
+    <string name="local_model_verifying">Verifying…</string>
+    <string name="local_model_failed">Failed: %1$s</string>
+    <string name="local_model_size_mb">%1$d MB</string>
+    <string name="local_model_source">Source: %1$s</string>
+    <string name="local_model_service_running">Running · 127.0.0.1:%1$d</string>
+    <string name="local_model_service_stopped">Stopped</string>
+    <string name="local_model_start">Start service</string>
+    <string name="local_model_stop">Stop service</string>
+    <string name="local_model_port">Port</string>
+    <string name="local_model_base_url">Base URL</string>
+    <string name="local_model_copy">Copy</string>
+    <string name="local_model_copied">Copied</string>
+    <string name="local_model_service_loading">Loading model…</string>
+    <string name="local_model_service_error">Failed to start: %1$s</string>
+    <string name="local_model_no_active">Download and select an active model first</string>
+    <string name="local_model_test_hint">Type a prompt to test local inference</string>
+    <string name="local_model_test_run">Run</string>
+    <string name="local_model_test_empty">Please enter a prompt</string>
+    <string name="local_model_test_running">Generating…</string>
+    <string name="local_model_engine_missing">Local inference runtime is unavailable (arm64-v8a only)</string>
+    <string name="local_model_delete_confirm">Delete model file?</string>
+    <string name="local_model_delete_confirm_desc">You will need to download it again. Partial progress is removed.</string>
+    <string name="local_model_notice_channel">Local model service</string>
+    <string name="local_model_notice_loading">Loading local model…</string>
+    <string name="local_model_notice_running">Local model service running · port %1$d</string>
+    <string name="local_model_notice_error">Failed to start: %1$s</string>
+    <string name="local_model_notice_stop">Stop</string>
+    <string name="local_model_port_invalid">Port must be between 1024 and 65535</string>
+    <string name="local_model_download_hint">Resumable downloads with automatic mirror fallback</string>
+</resources>
