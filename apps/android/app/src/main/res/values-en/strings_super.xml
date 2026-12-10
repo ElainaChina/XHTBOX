@@ -141,7 +141,7 @@
     <string name="super_host_online">Online</string>
     <string name="super_host_offline">Offline</string>
     <string name="super_host_need_online">Device must be online to become host</string>
-    <string name="super_host_need_update">Update Sora on this device first</string>
+    <string name="super_host_need_update">Update 小海兔 on this device first</string>
     <string name="super_host_switching">Switching Orch host…</string>
     <string name="super_host_offline_banner">Host “%1$s” is offline. Viewing cached history.</string>
     <string name="super_host_retry">Retry</string>

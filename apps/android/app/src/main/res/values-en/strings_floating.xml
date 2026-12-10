@@ -7,7 +7,7 @@
     <string name="floating_settings_permission_missing">Not granted</string>
 
 
-    <string name="floating_bubble_description">Sora</string>
+    <string name="floating_bubble_description">小海兔</string>
     <string name="floating_bubble_pending">%1$d pending</string>
 
     <string name="floating_card_question">Needs an answer</string>
@@ -23,9 +23,9 @@
     <string name="floating_tracking_tool">Tool · %1$s</string>
     <string name="floating_tracking_thinking">Thinking · %1$s</string>
 
-    <string name="floating_panel_title">Sora</string>
+    <string name="floating_panel_title">小海兔</string>
     <string name="floating_panel_close">Collapse panel</string>
-    <string name="floating_panel_open_app">Open Sora</string>
+    <string name="floating_panel_open_app">Open 小海兔</string>
     <string name="floating_panel_remove_completed">Remove this finished item</string>
     <string name="floating_panel_running">Running</string>
     <string name="floating_panel_questions">Questions</string>
@@ -36,7 +36,7 @@
     <string name="floating_preview_starting">Starting virtual screen…</string>
     <string name="floating_preview_failed">Virtual screen failed</string>
     <string name="floating_preview_waiting">Waiting for frames…</string>
-    <string name="floating_preview_auto_hint">Virtual screen started. Long-press Sora to show or hide its preview</string>
+    <string name="floating_preview_auto_hint">Virtual screen started. Long-press 小海兔 to show or hide its preview</string>
     <string name="floating_panel_empty">No session activity yet</string>
 
     <string name="floating_activity_thinking">Thinking…</string>

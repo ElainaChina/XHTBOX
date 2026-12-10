@@ -46,7 +46,7 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_current">Current</string>
     <string name="settings_theme_empty">Themes from installed and enabled plugins appear here.</string>
-    <string name="settings_theme_preset_pi">Sora</string>
+    <string name="settings_theme_preset_pi">小海兔</string>
     <string name="settings_theme_preset_minimal">Minimal</string>
     <string name="settings_theme_preset_oceanic">Oceanic</string>
     <string name="settings_theme_preset_tokyo_night">Tokyo Night</string>
@@ -71,7 +71,7 @@
     <string name="settings_linux_status_installed">Built in · Alpine %1$s</string>
     <string name="settings_linux_status_failed">Built-in environment couldn\'t be prepared</string>
     <string name="settings_linux_builtin">Built-in environment</string>
-    <string name="settings_linux_enable">Allow Sora to run Linux commands</string>
+    <string name="settings_linux_enable">Allow 小海兔 to run Linux commands</string>
     <string name="settings_linux_reset">Prepare built-in environment again</string>
     <string name="settings_linux_reset_title">Prepare built-in environment again?</string>
     <string name="settings_linux_reset_dialog">This deletes the current built-in environment and turns it off. It will be prepared again on next launch. Bot files are kept.</string>
@@ -124,13 +124,13 @@
     <string name="personalization_nickname_title">Name</string>
     <string name="personalization_nickname_hint">Your name</string>
     <string name="personalization_instruction_title">Prompt</string>
-    <string name="personalization_instruction_hint">Write the preferences Sora should follow long-term…</string>
+    <string name="personalization_instruction_hint">Write the preferences 小海兔 should follow long-term…</string>
     <string name="personalization_instruction_counter">%1$d chars</string>
 
     <string name="agreement_intro">By using this app, you agree to the following.</string>
     <string name="agreement_data_title">Data &amp; Privacy</string>
-    <string name="agreement_data_local">Conversations, files, API keys, and OAuth and connector credentials are stored only in the app\'s private directory and are never uploaded to Sora\'s servers.</string>
-    <string name="agreement_data_provider">Conversation content is sent only to the model provider you choose; Sora keeps no copy on its servers.</string>
+    <string name="agreement_data_local">Conversations, files, API keys, and OAuth and connector credentials are stored only in the app\'s private directory and are never uploaded to 小海兔\'s servers.</string>
+    <string name="agreement_data_provider">Conversation content is sent only to the model provider you choose; 小海兔 keeps no copy on its servers.</string>
     <string name="agreement_data_connectors">Content read through connectors becomes part of your chat history and may be sent to the model provider with the conversation.</string>
     <string name="agreement_data_tracking">No analytics, advertising, or third-party tracking SDKs are included.</string>
     <string name="agreement_data_uninstall">Uninstalling the app deletes local private data; system backup is disabled.</string>
@@ -209,11 +209,11 @@
     <string name="assistant_settings_role">Default assistant</string>
     <string name="assistant_settings_role_held">Set</string>
     <string name="assistant_settings_role_missing">Not set</string>
-    <string name="assistant_settings_power">Launch Sora with a long press of the power button</string>
+    <string name="assistant_settings_power">Launch 小海兔 with a long press of the power button</string>
     <string name="assistant_settings_power_unavailable">This settings page is unavailable</string>
 
     <string name="settings_linux_mounts">Mounted folders</string>
-    <string name="settings_linux_mounts_empty">Mount a folder from shared storage and tell Sora what it is for.</string>
+    <string name="settings_linux_mounts_empty">Mount a folder from shared storage and tell 小海兔 what it is for.</string>
     <string name="settings_linux_mount_count">%1$d folders</string>
     <string name="settings_linux_mount_add">Add mounted folder</string>
     <string name="settings_linux_mount_add_grant">Grant "All files access" first</string>

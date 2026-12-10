@@ -60,7 +60,7 @@ class CrashLogStore(
     internal fun format(thread: Thread, error: Throwable, info: CrashInfo, timestamp: Long): String {
         val time = TIME_FORMAT.format(Date(timestamp))
         return buildString {
-            appendLine("Sora crash report")
+            appendLine("小海兔 崩溃报告")
             appendLine("time: $time")
             appendLine("version: ${info.versionName} (${info.versionCode})")
             appendLine("android: ${info.androidSdk}")

@@ -128,8 +128,8 @@
     <string name="market_access_root">Root</string>
     <string name="market_access_insufficient">Current access is below the level this plugin requires; some features may be unavailable</string>
     <string name="market_plugin_api_retired">Plugin API %1$d is no longer supported; wait for a plugin update</string>
-    <string name="market_plugin_requires_newer_app">Update Sora to install this plugin</string>
-    <string name="market_plugin_requires_host_version">Sora %1$s or newer is required</string>
+    <string name="market_plugin_requires_newer_app">Update 小海兔 to install this plugin</string>
+    <string name="market_plugin_requires_host_version">小海兔 %1$s or newer is required</string>
     <string name="market_page_prev">Previous</string>
     <string name="market_page_next">Next</string>
     <string name="market_page_indicator">%1$d / %2$d</string>

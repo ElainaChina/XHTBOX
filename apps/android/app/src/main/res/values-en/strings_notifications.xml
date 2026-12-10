@@ -25,7 +25,7 @@
     <string name="notification_download_done">%1$s installed</string>
     <string name="notification_download_failed">Install failed: %1$s</string>
     <string name="notification_accessibility_lost_title">Accessibility service disconnected</string>
-    <string name="notification_accessibility_lost_text">The system dropped the accessibility service. It recovers automatically once the app opens with wireless debugging connected; if it stays off, turn Sora off and on again in Accessibility settings, or reboot the phone.</string>
+    <string name="notification_accessibility_lost_text">The system dropped the accessibility service. It recovers automatically once the app opens with wireless debugging connected; if it stays off, turn 小海兔 off and on again in Accessibility settings, or reboot the phone.</string>
     <string name="notification_channel_questions">Questions</string>
     <string name="notification_channel_questions_desc">A background session is waiting for your answer</string>
     <string name="notification_question_title">%1$s · waiting for you</string>
@@ -37,7 +37,7 @@
     <string name="notification_approval_title">%1$s · approval needed</string>
     <string name="notification_approval_allow">Allow once</string>
     <string name="notification_approval_deny">Deny</string>
-    <string name="notification_group_summary_title">%1$d notifications from Sora</string>
+    <string name="notification_group_summary_title">%1$d notifications from 小海兔</string>
     <string name="notification_wake_fallback_title">Scheduled task waiting</string>
-    <string name="notification_wake_fallback_text">Background start was restricted by the system. Tap to open Sora and resume.</string>
+    <string name="notification_wake_fallback_text">Background start was restricted by the system. Tap to open 小海兔 and resume.</string>
 </resources>

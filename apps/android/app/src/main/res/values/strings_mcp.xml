@@ -43,7 +43,7 @@
     <string name="mcp_oauth_login_action">去登录</string>
     <string name="mcp_oauth_logout">退出登录</string>
     <string name="mcp_oauth_signed_in">已登录</string>
-    <string name="mcp_oauth_waiting">在浏览器中完成授权，完成后会自动回到 Sora</string>
+    <string name="mcp_oauth_waiting">在浏览器中完成授权，完成后会自动回到 小海兔</string>
     <string name="mcp_oauth_open">打开浏览器</string>
     <string name="mcp_oauth_manual_hint">没有收到回调？粘贴浏览器地址栏里的完整链接。</string>
     <string name="mcp_oauth_manual_placeholder">http://127.0.0.1:…/callback?code=…</string>

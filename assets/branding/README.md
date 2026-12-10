@@ -7,12 +7,12 @@ The adaptive launcher icon lives in `app/src/main/res/`:
 | File | Purpose |
 |---|---|
 | `mipmap-anydpi-v26/ic_launcher.xml` | Adaptive icon definition: background color, foreground, monochrome layer |
-| `drawable-nodpi/ic_launcher_foreground.png` | PI robot mark extracted from `assets/branding/app-icon.png`, drawn inside the adaptive-icon safe zone |
+| `drawable-nodpi/ic_launcher_foreground.png` | Cat-head mark extracted from the 0.2.0 source art, scaled to 50% and centred inside the adaptive-icon safe zone |
 | `drawable-nodpi/ic_launcher_monochrome.png` | Monochrome layer for themed icons on Android 13+ |
 | `drawable-nodpi/ic_notification.png` | White silhouette used for notification small icons |
 | `values/colors.xml`, `values-night/colors.xml` | `pi_icon_background` (`#FFFFFF`) and window paper color |
 
-The launcher background is white in both light and dark launchers. The foreground and monochrome layers share the same robot geometry; replace both together when the mark changes.
+The launcher background is white in both light and dark launchers. The foreground and monochrome layers share the same cat-head geometry; replace both together when the mark changes. The transparent source art is kept outside the repo in `.design/cat-icon-source.png`.
 
 ## Mascot
 

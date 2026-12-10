@@ -9,7 +9,7 @@
     <string name="onboarding_skip">Set up later</string>
     <string name="onboarding_later">Later</string>
 
-    <string name="onboarding_welcome_title">Hello,\nI\'m Sora.</string>
+    <string name="onboarding_welcome_title">Hello,\nI\'m 小海兔.</string>
     <string name="onboarding_welcome_lead">Your everyday AI Bot.\nFrom daily chores to new ideas.</string>
     <string name="onboarding_welcome_note">Adjustable anytime in Settings</string>
 
@@ -29,7 +29,7 @@
     <string name="onboarding_bot_title">Name your Bot</string>
     <string name="onboarding_bot_subtitle">Give your default Bot a name and avatar. You can change them anytime.</string>
     <string name="onboarding_bot_name_label">Bot name</string>
-    <string name="onboarding_bot_name_hint">Sora</string>
+    <string name="onboarding_bot_name_hint">小海兔</string>
     <string name="onboarding_bot_intro_label">Short bio (optional)</string>
     <string name="onboarding_bot_intro_hint">e.g. Helps with daily tasks, coding, and research</string>
     <string name="onboarding_bot_avatar_pick">Choose avatar</string>
@@ -86,13 +86,13 @@
     <string name="onboarding_permission_assistant">System assistant</string>
     <string name="onboarding_permission_assistant_hint">Launch as the default assistant</string>
     <string name="onboarding_permission_shortcut">Home shortcut</string>
-    <string name="onboarding_permission_shortcut_hint">Add Sora to your home screen</string>
+    <string name="onboarding_permission_shortcut_hint">Add 小海兔 to your home screen</string>
     <string name="onboarding_permission_storage">Shared storage</string>
     <string name="onboarding_permission_storage_hint">Read files on your phone</string>
     <string name="onboarding_permission_calendar">Calendar</string>
     <string name="onboarding_permission_calendar_hint">Read and write your schedule</string>
     <string name="onboarding_permission_camera">Camera</string>
-    <string name="onboarding_permission_camera_hint">Take photos for Sora</string>
+    <string name="onboarding_permission_camera_hint">Take photos for 小海兔</string>
     <string name="onboarding_permission_microphone">Microphone</string>
     <string name="onboarding_permission_microphone_hint">Talk instead of typing</string>
     <string name="onboarding_permission_battery">Battery optimization</string>
