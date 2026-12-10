@@ -32,6 +32,10 @@ android {
         versionCode = 119
         versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 只出 arm64：剔除 MLKit 等捆绑库的 armeabi-v7a/x86/x86_64 原生库（体积大头）
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {

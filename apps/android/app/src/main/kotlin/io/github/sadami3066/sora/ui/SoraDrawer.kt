@@ -1603,24 +1603,12 @@ private fun DrawerShortcutsGrid(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             DrawerShortcutTile(
-                icon = DdIcons.Apps,
-                label = stringResource(R.string.drawer_nav_miniapp),
-                onClick = onOpenMiniapp,
-                testTag = "drawer_miniapp",
-                modifier = Modifier.weight(1f),
-            )
-            DrawerShortcutTile(
                 icon = DdIcons.Book,
                 label = stringResource(R.string.drawer_nav_skills),
                 onClick = onOpenSkills,
                 testTag = "drawer_skills",
                 modifier = Modifier.weight(1f),
             )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
             DrawerShortcutTile(
                 icon = DdIcons.Puzzle,
                 label = stringResource(R.string.drawer_nav_plugins),
@@ -1628,23 +1616,16 @@ private fun DrawerShortcutsGrid(
                 testTag = "drawer_plugins",
                 modifier = Modifier.weight(1f),
             )
-            DrawerShortcutTile(
-                icon = DdIcons.Brain,
-                label = stringResource(R.string.drawer_nav_memory),
-                onClick = onOpenMemory,
-                testTag = "drawer_memory",
-                modifier = Modifier.weight(1f),
-            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             DrawerShortcutTile(
-                icon = DdIcons.Phone,
-                label = stringResource(R.string.drawer_nav_relay),
-                onClick = onOpenRelay,
-                testTag = "drawer_relay",
+                icon = DdIcons.Brain,
+                label = stringResource(R.string.drawer_nav_memory),
+                onClick = onOpenMemory,
+                testTag = "drawer_memory",
                 modifier = Modifier.weight(1f),
             )
             DrawerShortcutTile(
