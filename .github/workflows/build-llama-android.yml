@@ -54,10 +54,11 @@ jobs:
       - name: Collect native libraries
         run: |
           mkdir -p "$RUNNER_TEMP/native"
-          find apps/android/app/build/intermediates -path "*Release*" -name "libsora_llama.so" \
+          # AGP 的中间产物目录大小写随构建类型变化（debug/Release 混用），这里不按路径过滤。
+          find apps/android/app/build/intermediates -type f -name "libsora_llama.so" \
             -exec cp {} "$RUNNER_TEMP/native/" \;
           ls -lh "$RUNNER_TEMP/native"
-          test -f "$RUNNER_TEMP/native/libsora_llama.so"
+          test -s "$RUNNER_TEMP/native/libsora_llama.so"
 
       - name: Upload libsora_llama.so
         uses: actions/upload-artifact@v7
