@@ -57,7 +57,7 @@ class SessionTranscriptWriter(private val agentDir: File) {
         val written = runCatching { file.writeText(lines.joinToString("\n") + "\n", Charsets.UTF_8) }.isSuccess
         if (!written) return@withContext Result(null, "写入会话文件失败")
         val verified = runCatching {
-            SessionManager.open(file.absolutePath.toPath(), FileSystem.SYSTEM, cwd).getBranch()
+            SessionManager.open(file.absolutePath.toPath(), FileSystem.SYSTEM, cwd.toPath()).getBranch()
         }.getOrNull()
         if (verified.isNullOrEmpty()) {
             file.delete()
