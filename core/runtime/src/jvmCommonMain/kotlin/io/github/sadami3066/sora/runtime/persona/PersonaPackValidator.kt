@@ -51,6 +51,9 @@ object PersonaPackValidator {
             if (bytes.size > PersonaPackFormat.MAX_ENTRY_BYTES) {
                 issues += PersonaPackIssue("entry_too_large", "条目超出大小上限", name)
             }
+            if (name.startsWith(PersonaPackFormat.ENTRY_DIARY_DIR) && bytes.isEmpty()) {
+                issues += PersonaPackIssue("field_required", "日记归档不能为空", name)
+            }
         }
         if (PersonaPackFormat.ENTRY_PERSONA in entries) {
             issues += validateJsonFile(PersonaPackFormat.ENTRY_PERSONA, entries[PersonaPackFormat.ENTRY_PERSONA], ::validatePersona)
@@ -148,7 +151,12 @@ object PersonaPackValidator {
                     name.removePrefix(PersonaPackFormat.ENTRY_ASSETS_DIR)
                         .split('/')
                         .all { it.isNotBlank() } &&
-                    name.count { it == '/' } == 1)
+                    name.count { it == '/' } == 1) ||
+                (name.startsWith(PersonaPackFormat.ENTRY_DIARY_DIR) &&
+                    name.count { it == '/' } == 1 &&
+                    PersonaPackFormat.DIARY_FILE_REGEX.matches(
+                        name.removePrefix(PersonaPackFormat.ENTRY_DIARY_DIR),
+                    ))
             if (known) {
                 null
             } else {

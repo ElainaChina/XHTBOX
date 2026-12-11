@@ -13,6 +13,7 @@ import io.github.sadami3066.sora.data.ImageNormalizer
 import io.github.sadami3066.sora.data.WorkspaceToolPolicy
 import io.github.sadami3066.sora.data.guessMime
 import io.github.sadami3066.sora.data.isSharedStorageGranted
+import io.github.sadami3066.sora.data.persona.BotStateStore
 import io.github.sadami3066.sora.data.toSuperRuntimeSettings
 import io.github.sadami3066.sora.plugin.host.events.PluginHooksDelegate
 import io.github.sadami3066.sora.runtime.AgentRuntimeHost
@@ -48,6 +49,7 @@ import io.github.sadami3066.sora.runtime.memory.MemoryModelRouter
 import io.github.sadami3066.sora.runtime.memory.MemoryPreferencesStore
 import io.github.sadami3066.sora.runtime.memory.MemoryStore
 import io.github.sadami3066.sora.runtime.memory.memoryTools
+import io.github.sadami3066.sora.runtime.persona.PersonaStatePrompt
 import io.github.sadami3066.sora.runtime.superagent.LocalWorkerBotSpec
 import io.github.sadami3066.sora.runtime.superagent.LocalWorkerPool
 import io.github.sadami3066.sora.runtime.superagent.SuperOrchestrator
@@ -117,6 +119,7 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         onPauseModeChanged = { paused -> memoryAgentService.onPauseModeChanged(paused) },
         onInjectionBudgetChanged = { memoryStore.invalidateContextCache() },
     )
+    private val botStateStore: BotStateStore = BotStateStore(File(deps.appContext.filesDir, BotStateStore.DIR))
     private val memoryModelRouter: MemoryModelRouter = MemoryModelRouter(
         providers = deps.providerCatalog,
         modelSettings = deps.modelConfigStore,
@@ -250,6 +253,18 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
         val stored = deps.workspaceToolPolicies.policyForCwd(cwd)
         val home = runCatching { File(cwd).canonicalPath == deps.homeDir.canonicalPath }.getOrDefault(false)
         return if (home) stored.copy(allCapabilities = true) else stored
+    }
+
+    /** 会话 cwd → Bot id（home 固定为 "home"），用于读取每 Bot 心情 / 偏好。 */
+    private suspend fun botIdForCwd(cwd: String): String? = withContext(Dispatchers.IO) {
+        val canonical = runCatching { File(cwd).canonicalPath }.getOrDefault(cwd)
+        val home = runCatching { deps.homeDir.canonicalPath }.getOrDefault(deps.homeDir.absolutePath)
+        if (canonical == home) return@withContext AgentRuntimeHost.HOME_ID
+        runCatching {
+            deps.workspaceStore.read().firstOrNull { workspace ->
+                runCatching { File(workspace.cwd).canonicalPath }.getOrDefault(workspace.cwd) == canonical
+            }?.id
+        }.getOrNull()
     }
 
     private fun installedPluginIds(): Set<String> =
@@ -393,6 +408,18 @@ internal class RuntimeGraph(private val deps: RuntimeGraphDeps) {
             hostEnvironment = deps.hostEnvironment,
             providers = deps.providerCatalog,
             personalization = { deps.personalizationStore.read().toRuntime() },
+            // M3：每 Bot 心情 / 偏好经既有 PersonalizationPrompt 扩展点注入会话前缀
+            extraSystemPromptSectionsProvider = {
+                val botId = botIdForCwd(cwd.absolutePath)
+                if (botId == null) {
+                    emptyMap()
+                } else {
+                    val state = botStateStore.read(botId)
+                    PersonaStatePrompt.section(state.mood, state.preferences)
+                        ?.let { mapOf(PersonaStatePrompt.SECTION_NAME to it) }
+                        .orEmpty()
+                }
+            },
             sharedStorage = { deps.linuxSettings.isSharedStorageEnabled() && isSharedStorageGranted() },
             storageMounts = { storageMountInfos() },
             pluginPromptBody = { deps.pluginManager().promptBody(exclusions.plugins) },

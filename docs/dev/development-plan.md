@@ -180,7 +180,7 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 | F4-08 | CI 工作流减负：快通道产物复用 + 无效输入清理 + setup-java v5（见 10.8） | 未开发 |
 | F4-09 | 本地模型思考标签处理：过滤已完成（未验证）（v0.2.4 / 205）；折叠展示与 stop 序列未开发 | 部分开发 |
 | F5-01 | Live2D 立绘显示（v1 内置：WebView + pixi-live2d-display 改造构建，复用 jingban web 渲染层与 petbox 演出层；Core / 模型经资产下载不入 Git；见 1.11 M4 / 1.11.5） | 未开发 |
-| F5-02 | 人格包导入导出（persona/v1 适配层：M1 导出 / M2 导入 / M3 成长心情，见 1.11） | 进行中：M1 / M2 已完成（未验证）；M3 未开发 |
+| F5-02 | 人格包导入导出（persona/v1 适配层：M1 导出 / M2 导入 / M3 成长心情，见 1.11） | M1 / M2 / M3 已完成（未验证） |
 | F5-03 | TTS 引擎路由与音色档案（a. 引擎路由 + 系统 TTS 保底 + 音色复刻档案；b. 情感朗读管线；见 1.12） | 未开发 |
 | F5-04 | 语音对话增强（终稿自动发送 + 连续对话模式 + 主聊天 autoSpeak 核实；见 1.12 M7） | 未开发 |
 | F5-06 | 实时视觉对话（豆包式：常开预览 + 节流抽帧 + 语音循环整合；见 1.12 M8，移植参照 1.11.5） | 未开发 |
@@ -322,7 +322,7 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 4. 导入报告页（成功 / 跳过 / 降级清单）；文案双语；
 5. 验收：导入 culmen `examples/anai-sample` → 新 Bot 生成、记忆入档、重复项去重、secrets 未进入。
 
-**M3 成长与心情（v0.2.8 / 209）**：
+**M3 成长与心情（v0.2.8 / 209，已完成（未验证）：BotStateStore + PersonaStatePrompt 注入 + diary 聚合导出，待真机验收）**：
 
 1. growth slug `growth/traits` 写入与渲染（复用 `MemoryContextRenderer`，不建新表）；
 2. mood / preferences：每 Bot 轻量 KV，经既有 PersonalizationPrompt 扩展点注入会话前缀；

@@ -27,6 +27,10 @@ object PersonaPackFormat {
     const val ENTRY_SKILLS = "skills/enabled.json"
     const val ENTRY_ASSETS_DIR = "assets/"
 
+    /** M3 每日 diary 归档目录：`diary/YYYY-MM-DD.md`，只读归档，不进上下文。 */
+    const val ENTRY_DIARY_DIR = "diary/"
+    val DIARY_FILE_REGEX = Regex("""\d{4}-\d{2}-\d{2}\.md""")
+
     /** 包内允许的记忆域：人格包只承载用户个人域数据，其余域（工作/学习等）一律不出包。 */
     const val ALLOWED_DOMAIN = "PERSONAL"
 
@@ -313,10 +317,12 @@ data class PersonaRelationshipPack(
 data class PersonaStatePack(
     val growthTraits: String? = null,
     val preferences: List<String> = emptyList(),
+    val mood: String? = null,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("schema", PersonaPackFormat.SCHEMA)
         growthTraits?.let { put("growth", buildJsonObject { put("traits", it) }) }
+        mood?.let { put("mood", it) }
         if (preferences.isNotEmpty()) {
             put("preferences", buildJsonArray { preferences.forEach { add(JsonPrimitive(it)) } })
         }
@@ -329,6 +335,7 @@ data class PersonaStatePack(
             return PersonaStatePack(
                 growthTraits = growth?.text("traits")?.trim()?.takeIf { it.isNotEmpty() },
                 preferences = root.stringList("preferences"),
+                mood = root.text("mood")?.trim()?.takeIf { it.isNotEmpty() },
             )
         }
     }
@@ -358,6 +365,8 @@ data class PersonaPack(
     val state: PersonaStatePack? = null,
     val skills: List<String> = emptyList(),
     val assets: Map<String, ByteArray> = emptyMap(),
+    /** 只读归档：zip 条目名（`diary/YYYY-MM-DD.md`）→ Markdown 正文。导入不进上下文。 */
+    val diaries: Map<String, String> = emptyMap(),
 )
 
 /** JSON 解析失败（格式不是合法 JSON 或 schema 不符）。 */

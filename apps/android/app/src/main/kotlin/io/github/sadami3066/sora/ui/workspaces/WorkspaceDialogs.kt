@@ -67,6 +67,8 @@ import io.github.sadami3066.sora.design.soraColors
 
 private const val MAX_WORKSPACE_NAME_LENGTH = 40
 private const val MAX_INTRO_LENGTH = 200
+private const val MAX_PERSONA_MOOD_LENGTH = 200
+private const val MAX_PERSONA_PREFERENCES_LENGTH = 2_000
 
 data class RemoteHostTarget(
     val deviceId: String,
@@ -423,6 +425,87 @@ fun BotIntroDialog(
                 text = stringResource(R.string.workspace_name_confirm),
                 onClick = { onConfirm(intro.trim()) },
                 modifier = Modifier.testTag("bot_intro_confirm"),
+            )
+        },
+    )
+}
+
+@Composable
+fun BotPersonaStateDialog(
+    initialMood: String,
+    initialPreferences: List<String>,
+    onConfirm: (String, List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = soraColors()
+    var mood by rememberSaveable(initialMood) {
+        mutableStateOf(initialMood.take(MAX_PERSONA_MOOD_LENGTH))
+    }
+    var preferencesText by rememberSaveable(initialPreferences) {
+        mutableStateOf(initialPreferences.joinToString("\n"))
+    }
+    DdDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("bot_persona_state_dialog"),
+        title = stringResource(R.string.bot_persona_state_title),
+        content = {
+            Column {
+                Text(
+                    text = stringResource(R.string.bot_persona_state_mood_label),
+                    style = DdType.bodySmall,
+                    color = colors.inkSecondary,
+                )
+                Spacer(Modifier.height(8.dp))
+                DdTextField(
+                    value = mood,
+                    onValueChange = { value ->
+                        if (value.length <= MAX_PERSONA_MOOD_LENGTH) mood = value
+                    },
+                    placeholder = stringResource(R.string.bot_persona_state_mood_placeholder),
+                    testTag = "bot_persona_state_mood_input",
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.bot_persona_state_preferences_label),
+                    style = DdType.bodySmall,
+                    color = colors.inkSecondary,
+                )
+                Spacer(Modifier.height(8.dp))
+                DdTextField(
+                    value = preferencesText,
+                    onValueChange = { value ->
+                        if (value.length <= MAX_PERSONA_PREFERENCES_LENGTH) preferencesText = value
+                    },
+                    placeholder = stringResource(R.string.bot_persona_state_preferences_placeholder),
+                    singleLine = false,
+                    testTag = "bot_persona_state_preferences_input",
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.bot_persona_state_preferences_hint),
+                    style = DdType.bodySmall,
+                    color = colors.inkTertiary,
+                )
+            }
+        },
+        actions = {
+            DdTextAction(
+                text = stringResource(R.string.drawer_cancel),
+                onClick = onDismiss,
+                color = colors.inkSecondary,
+            )
+            DdTextAction(
+                text = stringResource(R.string.workspace_name_confirm),
+                onClick = {
+                    onConfirm(
+                        mood.trim(),
+                        preferencesText.lineSequence()
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .toList(),
+                    )
+                },
+                modifier = Modifier.testTag("bot_persona_state_confirm"),
             )
         },
     )

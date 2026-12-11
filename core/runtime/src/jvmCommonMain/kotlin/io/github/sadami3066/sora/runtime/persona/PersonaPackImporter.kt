@@ -296,10 +296,10 @@ class PersonaPackImporter(
 
         val preferences = pack.state?.preferences.orEmpty().filter { it.isNotBlank() }
         if (preferences.isNotEmpty()) {
-            // mood / preferences 的注入链路属 M3，M2 只登记为待生效，不静默丢弃。
+            // 偏好不落 Memory 表：由 App 侧 Bot 状态 KV 接管，注入链路见 PersonaStatePrompt（M3）。
             degraded += PersonaImportLine(
                 PersonaImportLine.CODE_PREFERENCES_DEFERRED,
-                "${preferences.size} 条偏好已收下，M3 起注入会话前缀",
+                "${preferences.size} 条偏好已收下，由 Bot 状态注入会话前缀",
             )
         }
 

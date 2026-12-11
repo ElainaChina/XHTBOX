@@ -30,12 +30,33 @@ class PersonaPackValidatorTest {
                 relations = listOf(PersonaRelation("妈妈", "我", "family_of")),
                 ledger = listOf(PersonaLedgerEntry("f1", "FACT", "用户住在杭州", 1L, 2L)),
             ),
-            state = PersonaStatePack(growthTraits = "越来越会安慰人"),
+            state = PersonaStatePack(growthTraits = "越来越会安慰人", mood = "平静"),
             skills = listOf("karpathy"),
             assets = mapOf("assets/avatar.png" to byteArrayOf(1)),
+            diaries = mapOf("diary/2025-10-01.md" to "# 2025-10-01\n\n- 08:00 · FACT · 用户住在杭州\n"),
         )
         val result = PersonaPackValidator.validateZip(PersonaPackCodec.packToBytes(pack))
         assertTrue(result.issues.toString(), result.ok)
+    }
+
+    /** M3 diary 白名单：`diary/YYYY-MM-DD.md` 放行，其他 diary 路径与空归档拒收。 */
+    @Test
+    fun validatesDiaryEntries() {
+        val base = mapOf(
+            PersonaPackFormat.ENTRY_PERSONA to PersonaIdentityPack(name = "小海兔").toJson().toString(),
+        )
+        val good = validate(
+            base + ("diary/2025-10-01.md" to "# 2025-10-01\n\n- 08:00 · FACT · 用户住在杭州\n"),
+        )
+        assertTrue(good.issues.toString(), good.ok)
+
+        val badName = validate(base + ("diary/notes/today.md" to "# x"))
+        assertFalse(badName.ok)
+        assertTrue(badName.issues.any { it.code == "entry_unknown" && it.location == "diary/notes/today.md" })
+
+        val empty = validate(base + ("diary/2025-10-01.md" to ""))
+        assertFalse(empty.ok)
+        assertTrue(empty.issues.any { it.code == "field_required" && it.location == "diary/2025-10-01.md" })
     }
 
     @Test

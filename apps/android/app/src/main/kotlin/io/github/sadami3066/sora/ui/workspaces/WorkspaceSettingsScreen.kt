@@ -36,6 +36,8 @@ import io.github.sadami3066.sora.data.AgentDocStore
 import io.github.sadami3066.sora.data.SkillRepository
 import io.github.sadami3066.sora.data.WorkspaceToolPolicy
 import io.github.sadami3066.sora.data.WorkspaceToolPolicyStore
+import io.github.sadami3066.sora.data.persona.BotPersonaState
+import io.github.sadami3066.sora.data.persona.BotStateStore
 import io.github.sadami3066.sora.design.DdDropdown
 import io.github.sadami3066.sora.design.DdGroupCard
 import io.github.sadami3066.sora.design.DdIcon
@@ -77,6 +79,7 @@ fun WorkspaceSettingsScreen(
     workspaceToolPolicies: WorkspaceToolPolicyStore,
     pluginManager: PluginManagerFacade,
     mcpConfigStore: McpConfigStore,
+    botStateStore: BotStateStore,
     providerCatalog: ProviderDirectory? = null,
     configuredProviderIds: Set<String> = emptySet(),
     globalModelConfig: ModelConfig = ModelConfig(),
@@ -101,6 +104,8 @@ fun WorkspaceSettingsScreen(
     var showIntroDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var showRenameDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var showDefaultModelSheet by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    var showPersonaStateDialog by rememberSaveable(workspace.id) { mutableStateOf(false) }
+    var personaState by remember(workspace.id) { mutableStateOf(BotPersonaState()) }
     var showBaseToolsSheet by rememberSaveable(workspace.id) { mutableStateOf(false) }
     var capabilityKind by rememberSaveable(workspace.id) { mutableStateOf<WorkspaceCapabilityKind?>(null) }
     val availableBaseTools = remember(screenToolsReady) {
@@ -136,9 +141,11 @@ fun WorkspaceSettingsScreen(
                 skillCount = current.enabledSkills(skills.mapTo(mutableSetOf()) { it.name }).size,
                 pluginCount = current.enabledPlugins(plugins).size,
                 mcpCount = current.enabledMcpServers(mcpServers).size,
+                personaState = botStateStore.read(workspace.id),
             )
         }
         policy = loaded.policy
+        personaState = loaded.personaState
         policyLoaded = true
         agentsDocSet = loaded.agentsDocSet
         skillCount = loaded.skillCount
@@ -257,6 +264,24 @@ fun WorkspaceSettingsScreen(
                     onClick = onImportPersonaPack,
                     showChevron = true,
                     modifier = Modifier.testTag("bot_settings_persona_import"),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            DdSectionLabel(stringResource(R.string.bot_persona_state_section))
+            Spacer(Modifier.height(8.dp))
+            DdGroupCard {
+                DdListRow(
+                    icon = DdIcons.Sparkles,
+                    title = stringResource(R.string.bot_persona_state_title),
+                    subtitle = stringResource(
+                        R.string.bot_persona_state_preferences_count,
+                        personaState.preferences.size,
+                    ),
+                    value = personaState.mood?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.bot_persona_state_mood_unset),
+                    onClick = { showPersonaStateDialog = true },
+                    showChevron = true,
+                    modifier = Modifier.testTag("bot_persona_state"),
                 )
             }
             Spacer(Modifier.height(20.dp))
@@ -439,6 +464,23 @@ fun WorkspaceSettingsScreen(
                 onIntroChange(text)
             },
             onDismiss = { showIntroDialog = false },
+        )
+    }
+
+    if (showPersonaStateDialog) {
+        BotPersonaStateDialog(
+            initialMood = personaState.mood.orEmpty(),
+            initialPreferences = personaState.preferences,
+            onConfirm = { mood, preferences ->
+                showPersonaStateDialog = false
+                val next = BotPersonaState(
+                    mood = mood.takeIf { it.isNotBlank() },
+                    preferences = preferences,
+                )
+                personaState = next
+                scope.launch { botStateStore.write(workspace.id, next) }
+            },
+            onDismiss = { showPersonaStateDialog = false },
         )
     }
 
@@ -658,6 +700,7 @@ private data class SettingsLoad(
     val skillCount: Int,
     val pluginCount: Int,
     val mcpCount: Int,
+    val personaState: BotPersonaState,
 )
 
 private fun effectivePolicy(workspace: RuntimeWorkspace, store: WorkspaceToolPolicyStore): WorkspaceToolPolicy {

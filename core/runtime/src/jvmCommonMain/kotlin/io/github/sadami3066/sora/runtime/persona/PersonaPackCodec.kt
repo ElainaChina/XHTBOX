@@ -3,6 +3,7 @@ package io.github.sadami3066.sora.runtime.persona
 import io.github.sadami3066.sora.runtime.AtomicFileIo
 import io.github.sadami3066.sora.runtime.MemoryAccessScope
 import io.github.sadami3066.sora.runtime.MemoryDomains
+import io.github.sadami3066.sora.runtime.MemoryEvent
 import io.github.sadami3066.sora.runtime.MemoryEventFilter
 import io.github.sadami3066.sora.runtime.MemoryEventKind
 import io.github.sadami3066.sora.runtime.ModelConfig
@@ -13,6 +14,10 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -35,6 +40,9 @@ object PersonaPackCodec {
         val capabilities: PersonaCapabilitySlots? = null,
         val enabledSkills: Set<String> = emptySet(),
         val avatarFile: File? = null,
+        /** M3：每 Bot 轻量 KV 的心情与偏好，投影到 state.json。 */
+        val mood: String? = null,
+        val preferences: List<String> = emptyList(),
     )
 
     /** 解包产物：保留原始条目供校验器逐条检查（M2 导入先校验后写入时复用）。 */
@@ -54,6 +62,8 @@ object PersonaPackCodec {
      * - memories/fragments.json ← 双时间线 events（仅 PERSONAL 域）
      * - relationship.json ← 关系类事件投影（PERSONAL 域关系图 + 实体关联事件台账）
      * - state.json.growth ← living profile slug [PersonaPackFormat.GROWTH_TRAITS_SLUG]
+     * - state.json.mood / preferences ← Bot 轻量 KV（M3）
+     * - diary/ ← 当日 events 聚合渲染的只读 Markdown 归档（M3，不进上下文）
      * - skills/enabled.json ← 工作区工具策略启用技能 id（引用，不复制正文）
      * - assets/ ← Bot 关联头像文件（可选）
      */
@@ -119,6 +129,12 @@ object PersonaPackCodec {
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
+        val mood = source.mood?.trim()?.takeIf { it.isNotEmpty() }
+        val preferences = source.preferences
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
         PersonaPack(
             persona = PersonaIdentityPack(
                 name = source.name.trim(),
@@ -141,9 +157,18 @@ object PersonaPackCodec {
             } else {
                 null
             },
-            state = if (growthTraits != null) PersonaStatePack(growthTraits = growthTraits) else null,
+            state = if (growthTraits != null || mood != null || preferences.isNotEmpty()) {
+                PersonaStatePack(
+                    growthTraits = growthTraits,
+                    preferences = preferences,
+                    mood = mood,
+                )
+            } else {
+                null
+            },
             skills = source.enabledSkills.filter { it.isNotBlank() }.sorted(),
             assets = readAvatarAsset(source.avatarFile),
+            diaries = renderDiaries(events),
         )
     }
 
@@ -169,6 +194,11 @@ object PersonaPackCodec {
             pack.state?.let { zip.writeEntry(PersonaPackFormat.ENTRY_STATE, it.toJson()) }
             if (pack.skills.isNotEmpty()) {
                 zip.writeEntry(PersonaPackFormat.ENTRY_SKILLS, PersonaSkillsPack(pack.skills).toJson())
+            }
+            pack.diaries.entries.sortedBy { it.key }.forEach { (name, markdown) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(markdown.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
             }
             pack.assets.entries.sortedBy { it.key }.forEach { (name, bytes) ->
                 zip.putNextEntry(ZipEntry(name))
@@ -223,6 +253,14 @@ object PersonaPackCodec {
             skills = skills?.skills.orEmpty(),
             assets = entries
                 .filterKeys { it.startsWith(PersonaPackFormat.ENTRY_ASSETS_DIR) && !it.endsWith("/") },
+            diaries = entries
+                .filterKeys {
+                    it.startsWith(PersonaPackFormat.ENTRY_DIARY_DIR) &&
+                        PersonaPackFormat.DIARY_FILE_REGEX.matches(
+                            it.removePrefix(PersonaPackFormat.ENTRY_DIARY_DIR),
+                        )
+                }
+                .mapValues { (_, bytes) -> bytes.toString(Charsets.UTF_8) },
         )
     }
 
@@ -289,6 +327,44 @@ object PersonaPackCodec {
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return emptyMap()
         return mapOf("${PersonaPackFormat.ENTRY_ASSETS_DIR}avatar.$ext" to bytes)
     }
+
+    /**
+     * M3 diary 导出：按事件时间（缺失时用记录时间）分日聚合为 Markdown，条目名 `diary/YYYY-MM-DD.md`。
+     * 不依赖任何「每日 AI 摘要」能力，只渲染已存在的事件；只读归档，导入侧不进上下文。
+     */
+    private fun renderDiaries(events: List<MemoryEvent>): Map<String, String> {
+        if (events.isEmpty()) return emptyMap()
+        val zone = ZoneId.systemDefault()
+        val byDay = linkedMapOf<LocalDate, MutableList<MemoryEvent>>()
+        events.forEach { event ->
+            val timestamp = if (event.eventTime > 0L) event.eventTime else event.createdAt
+            if (timestamp <= 0L) return@forEach
+            val day = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+            byDay.getOrPut(day) { mutableListOf() }.add(event)
+        }
+        return byDay.entries
+            .sortedBy { it.key }
+            .associate { (day, dayEvents) ->
+                "${PersonaPackFormat.ENTRY_DIARY_DIR}$day.md" to renderDiary(day, dayEvents, zone)
+            }
+    }
+
+    private fun renderDiary(day: LocalDate, events: List<MemoryEvent>, zone: ZoneId): String = buildString {
+        appendLine("# $day")
+        appendLine()
+        events
+            .sortedBy { event -> if (event.eventTime > 0L) event.eventTime else event.createdAt }
+            .forEach { event ->
+                val timestamp = if (event.eventTime > 0L) event.eventTime else event.createdAt
+                val time = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalTime().format(DIARY_TIME)
+                appendLine("- $time · ${event.eventKind.wire} · ${event.content.replace('\n', ' ')}")
+                if (event.tags.isNotEmpty()) {
+                    appendLine("  ${event.tags.joinToString(" ") { "#$it" }}")
+                }
+            }
+    }.trimEnd() + "\n"
+
+    private val DIARY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 }
 
 /** zip 条目名不安全或超出解包限额。 */

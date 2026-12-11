@@ -20,6 +20,7 @@ import io.github.sadami3066.sora.data.BotAvatarStore
 import io.github.sadami3066.sora.data.log.AppLog
 import io.github.sadami3066.sora.data.log.LogEvent
 import io.github.sadami3066.sora.data.log.Telemetry
+import io.github.sadami3066.sora.data.persona.BotStateStore
 import io.github.sadami3066.sora.data.persona.PersonaPackExporter
 import io.github.sadami3066.sora.data.persona.PersonaPackImportCoordinator
 import io.github.sadami3066.sora.data.persona.PersonaPackImportException
@@ -245,6 +246,7 @@ internal fun WorkspaceSettingsRoute(
         return
     }
     // M1 人格包导出（F5-02a）：生成 persona/v1 zip 到 cache/export 后走系统分享
+    val botStateStore = remember(context) { BotStateStore(File(context.filesDir, BotStateStore.DIR)) }
     val personaExporter = remember(dependencies) {
         PersonaPackExporter(
             memory = dependencies.memory,
@@ -252,6 +254,7 @@ internal fun WorkspaceSettingsRoute(
             skillRepository = dependencies.skillRepository,
             pluginManager = dependencies.pluginManager,
             mcpConfigStore = dependencies.mcpConfigStore,
+            botStateStore = botStateStore,
         )
     }
     var personaExporting by remember { mutableStateOf(false) }
@@ -311,6 +314,7 @@ internal fun WorkspaceSettingsRoute(
         workspaceToolPolicies = dependencies.workspaceToolPolicies,
         pluginManager = dependencies.pluginManager,
         mcpConfigStore = dependencies.mcpConfigStore,
+        botStateStore = botStateStore,
         providerCatalog = dependencies.providerCatalog,
         configuredProviderIds = configuredProviderIds,
         globalModelConfig = globalModelConfig,
@@ -365,6 +369,7 @@ internal fun PersonaImportRoute(
         return
     }
     val context = LocalContext.current
+    val botStateStore = remember(context) { BotStateStore(File(context.filesDir, BotStateStore.DIR)) }
     val coordinator = remember(dependencies, workspace.id) {
         PersonaPackImportCoordinator(
             memory = dependencies.memory,
@@ -380,7 +385,9 @@ internal fun PersonaImportRoute(
                 skillRepository = dependencies.skillRepository,
                 pluginManager = dependencies.pluginManager,
                 mcpConfigStore = dependencies.mcpConfigStore,
+                botStateStore = botStateStore,
             ),
+            botStateStore = botStateStore,
         )
     }
 

@@ -28,6 +28,7 @@ class PersonaPackExporter(
     private val skillRepository: SkillRepository,
     private val pluginManager: PluginManagerFacade,
     private val mcpConfigStore: McpConfigStore,
+    private val botStateStore: BotStateStore,
 ) {
 
     /**
@@ -45,6 +46,7 @@ class PersonaPackExporter(
             .filter { it.enabled }
             .mapTo(mutableSetOf()) { it.id }
         val installedMcp = runCatching { mcpConfigStore.load().servers.keys }.getOrDefault(emptySet())
+        val botState = botStateStore.read(workspace.id)
 
         val source = PersonaPackCodec.BotSource(
             name = workspace.name,
@@ -63,6 +65,8 @@ class PersonaPackExporter(
                 ?.takeIf { it.isNotBlank() }
                 ?.let(::File)
                 ?.takeIf { it.isFile },
+            mood = botState.mood,
+            preferences = botState.preferences,
         )
 
         val pack = PersonaPackCodec.project(source, memory)

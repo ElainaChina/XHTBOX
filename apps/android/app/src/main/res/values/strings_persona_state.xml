@@ -1,0 +1,11 @@
+<resources>
+    <string name="bot_persona_state_section">成长与心情</string>
+    <string name="bot_persona_state_title">心情与偏好</string>
+    <string name="bot_persona_state_mood_unset">未设置</string>
+    <string name="bot_persona_state_preferences_count">偏好 %1$d 条</string>
+    <string name="bot_persona_state_mood_label">当前心情</string>
+    <string name="bot_persona_state_mood_placeholder">例如：平静、有点困</string>
+    <string name="bot_persona_state_preferences_label">长期偏好</string>
+    <string name="bot_persona_state_preferences_placeholder">每行一条，例如：喜欢简短回复</string>
+    <string name="bot_persona_state_preferences_hint">心情与偏好会注入对话前缀，不作为记忆事件保存。</string>
+</resources>

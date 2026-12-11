@@ -1,0 +1,11 @@
+<resources>
+    <string name="bot_persona_state_section">Growth &amp; mood</string>
+    <string name="bot_persona_state_title">Mood &amp; preferences</string>
+    <string name="bot_persona_state_mood_unset">Not set</string>
+    <string name="bot_persona_state_preferences_count">%1$d preferences</string>
+    <string name="bot_persona_state_mood_label">Current mood</string>
+    <string name="bot_persona_state_mood_placeholder">e.g. calm, a little sleepy</string>
+    <string name="bot_persona_state_preferences_label">Long-term preferences</string>
+    <string name="bot_persona_state_preferences_placeholder">One per line, e.g. prefers short replies</string>
+    <string name="bot_persona_state_preferences_hint">Mood and preferences are injected into the conversation prefix, not saved as memory events.</string>
+</resources>

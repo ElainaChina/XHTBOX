@@ -156,6 +156,53 @@ class PersonaPackCodecTest {
         }
     }
 
+    /** M3：mood / preferences 投影到 state.json，当日 events 聚合为 diary 只读归档。 */
+    @Test
+    fun projectsMoodPreferencesAndDailyDiary() = runBlocking {
+        val memory = store()
+        try {
+            memory.ensure()
+            memory.saveEvent(
+                MemoryEventDraft(
+                    eventKind = MemoryEventKind.FACT,
+                    content = "用户住在杭州",
+                    domain = MemoryDomains.PERSONAL,
+                    eventTime = nowMs,
+                    tags = listOf("home"),
+                ),
+            )
+            memory.saveEvent(
+                MemoryEventDraft(
+                    eventKind = MemoryEventKind.EPISODE,
+                    content = "一起去看了展",
+                    domain = MemoryDomains.PERSONAL,
+                    eventTime = nowMs + 86_400_000L,
+                ),
+            )
+
+            val pack = PersonaPackCodec.project(
+                PersonaPackCodec.BotSource(
+                    name = "小海兔",
+                    mood = "  平静  ",
+                    preferences = listOf("喜欢简短回复", " ", "喜欢简短回复"),
+                ),
+                memory,
+            )
+
+            assertEquals("平静", pack.state?.mood)
+            assertEquals(listOf("喜欢简短回复"), pack.state?.preferences)
+            assertEquals(2, pack.diaries.size)
+            val first = pack.diaries.entries.sortedBy { it.key }.first()
+            assertTrue(first.key.startsWith(PersonaPackFormat.ENTRY_DIARY_DIR))
+            assertTrue(PersonaPackFormat.DIARY_FILE_REGEX.matches(first.key.removePrefix(PersonaPackFormat.ENTRY_DIARY_DIR)))
+            assertTrue(first.value.contains("用户住在杭州"))
+            assertTrue(first.value.contains("#home"))
+            assertTrue(pack.diaries.values.any { it.contains("一起去看了展") })
+        } finally {
+            memory.close()
+        }
+    }
+
     @Test
     fun roundTripsPackThroughZipBytes() {
         val pack = PersonaPack(
@@ -180,9 +227,10 @@ class PersonaPackCodecTest {
                 relations = listOf(PersonaRelation("妈妈", "我", "family_of")),
                 ledger = listOf(PersonaLedgerEntry("f1", "FACT", "用户住在杭州", nowMs, nowMs)),
             ),
-            state = PersonaStatePack(growthTraits = "越来越会安慰人"),
+            state = PersonaStatePack(growthTraits = "越来越会安慰人", mood = "平静", preferences = listOf("喜欢简短回复")),
             skills = listOf("karpathy"),
             assets = mapOf("assets/avatar.png" to byteArrayOf(1, 2, 3)),
+            diaries = mapOf("diary/2025-10-01.md" to "# 2025-10-01\n\n- 08:00 · FACT · 用户住在杭州\n"),
         )
 
         val bytes = PersonaPackCodec.packToBytes(pack)
@@ -196,7 +244,10 @@ class PersonaPackCodecTest {
         assertEquals("home", restored.fragments[0].tags.single())
         assertEquals("family_of", restored.relationship?.relations?.single()?.type)
         assertEquals("越来越会安慰人", restored.state?.growthTraits)
+        assertEquals("平静", restored.state?.mood)
+        assertEquals(listOf("喜欢简短回复"), restored.state?.preferences)
         assertEquals(listOf("karpathy"), restored.skills)
+        assertTrue(restored.diaries["diary/2025-10-01.md"]?.contains("用户住在杭州") == true)
         assertTrue(restored.assets["assets/avatar.png"]?.contentEquals(byteArrayOf(1, 2, 3)) == true)
     }
 

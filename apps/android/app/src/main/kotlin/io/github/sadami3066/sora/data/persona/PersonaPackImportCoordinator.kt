@@ -66,6 +66,7 @@ class PersonaPackImportCoordinator(
     private val memoryPreferences: MemoryPreferencesStore,
     private val workspaces: WorkspaceAdmin,
     private val snapshotExporter: PersonaPackExporter,
+    private val botStateStore: BotStateStore,
 ) {
 
     /** 只读预检：解包 + 结构校验，供向导页展示摘要与错误。 */
@@ -167,6 +168,20 @@ class PersonaPackImportCoordinator(
         )
         if (pack.assets.isNotEmpty()) {
             notes += "包内 ${pack.assets.size} 个资产未挂载，M4 资产通道接入后生效"
+        }
+        // M3：state.json 的心情 / 偏好写入每 Bot 轻量 KV，下一轮对话即注入会话前缀
+        val packState = pack.state
+        val mood = packState?.mood?.trim()?.takeIf { it.isNotEmpty() }
+        val preferences = packState?.preferences.orEmpty().filter { it.isNotBlank() }
+        if (mood != null || preferences.isNotEmpty()) {
+            botStateStore.write(
+                workspace.id,
+                BotPersonaState(mood = mood, preferences = preferences),
+            )
+            notes += "心情与偏好已写入 Bot 状态，下一轮对话起生效"
+        }
+        if (pack.diaries.isNotEmpty()) {
+            notes += "包内 ${pack.diaries.size} 篇日记为只读归档，未进入对话上下文"
         }
 
         PersonaImportOutcome(
