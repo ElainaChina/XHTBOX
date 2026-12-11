@@ -24,6 +24,8 @@ data class ChatCompletionRequest(
     @SerialName("top_p") val topP: Float = 0.9f,
     @SerialName("max_tokens") val maxTokens: Int = 512,
     val seed: Int? = null,
+    /** F4-09：停止序列（OpenAI `stop` 字段，可为字符串或字符串数组）。 */
+    val stop: List<String> = emptyList(),
 )
 
 /** 无原生模板时的保守回退：ChatML。 */

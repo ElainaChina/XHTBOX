@@ -13,6 +13,7 @@ import java.net.SocketException
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -250,6 +251,15 @@ class OpenAiCompatServer(
             else -> ""
         }
         fun number(field: JsonElement?): Float? = (field as? JsonPrimitive)?.content?.toFloatOrNull()
+        fun stopSequences(field: JsonElement?): List<String> = when (field) {
+            null, is JsonNull -> emptyList()
+            is JsonPrimitive -> listOf(field.content)
+            is JsonArray -> field.mapNotNull { (it as? JsonPrimitive)?.content }
+            else -> emptyList()
+        }.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_STOP_SEQUENCES)
         val messages = runCatching {
             (root["messages"] as? JsonArray)?.map { item ->
                 val obj = item as? JsonObject
@@ -267,12 +277,14 @@ class OpenAiCompatServer(
             topP = number(root["top_p"]) ?: 0.9f,
             maxTokens = number(root["max_tokens"])?.toInt() ?: 512,
             seed = number(root["seed"])?.toInt(),
+            stop = stopSequences(root["stop"]),
         )
     }
 
     private fun completeOnce(output: OutputStream, request: ChatCompletionRequest, model: String) {
         val text = StringBuilder()
         val think = ThinkFilter()
+        val stop = StopSequenceFilter(request.stop)
         var cancelled = false
         runBlocking {
             engine.generate(
@@ -283,15 +295,16 @@ class OpenAiCompatServer(
                     topP = request.topP,
                     seed = request.seed ?: kotlin.random.Random.nextInt(),
                 ),
-            ).collect { chunk ->
+            ).takeWhile { !stop.stopped }.collect { chunk ->
                 when (chunk) {
-                    is GenerationChunk.Token -> text.append(think.push(chunk.text))
+                    is GenerationChunk.Token -> text.append(stop.push(think.push(chunk.text)))
                     GenerationChunk.Cancelled -> cancelled = true
                     GenerationChunk.Done -> Unit
                 }
             }
         }
-        text.append(think.flush())
+        if (!stop.stopped) text.append(stop.push(think.flush()))
+        val reasoning = think.thinking.toString()
         val created = System.currentTimeMillis() / 1000
         val body = buildJsonObject {
             put("id", "chatcmpl-${System.currentTimeMillis()}")
@@ -309,6 +322,8 @@ class OpenAiCompatServer(
                                 buildJsonObject {
                                     put("role", "assistant")
                                     put("content", text.toString())
+                                    // F4-09 折叠展示：思考内容走 reasoning_content，由客户端折叠渲染
+                                    if (reasoning.isNotEmpty()) put("reasoning_content", reasoning)
                                 },
                             )
                             put("finish_reason", if (cancelled) "cancelled" else "stop")
@@ -365,6 +380,15 @@ class OpenAiCompatServer(
         }
         emit("""{"role":"assistant"}""", null)
         val think = ThinkFilter()
+        val stop = StopSequenceFilter(request.stop)
+        var reasoningEmitted = 0
+        fun emitReasoning() {
+            val reasoning = think.thinking
+            if (reasoning.length <= reasoningEmitted) return
+            val delta = reasoning.substring(reasoningEmitted)
+            reasoningEmitted = reasoning.length
+            emit(buildJsonObject { put("reasoning_content", delta) }.toString(), null)
+        }
         var cancelled = false
         runBlocking {
             engine.generate(
@@ -375,19 +399,25 @@ class OpenAiCompatServer(
                     topP = request.topP,
                     seed = request.seed ?: kotlin.random.Random.nextInt(),
                 ),
-            ).collect { chunk ->
+            ).takeWhile { !stop.stopped }.collect { chunk ->
                 when (chunk) {
-                    is GenerationChunk.Token -> emit(
-                        buildJsonObject { put("content", think.push(chunk.text)) }.toString(),
-                        null,
-                    )
+                    is GenerationChunk.Token -> {
+                        val content = stop.push(think.push(chunk.text))
+                        emitReasoning()
+                        if (content.isNotEmpty()) {
+                            emit(buildJsonObject { put("content", content) }.toString(), null)
+                        }
+                    }
                     GenerationChunk.Cancelled -> cancelled = true
                     GenerationChunk.Done -> Unit
                 }
             }
         }
-        val held = think.flush()
-        if (held.isNotEmpty()) emit(buildJsonObject { put("content", held) }.toString(), null)
+        if (!stop.stopped) {
+            val held = stop.push(think.flush())
+            emitReasoning()
+            if (held.isNotEmpty()) emit(buildJsonObject { put("content", held) }.toString(), null)
+        }
         emit("{}", if (cancelled) "cancelled" else "stop")
         output.write("data: [DONE]\n\n".toByteArray(StandardCharsets.UTF_8))
         output.flush()
@@ -442,12 +472,14 @@ class OpenAiCompatServer(
     }
 
 /**
- * F4-09（过滤部分）：剥离思考模型的 `<think>…</think>` 片段，跨 chunk 保留未闭合标签的
- * 前缀尾巴；流结束仍未闭合视为思考内容整体丢弃。折叠展示属后续 UI 工作。
+ * F4-09：把思考模型的 `<think>…</think>` 从正文剥离并单独收集（thinking），
+ * 正文继续流式输出；思考内容经 `reasoning_content` 下发，由客户端折叠展示。
+ * 跨 chunk 保留未闭合标签的前缀尾巴；流结束仍未闭合的思考内容整体丢弃正文、只进 thinking。
  */
 internal class ThinkFilter {
     private var inThink = false
     private val held = StringBuilder()
+    val thinking = StringBuilder()
 
     fun push(text: String): String {
         if (text.isEmpty()) return ""
@@ -455,24 +487,27 @@ internal class ThinkFilter {
         val out = StringBuilder()
         while (true) {
             if (inThink) {
-                val end = held.indexOf("</think>")
+                val end = held.indexOf(CLOSE)
                 if (end < 0) {
-                    held.setLength(0)
+                    val keep = partialTail(held, CLOSE)
+                    thinking.append(held, 0, held.length - keep)
+                    held.delete(0, held.length - keep)
                     return out.toString()
                 }
-                held.delete(0, end + "</think>".length)
+                thinking.append(held, 0, end)
+                held.delete(0, end + CLOSE.length)
                 inThink = false
                 continue
             }
-            val start = held.indexOf("<think>")
+            val start = held.indexOf(OPEN)
             if (start < 0) {
-                val keep = partialTail(held, "<think>")
+                val keep = partialTail(held, OPEN)
                 out.append(held, 0, held.length - keep)
                 held.delete(0, held.length - keep)
                 return out.toString()
             }
             out.append(held, 0, start)
-            held.delete(0, start + "<think>".length)
+            held.delete(0, start + OPEN.length)
             inThink = true
         }
     }
@@ -480,7 +515,12 @@ internal class ThinkFilter {
     fun flush(): String {
         val rest = held.toString()
         held.setLength(0)
-        return if (inThink) "" else rest
+        if (inThink) {
+            thinking.append(rest)
+            inThink = false
+            return ""
+        }
+        return rest
     }
 
     private fun partialTail(s: CharSequence, tag: String): Int {
@@ -488,6 +528,66 @@ internal class ThinkFilter {
             if (s.endsWith(tag.substring(0, k))) return k
         }
         return 0
+    }
+
+    private companion object {
+        const val OPEN = "<think>"
+        const val CLOSE = "</think>"
+    }
+}
+
+/**
+ * F4-09 stop 序列：跨 chunk 截断首个命中的停止序列，并暂存「可能是停止序列前缀」的尾巴，
+ * 命中后置 stopped，由调用方 `takeWhile` 取消上游生成，避免继续消耗 token。
+ */
+internal class StopSequenceFilter(private val stops: List<String>) {
+    private val held = StringBuilder()
+
+    @Volatile
+    var stopped: Boolean = false
+        private set
+
+    fun push(text: String): String {
+        if (text.isEmpty() || stopped) return ""
+        if (stops.isEmpty()) return text
+        held.append(text)
+        val hit = earliestHit()
+        if (hit != null) {
+            val out = held.substring(0, hit)
+            held.setLength(0)
+            stopped = true
+            return out
+        }
+        val keep = partialTail()
+        val out = held.substring(0, held.length - keep)
+        held.delete(0, held.length - keep)
+        return out
+    }
+
+    fun flush(): String {
+        if (stopped) {
+            held.setLength(0)
+            return ""
+        }
+        val rest = held.toString()
+        held.setLength(0)
+        return rest
+    }
+
+    private fun earliestHit(): Int? =
+        stops.map { held.indexOf(it) }.filter { it >= 0 }.minOrNull()
+
+    private fun partialTail(): Int {
+        var keep = 0
+        for (stop in stops) {
+            for (k in minOf(stop.length - 1, held.length) downTo 1) {
+                if (held.endsWith(stop.substring(0, k))) {
+                    keep = maxOf(keep, k)
+                    break
+                }
+            }
+        }
+        return keep
     }
 }
 
@@ -545,5 +645,6 @@ private class HttpRequest(
         const val DEFAULT_PORT = 11435
         private const val SOCKET_TIMEOUT_MS = 30_000
         private const val MAX_BODY_BYTES = 4 * 1024 * 1024
+        private const val MAX_STOP_SEQUENCES = 8
     }
 }
