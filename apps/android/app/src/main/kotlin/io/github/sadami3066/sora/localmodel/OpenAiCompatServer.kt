@@ -33,6 +33,9 @@ import kotlinx.serialization.json.jsonObject
  *  - `GET /v1/models`
  *  - `POST /v1/chat/completions`（`stream=true` 走 SSE）
  */
+/** 思考片段缓存上限（字符），避免长时间推理占满内存。 */
+private const val MAX_THINK_HELD = 8192
+
 /**
  * 本地小模型默认关闭思考。Qwen3 系支持在对话里写 `/no_think` 作为软开关：
  * 0.5B / 0.6B 在手机 CPU 上生成思考内容既慢，又会把 max_tokens 吃光，
@@ -469,9 +472,6 @@ class OpenAiCompatServer(
  * F4-09（过滤部分）：剥离思考模型的 `<think>…</think>` 片段，跨 chunk 保留未闭合标签的
  * 前缀尾巴；流结束仍未闭合视为思考内容整体丢弃。折叠展示属后续 UI 工作。
  */
-/** 思考片段缓存上限（字符）。 */
-private const val MAX_THINK_HELD = 8192
-
 internal class ThinkFilter {
     private var inThink = false
     private val held = StringBuilder()
