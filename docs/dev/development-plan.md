@@ -1,9 +1,9 @@
-# 小海兔BOX 开发计划书 v3.0
+# 小海兔BOX 开发计划书 v3.1
 
-> 版本：v3.0（按工作流程重排）
+> 版本：v3.1（收敛更新源与术语，按工作流程组织）
 > 日期：2026-12-11
 > 仓库：<https://github.com/ElainaChina/XHTBOX>
-> 本地路径：`/workspace/sora-src`
+> 本地路径：`/workspace/sora-src`（历史目录名，不代表产品名或更新源）
 > 适用：Android 客户端（`apps/android`）及仓库内相关模块
 > 说明：本文件是当前唯一权威计划书。`docs/dev/v0.2.0-plan.md`、`docs/dev/v0.2.1-plan.md` 仅作历史归档，不再维护。
 
@@ -24,7 +24,7 @@
 每次阶段收尾或换窗口时，交接说明的第一行必须写：
 
 ```text
-已读 v3.0 工作流程与注意事项。
+已读 v3.1 工作流程与注意事项。
 ```
 
 违反阅读要求的返工，不计入正常开发迭代，按流程事故复盘。
@@ -34,29 +34,56 @@
 | 项 | 值 |
 | --- | --- |
 | 远端仓库 | `ElainaChina/XHTBOX`（分支 `main`） |
-| 上游基线 | Sora 开源仓库 tag `v0.1.0`（commit `a7f96152`） |
-| 当前版本 | `versionName 0.2.1` / `versionCode 202` |
+| 当前应用版本 | `versionName 0.2.1` / `versionCode 202` |
 | 包名 | `com.xhtbox`（不可更改） |
 | minSdk / targetSdk / compileSdk | 29 / 36 / 36 |
 | ABI | 仅 `arm64-v8a` |
 | 签名证书 | `xhtbox-release.p12`，别名 `xhtbox`，SHA-256 `68:94:4A:E9:7A:5F:05:65:BD:06:A4:B3:AF:AA:FC:DF:F6:51:3A:EE:71:B4:BB:0C:E9:9A:21:F7:A5:09:AB:1C` |
-| 更新源 | `UpdatePolicy.RELEASE_REPO = "ElainaChina/XHTBOX"` |
-| 工具链 | GitHub Release tag `toolchain-0.2.0` |
+| 应用更新源（唯一） | `UpdatePolicy.RELEASE_REPO = "ElainaChina/XHTBOX"`；OTA 与发布资产走本项目 Releases，市场 registry 由本项目自有渠道托管 |
+| 工具链分发（非应用更新源） | GitHub Release tag `toolchain-0.2.0`，仅供开发环境还原 |
 | 构建方式 | 统一由 GitHub Actions 完成，本地不编译 |
 
-### 1.3 身份与版本铁律
+### 1.3 来源与溯源（仅用于对比与维护）
+
+- 本项目「小海兔BOX」基于上游开源仓库二次开发，不是上游的官方分发版。
+- 上游项目：Sora。
+- 上游仓库：<https://github.com/Sadami3066/Sora>。
+- 基线版本：tag `v0.1.0`。
+- 基线 commit：`a7f96152d61b9f8f6aee5ea4997c910549c3ce4b`。
+- 上游许可证：Apache License 2.0。
+- 用途：仅用于代码对比、上游安全修复参考、许可证署名与后续维护，不参与运行时更新，也不指向任何上游发版渠道。
+- **运行时更新源只有一个**：本项目自有渠道（`ElainaChina/XHTBOX` Releases 的应用 OTA 与发布资产，以及自有市场 registry）。上游仓库不是本项目的更新源。
+
+### 1.4 术语与命名约定
+
+| 术语 | 含义与用法 |
+| --- | --- |
+| 小海兔BOX | 项目名、计划书名、证书 CN |
+| 小海兔 | 应用显示名（`app_name`），用户可见品牌 |
+| XHTBOX / xhtbox | 仓库名、包名 `com.xhtbox`、证书名与资产前缀，属技术标识 |
+| Sora（上游） | 仅出现在「来源与溯源」「许可证」中，表示上游开源项目，不表示本项目的更新源 |
+| `sora-src` / `io.github.sadami3066.sora` / `~/.config/sora` / `libsora_llama.so` | 从上游继承的历史代码、路径与二进制标识，保持原样；不属于品牌文案，也不代表更新源 |
+| 自持更新源 | 本项目自有渠道：`ElainaChina/XHTBOX` Releases（OTA/发布资产）+ 自有 market registry，唯一 OTA 来源 |
+
+一致性规则：
+
+1. 用户可见文案统一用「小海兔」；项目与文档统一用「小海兔BOX」。
+2. 除历史代码标识外，不再新增以 `Sora` 命名的用户可见内容或发布资产；新资产统一使用 `XHTBOX_` 前缀。
+3. 文档中提到「更新源」时，默认且仅指自持更新源；工具链 Release 必须注明「非应用更新源」。
+
+### 1.5 身份与版本铁律
 
 - **包名不可改**：`applicationId = com.xhtbox`。改包名等于换应用，老用户无法覆盖升级。
 - **签名不可换**：所有版本必须使用同一张 `xhtbox-release.p12`。换证书会让已安装用户只能卸载重装并丢失数据。
 - **versionCode 必须单调递增**：历史值为 `0.1.1 = 111`、`0.1.2 = 120`、`0.2.0 = 201`、`0.2.1 = 202`；下一版必须 `≥ 203`，禁止回退或复用。
 - **versionName 与 Release tag 一致**：tag 形如 `v0.2.2`，`versionName` 必须是 `0.2.2`，CI 会逐字校验。
-- **更新包命名**：更新器优先寻找 `XHTBOX_<versionName>.apk`；当前快通道产物名为 `Sora-<version>.apk`，靠更新器「首个 APK 回退」逻辑选中。后续发版应逐步统一为 `XHTBOX_` 前缀，测试包不得使用该前缀。
+- **更新包命名**：应用内更新器只从自持更新源 `ElainaChina/XHTBOX` 的 Releases 读取，优先匹配 `XHTBOX_<versionName>.apk`。当前快通道仍输出历史资产名 `Sora-<version>.apk`，更新器会回退选中同源的第一个 APK；两者只是同一更新源下的不同资产名，不是两个更新源。后续统一为 `XHTBOX_` 前缀，测试包不得使用该前缀。
 - **JNI 包名不可改**：`com.iris.localai.engine.llama` 与现有 JNI 符号绑定，改动会导致 native 调用失败。
-- **SDK 命名空间不动**：`io.github.sadami3066.sora` 是代码结构，不是品牌文案，严禁全局替换。
+- **SDK 命名空间不动**：`io.github.sadami3066.sora` 是上游继承的代码命名空间，不是品牌，也不是更新源，严禁全局替换。
 
-### 1.4 功能台账（已完成，均未验证）
+### 1.6 功能台账（已完成，均未验证）
 
-> 当前所有功能都尚未验证。以下只保留功能名称，详细任务清单与验收细节已删除。
+> 当前所有功能都尚未验证。本计划书只保留功能名称，不再保留详细任务清单与验收细节。
 > 验证由用户逐项提出后再进行，AI 不得自行标记「已验证」。
 
 | 编号 | 功能名称 | 状态 |
@@ -77,13 +104,13 @@
 | F2-05 | 日志落盘兜底 | (已开发未验证) |
 | F2-06 | 日志导出 txt + jsonl | (已开发未验证) |
 | F2-07 | Java 崩溃捕获 | (已开发未验证) |
-| F4-01 | 应用内更新源切换至自有仓库 | (已开发未验证) |
+| F4-01 | 应用内更新源接入自持渠道 | (已开发未验证) |
 | F4-02 | 市场 registry 自有签名与空目录兜底 | (已开发未验证) |
 | B-01 | 品牌文案统一「小海兔」 | (已开发未验证) |
 | B-02 | 猫头图标 | (已开发未验证) |
 | B-03 | 版本 0.2.1 / 202 | (已开发未验证) |
 
-### 1.5 待办池（未开发）
+### 1.7 待办池（未开发）
 
 | 编号 | 事项 | 状态 |
 | --- | --- | --- |
@@ -94,9 +121,10 @@
 | F3-04 | 小程序 bridge 全量协议规格 | 未开发 |
 | F4-03 | 市场条目产物全面自持 | 未开发 |
 | F4-04 | 内置兜底 registry 内容替换 | 未开发 |
+| F4-05 | 发布资产统一 `XHTBOX_` 前缀 | 未开发 |
 | V-01 | 已开发功能逐项真机验收 | 待用户逐项提出 |
 
-### 1.6 关键文件索引
+### 1.8 关键文件索引
 
 | 用途 | 文件 |
 | --- | --- |
@@ -106,7 +134,7 @@
 | llama.cpp 拉取脚本 | `scripts/dev/fetch-llama.sh` |
 | 版本号 | `apps/android/app/build.gradle.kts` |
 | 应用名 | `apps/android/app/src/main/res/values/strings.xml` |
-| 更新源 | `apps/android/app/src/main/kotlin/io/github/sadami3066/sora/data/update/UpdatePolicy.kt` |
+| 应用更新源（唯一） | `apps/android/app/src/main/kotlin/io/github/sadami3066/sora/data/update/UpdatePolicy.kt` |
 | 发版说明 | `release-notes/vX.Y.Z.md` |
 | Android CI | `.github/workflows/ci-android.yml` |
 | Android 出包（快） | `.github/workflows/release-apk.yml` |
@@ -171,9 +199,9 @@
 
 > 结论：绝大多数任务不需要装环境。不要为了「保险」重复下载 JDK / SDK / NDK。
 
-### 3.2 首选方式：从 GitHub Release 直接还原
+### 3.2 首选方式：从本项目 Release 还原工具链
 
-环境和工具已打包发布在 GitHub Release，**下次直接还原，不要重复下载安装**：
+环境和工具已打包发布在本项目 GitHub Release（**非应用更新源**），**下次直接还原，不要重复下载安装**：
 
 | 项 | 值 |
 | --- | --- |
@@ -201,7 +229,7 @@ export ANDROID_HOME="$HOME/android-sdk"
 java -version
 ```
 
-同 Release 还附有 `xhtbox-0.2.0-201-release-test.apk`，仅作历史测试包，不作为当前交付物。
+同 Release 还附有 `xhtbox-0.2.0-201-release-test.apk`，仅作历史测试包，不是应用更新源，也不作为当前交付物。
 
 ### 3.3 工具链版本清单
 
@@ -278,7 +306,8 @@ git log --oneline -5
 2. `release-notes/vX.Y.Z.md`：新增发版说明，内容非空；
 3. tag：与 `versionName` 完全一致；
 4. 交付说明：写清版本、包名、证书指纹、可覆盖安装的前提；
-5. 测试包资产名：**不得**使用 `XHTBOX_` 前缀，避免污染应用内更新源。
+5. 正式更新包资产名统一为 `XHTBOX_<versionName>.apk`；当前快通道历史产物名 `Sora-<version>.apk` 属待收口项（F4-05）。
+6. 测试包资产名：**不得**使用 `XHTBOX_` 前缀，避免污染应用内更新源。
 
 ### 4.4 编码约定
 
@@ -348,7 +377,7 @@ git diff --check
 - 提交信息用 `type(scope): 中文摘要`，例如：
   - `feat(android): 本地模型页增加存储预检`
   - `fix(log): 修复导出空包`
-  - `docs(dev): 重写开发计划书 v3.0`
+  - `docs(dev): 更新开发计划书 v3.1`
   - `ci(android): 修正原生产物收集路径`
 - 不在提交信息里写「验证通过」「已测试」等未经验证的结论。
 
@@ -405,12 +434,12 @@ git push origin v0.2.2
 | `CI · Android` | push `main`（Android/core/gradle 路径）、PR、手动 | 全量编译 + 单测 + lint + assembleDebug + api-compat | 30 分钟 |
 | `CI · llama.cpp Native (Android)` | cpp / fetch 脚本 / app 构建脚本变更、PR、手动 | 编译 `libsora_llama.so` | 60 分钟 |
 | `CI · Plugins` | 插件相关路径 | 插件编译与检查 | 见工作流 |
-| `CI · Host (sora & Core JVM)` | host / core JVM 相关路径 | JVM 侧检查 | 见工作流 |
+| Host / Core JVM 检查（`.github/workflows/ci-host.yml`） | host / core JVM 相关路径 | JVM 侧检查 | 见工作流 |
 | `Release · APK (Fast)` | 手动 dispatch | 构建 + 正式签名 + 上传 Release | 20 分钟 |
 | `Release · Android` | 手动 dispatch | 全量检查 + 正式签名出包（备用全通道） | 60 分钟 |
-| `Release · Sora (Unified Multi-Platform)` | 推送 `vX.Y.Z` tag | 全平台统一 Release | 见工作流 |
+| 统一发版工作流（`.github/workflows/release.yml`） | 推送 `vX.Y.Z` tag | 本项目全平台统一 Release（自持渠道） | 见工作流 |
 
-> 当前 Android-only 发版走 `Release · APK (Fast)`。`Release · Sora (Unified Multi-Platform)` 的 meta 校验会因 `apps/host`、`apps/web`、`apps/desktop`、`apps/relay` 仍为 `0.1.2` 而失败，这是预期，不是构建故障。
+> 当前 Android-only 发版走 `Release · APK (Fast)`。统一发版工作流（`release.yml`）的 meta 校验会因 `apps/host`、`apps/web`、`apps/desktop`、`apps/relay` 仍为 `0.1.2` 而失败，这是预期，不是构建故障。
 
 ### 6.2 常规出包路径（快通道）
 
@@ -432,7 +461,8 @@ curl -X POST \
 成功后产物：
 
 ```text
-https://github.com/ElainaChina/XHTBOX/releases/download/v0.2.2/Sora-0.2.2.apk
+# Release 页面（从资产列表下载 APK）
+https://github.com/ElainaChina/XHTBOX/releases/tag/v0.2.2
 https://github.com/ElainaChina/XHTBOX/releases/download/v0.2.2/SHA256SUMS.txt
 ```
 
@@ -473,7 +503,7 @@ gh run cancel <run-id>     # 有新提交时取消旧运行
 | `libsora_llama.so` 收集失败 | AGP 中间目录大小写随构建类型变化 | 按文件名 `find`，不要硬编码 `Release` 目录 |
 | native 构建超时 | NDK 首次编译 + llama.cpp 全量 | 确认缓存命中；只在 cpp 变更时触发 |
 | 快通道 20 分钟超时 | 冷缓存 + 全量下载 | 重跑一次利用缓存；仍超时改用 `Release · Android` |
-| 统一 Release meta 失败 | 其他端版本仍为 0.1.2 | Android-only 版本忽略；不要为此改其他端版本 |
+| 统一发版工作流 meta 失败 | 其他端版本仍为 0.1.2 | Android-only 版本忽略；不要为此改其他端版本 |
 | tag push 后 CI 没跑 | 工作流只监听 `main` 路径 | 先 push `main`，等 CI 绿，再 tag + dispatch |
 | 同一分支多次触发互相取消 | `concurrency` 设置 | 正常行为；等最新一次运行结果 |
 
@@ -486,7 +516,7 @@ gh run cancel <run-id>     # 有新提交时取消旧运行
 每条交付消息至少包含：
 
 1. 版本：`versionName` 与 `versionCode`；
-2. 下载链接：GitHub Release 资产直链（大文件不直发）；
+2. 下载链接：自持更新源 `ElainaChina/XHTBOX` 的 Release 资产直链（大文件不直发）；
 3. 校验：SHA-256 或 `SHA256SUMS.txt` 链接；
 4. 包名与签名说明：`com.xhtbox`、证书 SHA-256 后 8 位、可否覆盖安装；
 5. 本版改动摘要：只写用户可感知的变化；
@@ -501,7 +531,7 @@ gh run cancel <run-id>     # 有新提交时取消旧运行
 # 发送文件（≤30 MB），路径必须是当前目录下的相对路径
 lark-cli im +messages-send --as user \
   --chat-id oc_9db8bde8103998897b0cadfd75b7d634 \
-  --file ./XHTBOX_签名证书与开发计划书_备份_20261211.zip
+  --file ./XHTBOX_签名证书与开发计划书_备份_20261211_v3.1.zip
 
 # 发送文字/链接
 lark-cli im +messages-send --as user \
@@ -533,7 +563,7 @@ lark-cli im +messages-send --as user \
 | lark-cli 报 `unsafe file path` | 传了绝对路径 | 先 `cd` 到文件所在目录，用相对路径 |
 | 文件发送失败 | 超过大小限制或网络中断 | 改用 Release 链接 |
 | 用户装不上 | 签名不一致或 versionCode 未递增 | 核对证书指纹与版本号；必要时让用户卸载重装（会丢数据） |
-| 用户看不到更新提示 | 资产名不带 `XHTBOX_` 前缀，或 Release 不是 latest | 统一命名；确认 Release 标记 latest |
+| 用户看不到更新提示 | Release 未标记 latest、tag 版本不高于当前版本，或资产不是 APK | 核对 latest、版本号与资产后缀 |
 | 中文文件名乱码 | 终端/工具编码问题 | 准备 ASCII 副本名再发送 |
 
 ---
@@ -547,7 +577,7 @@ lark-cli im +messages-send --as user \
 1. **Git**：源码提交 + tag（如发版）；
 2. **计划书**：本文件随仓库提交；
 3. **源码包**：`XHTBOX-<version>-source.tar.gz` 发飞书；
-4. **证书与计划书包**：`XHTBOX_签名证书与开发计划书_备份_<日期>.zip` 发飞书。
+4. **证书与计划书包**：`XHTBOX_签名证书与开发计划书_备份_<日期>_v<计划书版本>.zip` 发飞书。
 
 ### 8.2 源码包
 
@@ -555,6 +585,8 @@ lark-cli im +messages-send --as user \
 cd /workspace
 tar --exclude='sora-src/.git' --exclude='sora-src/build' \
     --exclude='sora-src/.gradle' --exclude='sora-src/.kotlin' \
+    --exclude='sora-src/local.properties' --exclude='sora-src/keystore.properties' \
+    --exclude='sora-src/*.p12' --exclude='sora-src/*.jks' \
     -czf XHTBOX-0.2.2-source.tar.gz sora-src
 ```
 
@@ -567,9 +599,9 @@ tar --exclude='sora-src/.git' --exclude='sora-src/build' \
 固定结构：
 
 ```text
-XHTBOX_签名证书与开发计划书_备份_<日期>.zip
-├── 小海兔BOX_开发计划书_v3.0.md
-├── v0.2.0-实施方案.md（可选，历史参考）
+XHTBOX_签名证书与开发计划书_备份_<日期>_v<计划书版本>.zip
+├── 小海兔BOX_开发计划书_v3.1.md
+├── v0.2.0-实施方案.md（可选，仅历史备份参考，不在仓库）
 └── 签名证书/
     ├── xhtbox-release.p12
     └── 说明.txt
@@ -581,14 +613,14 @@ XHTBOX_签名证书与开发计划书_备份_<日期>.zip
 2. `说明.txt` 更新为当前版本、包内清单、证书指纹；
 3. 不含明文 PAT、GitHub token；
 4. 用 `unzip -t` 校验压缩包完整；
-5. 用包内口令 `keytool -list` 校验 p12 可读、指纹一致。
+5. 用包内口令校验 p12 可读、指纹一致：优先 `keytool -list`；环境无 keytool 时用 `openssl pkcs12 -in xhtbox-release.p12 -clcerts -nokeys -passin env:P12_PASS | openssl x509 -noout -fingerprint -sha256`（先 `export P12_PASS='包内口令'`）。
 
 ### 8.4 注意事项
 
 1. **证书永不入 Git**：只进飞书备份包和离线介质。
 2. **口令与证书分开存**：飞书包内可以带说明，但日常不要把口令贴到聊天正文。
 3. **留档可恢复**：压缩包内必须能独立读出计划书、证书、口令说明。
-4. **保留历史**：不删除旧留档，新包用日期区分。
+4. **保留历史**：不删除旧留档，新包用日期与版本区分。
 5. **留档后回报**：消息里写清包内文件、大小、SHA-256、证书指纹。
 
 ### 8.5 常见坑
@@ -596,7 +628,7 @@ XHTBOX_签名证书与开发计划书_备份_<日期>.zip
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 解压后中文文件名乱码 | 打包工具编码不一致 | 用 `zip -r` 并统一 UTF-8；必要时提供 ASCII 文件名副本 |
-| p12 读不出 | 口令错误或文件损坏 | 用 `keytool -list -storetype PKCS12` 验证；重新从备份复制 |
+| p12 读不出 | 口令错误或文件损坏 | 用 `keytool -list -storetype PKCS12` 或 `openssl pkcs12` 验证；重新从备份复制 |
 | 包内计划书是旧版 | 打包前未同步仓库文件 | 以 `docs/dev/development-plan.md` 当前内容为准重新复制 |
 | 误把 `.git` 打进源码包 | 打包排除规则缺失 | 使用上面的 `--exclude`，打包后 `tar -tzf` 抽查 |
 | 压缩包过大发不出 | 包含 `build/`、`.gradle/`、模型文件 | 排除构建产物与大模型 |
@@ -678,7 +710,7 @@ XHTBOX_签名证书与开发计划书_备份_<日期>.zip
 - 阅读源码、`grep` 签名、`git diff --check`；
 - 脚本语法检查（如 `bash -n`）、JSON 格式检查（如 `python3 -m json.tool`）；
 - 压缩包完整性校验（`unzip -t`、`tar -tzf`）；
-- 证书只读校验（`keytool -list`）；
+- 证书只读校验（`keytool -list` 或 `openssl pkcs12`）；
 - Git 操作与飞书发送。
 
 ### 10.2 编译出包统一交 GitHub Actions
@@ -704,7 +736,7 @@ XHTBOX_签名证书与开发计划书_备份_<日期>.zip
 
 1. **Gradle 缓存**：`gradle/actions/setup-gradle` 自动复用依赖与 wrapper，不清 `~/.gradle`。
 2. **native 缓存**：llama.cpp 固定版本；只有 `cpp/**`、`fetch-llama.sh` 或 app 构建脚本变更时才重建 `libsora_llama.so`。
-3. **工具链缓存**：从 `toolchain-0.2.0` Release 还原一次，后续直接复用 `~/toolchain`、`~/tools`、`~/android-sdk`。
+3. **工具链缓存**：按 3.2 还原一次后，直接复用 `~/toolchain`、`~/tools`、`~/android-sdk`，不重复下载安装。
 4. **产物复用**：同一提交的 CI 通过后，出包只跑签名与打包，不重复全量检查（快通道设计目的）。
 5. **不清理缓存**：任何「清缓存重来」都要有明确失败证据，否则禁止。
 
@@ -719,7 +751,7 @@ XHTBOX_签名证书与开发计划书_备份_<日期>.zip
 交接说明模板：
 
 ```text
-已读 v3.0 工作流程与注意事项。
+已读 v3.1 工作流程与注意事项。
 
 ## 交接说明 <日期/阶段>
 目标：
@@ -745,7 +777,7 @@ CI run / Release：
    - 代码/资源错误 → 改代码；
    - Secrets / 权限 → 改配置；
    - 网络/缓存抖动 → 允许重跑一次；
-   - 预期失败（如统一 Release 的 meta）→ 不重跑，换正确通道。
+   - 预期失败（如统一发版工作流的 meta）→ 不重跑，换正确通道。
 6. **文档改动不触发 Android CI**：路径过滤已生效，不要手动 dispatch 全量。
 7. **复用成功产物**：CI 已绿的提交直接出包；不要为「再确认一次」重跑全量。
 
@@ -763,7 +795,7 @@ CI run / Release：
 
 ### 11.1 许可证
 
-- Sora 主仓库：Apache License 2.0；
+- 上游项目（Sora）主仓库：Apache License 2.0；
 - IRIDIS：Apache-2.0；
 - llama.cpp：MIT。
 
@@ -805,7 +837,7 @@ CI run / Release：
 | 单仓库单点 | 更新/市场不可用 | 多源回退、缓存、内置 registry 兜底 |
 | APK 体积大 | 飞书直发失败 | 走 GitHub Release 链接 |
 | 网络受限 | 依赖下载失败 | 工具链 Release 还原；Gradle 代理写 `systemProp.*` |
-| 统一 Release 预期失败 | 误判为构建故障 | Android-only 走快通道，不改其他端版本 |
+| 统一发版工作流 meta 预期失败 | 误判为构建故障 | Android-only 走快通道，不改其他端版本 |
 | 功能未验证即交付 | 用户遇到问题 | 交付消息明确「未验证」，逐项验收 |
 
 ---
@@ -820,7 +852,7 @@ git log --oneline -5
 
 # 提交推送
 git add -A
-git commit -m "docs(dev): 重写开发计划书 v3.0"
+git commit -m "docs(dev): 更新开发计划书 v3.1"
 git push origin main
 
 # 打 tag
@@ -842,10 +874,10 @@ cd "$HOME/toolchain" && bash restore.sh
 # 飞书发送（相对路径）
 lark-cli im +messages-send --as user \
   --chat-id oc_9db8bde8103998897b0cadfd75b7d634 \
-  --file ./XHTBOX_签名证书与开发计划书_备份_20261211.zip
+  --file ./XHTBOX_签名证书与开发计划书_备份_20261211_v3.1.zip
 
 # 留档校验
-unzip -t XHTBOX_签名证书与开发计划书_备份_20261211.zip
+unzip -t XHTBOX_签名证书与开发计划书_备份_20261211_v3.1.zip
 tar -tzf XHTBOX-0.2.2-source.tar.gz | head
 ```
 
@@ -853,14 +885,14 @@ tar -tzf XHTBOX-0.2.2-source.tar.gz | head
 
 | 类型 | 约定 |
 | --- | --- |
-| 计划书 | `docs/dev/development-plan.md`，版本 v3.0 |
+| 计划书 | `docs/dev/development-plan.md`，版本 v3.1 |
 | 环境文档 | `docs/dev/environment.md` |
 | 发版说明 | `release-notes/vX.Y.Z.md` |
 | 正式更新包 | `XHTBOX_<versionName>.apk`（更新器优先） |
-| 当前快通道产物 | `Sora-<version>.apk`（历史命名，逐步统一） |
+| 当前快通道历史产物 | `Sora-<version>.apk`（与 `XHTBOX_` 同属自有 Releases，待统一命名，见 F4-05） |
 | 测试包 | 不得以 `XHTBOX_` 开头 |
 | 源码包 | `XHTBOX-<version>-source.tar.gz` |
-| 证书与计划书包 | `XHTBOX_签名证书与开发计划书_备份_<日期>.zip` |
+| 证书与计划书包 | `XHTBOX_签名证书与开发计划书_备份_<日期>_v<计划书版本>.zip` |
 | 功能状态 | `(已开发未验证)` / `已验证（日期）` / `未开发` |
 
 ---
