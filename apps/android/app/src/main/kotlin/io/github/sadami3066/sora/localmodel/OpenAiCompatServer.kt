@@ -469,6 +469,9 @@ class OpenAiCompatServer(
  * F4-09（过滤部分）：剥离思考模型的 `<think>…</think>` 片段，跨 chunk 保留未闭合标签的
  * 前缀尾巴；流结束仍未闭合视为思考内容整体丢弃。折叠展示属后续 UI 工作。
  */
+/** 思考片段缓存上限（字符）。 */
+private const val MAX_THINK_HELD = 8192
+
 internal class ThinkFilter {
     private var inThink = false
     private val held = StringBuilder()
@@ -481,7 +484,11 @@ internal class ThinkFilter {
             if (inThink) {
                 val end = held.indexOf("</think>")
                 if (end < 0) {
-                    held.setLength(0)
+                    // 思考片段要留着：万一 max_tokens 在 `` 之前用完，
+                    // flush() 需要把这段内容交出去，否则调用方只会拿到空白。
+                    if (held.length > MAX_THINK_HELD) {
+                        held.delete(0, held.length - MAX_THINK_HELD)
+                    }
                     return out.toString()
                 }
                 held.delete(0, end + "</think>".length)
