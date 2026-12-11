@@ -88,6 +88,7 @@ fun WorkspaceSettingsScreen(
     onIntroChange: (String) -> Unit,
     onUpdateDefaultModel: (ModelConfig?) -> Unit = {},
     onExportPersonaPack: () -> Unit = {},
+    onImportPersonaPack: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -247,6 +248,15 @@ fun WorkspaceSettingsScreen(
                     onClick = onExportPersonaPack,
                     showChevron = true,
                     modifier = Modifier.testTag("bot_settings_persona_export"),
+                )
+                DdRowDivider(leadingInset = 50.dp)
+                DdListRow(
+                    icon = DdIcons.Download,
+                    title = stringResource(R.string.persona_pack_import_title),
+                    subtitle = stringResource(R.string.persona_pack_import_summary),
+                    onClick = onImportPersonaPack,
+                    showChevron = true,
+                    modifier = Modifier.testTag("bot_settings_persona_import"),
                 )
             }
             Spacer(Modifier.height(20.dp))

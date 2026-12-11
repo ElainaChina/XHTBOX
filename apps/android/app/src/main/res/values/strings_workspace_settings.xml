@@ -37,4 +37,6 @@
     <string name="persona_pack_export_title">导出人格包</string>
     <string name="persona_pack_export_summary">生成 persona/v1 压缩包并分享（不含密钥与工作学习域数据）</string>
     <string name="persona_pack_export_failed">人格包导出失败，请重试</string>
+    <string name="persona_pack_import_title">导入人格包</string>
+    <string name="persona_pack_import_summary">从 persona/v1 压缩包新建 Bot 或并入当前 Bot（含记忆、关系、成长特质）</string>
 </resources>

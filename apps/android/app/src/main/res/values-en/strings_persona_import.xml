@@ -1,0 +1,38 @@
+<resources>
+    <string name="persona_import_title">Import persona pack</string>
+    <string name="persona_import_back">Back</string>
+    <string name="persona_import_pick_summary">Pick a persona/v1 archive. Structure is validated first; any failure rejects the whole pack and reports the first error.</string>
+    <string name="persona_import_pick_action">Choose persona pack</string>
+    <string name="persona_import_validating">Validating…</string>
+    <string name="persona_import_rejected">Persona pack failed validation</string>
+
+    <string name="persona_import_target_section">Target</string>
+    <string name="persona_import_target_existing">Merge into current Bot: %1$s</string>
+    <string name="persona_import_target_new">Create a new Bot</string>
+    <string name="persona_import_new_name">New Bot name: %1$s</string>
+
+    <string name="persona_import_fields_section">Field confirmation</string>
+    <string name="persona_import_field_name">Overwrite Bot name</string>
+    <string name="persona_import_field_personality">Overwrite personality / intro</string>
+    <string name="persona_import_field_model">Apply default model suggestion</string>
+    <string name="persona_import_field_capabilities">Merge capability switches and skills</string>
+    <string name="persona_import_field_memories">Import memories (events)</string>
+    <string name="persona_import_field_relations">Import relations</string>
+    <string name="persona_import_field_growth">Import growth traits</string>
+
+    <string name="persona_import_summary_persona">Identity: %1$s</string>
+    <string name="persona_import_summary_section">Pack contents</string>
+    <string name="persona_import_summary_counts">memories %1$d · relations %2$d · skills %3$d</string>
+    <string name="persona_import_snapshot_note">A snapshot of the current Bot is exported before merging; if it fails, the import stops.</string>
+    <string name="persona_import_start">Start import</string>
+    <string name="persona_import_running">Importing…</string>
+    <string name="persona_import_failed">Import failed: %1$s</string>
+
+    <string name="persona_import_report_title">Import report</string>
+    <string name="persona_import_report_imported">Imported</string>
+    <string name="persona_import_report_skipped">Skipped</string>
+    <string name="persona_import_report_degraded">Degraded</string>
+    <string name="persona_import_report_empty">None</string>
+    <string name="persona_import_notes">Notes</string>
+    <string name="persona_import_done">Done</string>
+</resources>

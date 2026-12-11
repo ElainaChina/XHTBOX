@@ -130,6 +130,16 @@ object LogCatalog {
             "XHT-BOT-0102",
             Entry("XHT-BOT-0102", "人格包分享失败", "系统分享组件不可用或导出文件被清理", "重新导出并分享", true),
         )
+        put(
+            "XHT-BOT-0103",
+            Entry(
+                "XHT-BOT-0103",
+                "人格包导入失败",
+                "包结构校验不通过、写入前快照失败，或记忆写入异常",
+                "按报告中的第一处错误处理后重试",
+                true,
+            ),
+        )
         // ── USE 使用埋点（M3，仅本地留存，零上报） ─────────────────
         put("XHT-USE-0101", Entry("XHT-USE-0101", "发送聊天消息", "—", "—", false))
         put("XHT-USE-0201", Entry("XHT-USE-0201", "打开模型管理", "—", "—", false))
@@ -159,6 +169,7 @@ object LogCatalog {
         put("XHT-USE-0403", Entry("XHT-USE-0403", "本地 OpenAI 服务收到请求", "—", "—", false))
         put("XHT-USE-0501", Entry("XHT-USE-0501", "导出运维日志包", "—", "—", false))
         put("XHT-USE-0601", Entry("XHT-USE-0601", "导出人格包", "—", "—", false))
+        put("XHT-USE-0602", Entry("XHT-USE-0602", "导入人格包", "—", "—", false))
     }
 
     /** 查询条目；未收录的 code 返回兜底条目（不丢信息，UI 可渲染）。 */

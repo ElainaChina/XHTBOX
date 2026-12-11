@@ -37,4 +37,6 @@
     <string name="persona_pack_export_title">Export persona pack</string>
     <string name="persona_pack_export_summary">Create a persona/v1 archive and share it (no keys, no work data)</string>
     <string name="persona_pack_export_failed">Persona pack export failed. Try again.</string>
+    <string name="persona_pack_import_title">Import persona pack</string>
+    <string name="persona_pack_import_summary">Create a Bot from a persona/v1 archive or merge into this Bot (memories, relations, growth traits)</string>
 </resources>

@@ -37,6 +37,7 @@ object Telemetry {
 
         LOG_EXPORT("XHT-USE-0501", LogEvent.Module.SYS, "导出运维日志包"),
         PERSONA_PACK_EXPORT("XHT-USE-0601", LogEvent.Module.BOT, "导出人格包"),
+        PERSONA_PACK_IMPORT("XHT-USE-0602", LogEvent.Module.BOT, "导入人格包"),
         ;
 
         val known: Boolean get() = LogCatalog.isKnown(code)

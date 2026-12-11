@@ -1,0 +1,38 @@
+<resources>
+    <string name="persona_import_title">导入人格包</string>
+    <string name="persona_import_back">返回</string>
+    <string name="persona_import_pick_summary">选择 persona/v1 格式的压缩包。导入前先做结构校验，校验不通过会直接拒收并报出第一处错误。</string>
+    <string name="persona_import_pick_action">选择人格包文件</string>
+    <string name="persona_import_validating">正在校验…</string>
+    <string name="persona_import_rejected">人格包未通过校验</string>
+
+    <string name="persona_import_target_section">导入目标</string>
+    <string name="persona_import_target_existing">并入当前 Bot：%1$s</string>
+    <string name="persona_import_target_new">新建 Bot</string>
+    <string name="persona_import_new_name">新 Bot 名称：%1$s</string>
+
+    <string name="persona_import_fields_section">字段级确认</string>
+    <string name="persona_import_field_name">覆盖 Bot 名称</string>
+    <string name="persona_import_field_personality">覆盖性格 / 简介</string>
+    <string name="persona_import_field_model">写入默认模型建议</string>
+    <string name="persona_import_field_capabilities">合并能力开关与技能</string>
+    <string name="persona_import_field_memories">导入记忆（事件）</string>
+    <string name="persona_import_field_relations">导入关系</string>
+    <string name="persona_import_field_growth">导入成长特质</string>
+
+    <string name="persona_import_summary_persona">身份：%1$s</string>
+    <string name="persona_import_summary_section">包内容</string>
+    <string name="persona_import_summary_counts">记忆 %1$d · 关系 %2$d · 技能 %3$d</string>
+    <string name="persona_import_snapshot_note">并入现有 Bot 前会自动导出当前快照，失败则中止导入。</string>
+    <string name="persona_import_start">开始导入</string>
+    <string name="persona_import_running">正在导入…</string>
+    <string name="persona_import_failed">导入失败：%1$s</string>
+
+    <string name="persona_import_report_title">导入报告</string>
+    <string name="persona_import_report_imported">成功</string>
+    <string name="persona_import_report_skipped">跳过</string>
+    <string name="persona_import_report_degraded">降级</string>
+    <string name="persona_import_report_empty">无</string>
+    <string name="persona_import_notes">说明</string>
+    <string name="persona_import_done">完成</string>
+</resources>

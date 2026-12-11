@@ -21,6 +21,8 @@ import io.github.sadami3066.sora.data.log.AppLog
 import io.github.sadami3066.sora.data.log.LogEvent
 import io.github.sadami3066.sora.data.log.Telemetry
 import io.github.sadami3066.sora.data.persona.PersonaPackExporter
+import io.github.sadami3066.sora.data.persona.PersonaPackImportCoordinator
+import io.github.sadami3066.sora.data.persona.PersonaPackImportException
 import io.github.sadami3066.sora.data.relay.RemoteCallCodes
 import io.github.sadami3066.sora.design.soraColors
 import io.github.sadami3066.sora.remote.RemoteAdminResult
@@ -38,6 +40,7 @@ import io.github.sadami3066.sora.ui.navigation.AppNavigator
 import io.github.sadami3066.sora.ui.sessions.ArchivedSessionsScreen
 import io.github.sadami3066.sora.ui.sessions.SessionSearchScreen
 import io.github.sadami3066.sora.ui.timers.TimerScreen
+import io.github.sadami3066.sora.ui.workspaces.PersonaImportScreen
 import io.github.sadami3066.sora.ui.workspaces.RemoteBotSettingsScreen
 import io.github.sadami3066.sora.ui.workspaces.WorkspaceSettingsScreen
 import java.io.File
@@ -339,6 +342,90 @@ internal fun WorkspaceSettingsRoute(
             onUpdateProfile(workspaceId, workspace.avatar, intro.trim().takeIf { it.isNotEmpty() })
         },
         onExportPersonaPack = { exportPersonaPack() },
+        onImportPersonaPack = { navigator.push(AppDestination.PersonaImport(workspace.id)) },
+        onBack = onBack,
+    )
+}
+
+/**
+ * M2 人格包导入向导路由：构造协调器（校验 → 快照 → 写入），UI 只负责选择与展示。
+ * 远程 Bot 不支持导入（与导出入口一致），直接退回。
+ */
+@Composable
+internal fun PersonaImportRoute(
+    dependencies: AppDependencies,
+    navigator: AppNavigator,
+    workspaces: List<RuntimeWorkspace>,
+    workspaceId: String,
+    onBack: () -> Unit,
+) {
+    val workspace = workspaces.firstOrNull { it.id == workspaceId }
+    if (workspace == null || workspace.remote != null) {
+        LaunchedEffect(workspaceId) { navigator.pop() }
+        return
+    }
+    val context = LocalContext.current
+    val coordinator = remember(dependencies, workspace.id) {
+        PersonaPackImportCoordinator(
+            memory = dependencies.memory,
+            workspaceToolPolicies = dependencies.workspaceToolPolicies,
+            skillRepository = dependencies.skillRepository,
+            pluginManager = dependencies.pluginManager,
+            mcpConfigStore = dependencies.mcpConfigStore,
+            memoryPreferences = dependencies.memoryPreferences,
+            workspaces = dependencies.host,
+            snapshotExporter = PersonaPackExporter(
+                memory = dependencies.memory,
+                workspaceToolPolicies = dependencies.workspaceToolPolicies,
+                skillRepository = dependencies.skillRepository,
+                pluginManager = dependencies.pluginManager,
+                mcpConfigStore = dependencies.mcpConfigStore,
+            ),
+        )
+    }
+
+    PersonaImportScreen(
+        workspace = workspace,
+        onPreview = { uri ->
+            withContext(Dispatchers.IO) {
+                val inbound = File(File(context.cacheDir, "persona-import"), "incoming-$workspaceId.zip")
+                inbound.parentFile?.mkdirs()
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        inbound.outputStream().use { output -> input.copyTo(output) }
+                    } ?: throw PersonaPackImportException("file_unreadable", "无法打开所选文件")
+                }.getOrThrow()
+                coordinator.preview(inbound)
+            }
+        },
+        onApply = { pack, target, selections ->
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    coordinator.apply(pack, target, selections, context.cacheDir)
+                }
+            }.onSuccess { imported ->
+                Telemetry.track(
+                    Telemetry.Event.PERSONA_PACK_IMPORT,
+                    mapOf(
+                        "Bot" to imported.workspaceName,
+                        "记忆" to imported.report.importedEventCount.toString(),
+                        "关系" to imported.report.importedRelationCount.toString(),
+                    ),
+                )
+            }.onFailure { error ->
+                AppLog.error(
+                    LogEvent.Module.BOT,
+                    "XHT-BOT-0103",
+                    "人格包导入失败",
+                    mapOf(
+                        "Bot" to workspace.name,
+                        "异常" to "${error.javaClass.simpleName}: ${error.message}",
+                    ),
+                    throwable = error,
+                )
+            }.getOrThrow()
+        },
+        onFinish = { onBack() },
         onBack = onBack,
     )
 }

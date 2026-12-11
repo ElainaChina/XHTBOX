@@ -203,6 +203,11 @@ sealed interface AppDestination {
         override val depth: Int = 1
     }
 
+    data class PersonaImport(val workspaceId: String) : AppDestination {
+        override val routeKey: String = "workspaces/$workspaceId/persona-import"
+        override val depth: Int = 2
+    }
+
     data object SuperTeam : AppDestination {
         override val routeKey: String = "super/team"
         override val depth: Int = 1
@@ -223,6 +228,7 @@ sealed interface AppDestination {
         private const val PLUGIN_DETAIL_PREFIX = "plugins/"
         private const val WORKSPACE_SETTINGS_PREFIX = "workspaces/"
         private const val WORKSPACE_SETTINGS_SUFFIX = "/settings"
+        private const val WORKSPACE_PERSONA_IMPORT_SUFFIX = "/persona-import"
         private const val PLUGIN_PAGE_MARKER = "/page/"
         private const val PLUGIN_ARGUMENTS_QUERY = "?args="
 
@@ -327,6 +333,13 @@ sealed interface AppDestination {
 
             routeKey.startsWith(PROVIDER_DETAIL_PREFIX) ->
                 ProviderDetail(routeKey.removePrefix(PROVIDER_DETAIL_PREFIX))
+
+            routeKey.startsWith(WORKSPACE_SETTINGS_PREFIX) && routeKey.endsWith(WORKSPACE_PERSONA_IMPORT_SUFFIX) -> {
+                val id = routeKey
+                    .removePrefix(WORKSPACE_SETTINGS_PREFIX)
+                    .removeSuffix(WORKSPACE_PERSONA_IMPORT_SUFFIX)
+                PersonaImport(id).takeIf { id.isNotBlank() && !id.contains('/') }
+            }
 
             routeKey.startsWith(WORKSPACE_SETTINGS_PREFIX) && routeKey.endsWith(WORKSPACE_SETTINGS_SUFFIX) -> {
                 val id = routeKey
