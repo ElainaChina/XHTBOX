@@ -1035,7 +1035,7 @@ internal fun AppShell(
 
     fun openProviders() {
         drawerOpen = false
-        navigator.push(AppDestination.Providers)
+        navigator.push(AppDestination.ModelSettings())
     }
 
     fun back() {

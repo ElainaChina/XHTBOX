@@ -36,6 +36,7 @@
     <string name="settings_privacy_agreement">隐私与用户协议</string>
 
     <string name="settings_provider">服务商</string>
+    <string name="settings_model_settings">模型设置</string>
     <string name="settings_access">系统访问</string>
     <string name="settings_android">系统入口与浮层</string>
     <string name="settings_theme">主题</string>

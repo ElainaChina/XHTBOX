@@ -104,6 +104,15 @@ sealed interface AppDestination {
         override val depth: Int = 2
     }
 
+    /** 模型设置：服务商 / 本地模型两个 tab，[tab] 为 "local" 时默认打开本地模型。 */
+    data class ModelSettings(val tab: String? = null) : AppDestination {
+        override val routeKey: String = buildString {
+            append("settings/models")
+            tab?.takeIf { it.isNotBlank() }?.let { append("?tab=").append(it) }
+        }
+        override val depth: Int = 2
+    }
+
     data object WebSearch : AppDestination {
         override val routeKey: String = "settings/web-search"
         override val depth: Int = 3
@@ -251,6 +260,9 @@ sealed interface AppDestination {
             routeKey == SuperSettings.routeKey -> SuperSettings
             routeKey == MemorySettings.routeKey -> MemorySettings
             routeKey == LocalModels.routeKey -> LocalModels
+            routeKey == "settings/models" -> ModelSettings()
+            routeKey.startsWith("settings/models?tab=") ->
+                ModelSettings(routeKey.substringAfter("settings/models?tab=").takeIf { it.isNotBlank() })
             routeKey == WebSearch.routeKey -> WebSearch
             routeKey == Update.routeKey -> Update
             routeKey == Search.routeKey -> Search

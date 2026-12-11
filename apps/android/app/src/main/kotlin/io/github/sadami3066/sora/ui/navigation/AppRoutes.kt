@@ -39,8 +39,10 @@ import io.github.sadami3066.sora.ui.navigation.routes.SoftwareUpdateRoute
 import io.github.sadami3066.sora.ui.navigation.routes.SystemAccessRoute
 import io.github.sadami3066.sora.ui.navigation.routes.TimersRoute
 import io.github.sadami3066.sora.ui.navigation.routes.MemoryRoute
+import io.github.sadami3066.sora.ui.navigation.routes.ModelSettingsRoute
 import io.github.sadami3066.sora.ui.navigation.routes.WorkspaceSettingsRoute
 import io.github.sadami3066.sora.ui.settings.AgreementScreen
+import io.github.sadami3066.sora.ui.settings.ModelSettingsTab
 import io.github.sadami3066.sora.ui.skills.SkillsScreen
 import io.github.sadami3066.sora.ui.superagent.SuperTeamScreen
 import io.github.sadami3066.sora.ui.superagent.WorkerChatViewModel
@@ -142,6 +144,14 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
 
 
         AppDestination.LocalModels -> LocalModelScreen(onBack = onBack)
+
+        is AppDestination.ModelSettings -> ModelSettingsRoute(
+            dependencies = dependencies,
+            navigator = host.navigator,
+            configuredProviderIds = host.ui.configuredProviderIds,
+            initialTab = if (destination.tab == "local") ModelSettingsTab.LOCAL else ModelSettingsTab.PROVIDERS,
+            onBack = onBack,
+        )
 
         AppDestination.WebSearch -> WebSearchRoute(dependencies, onBack)
 
@@ -301,7 +311,7 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
                 chatFontScale = host.ui.chatFontScale,
                 voiceLanguage = host.ui.voiceLanguage,
                 onBack = onBack,
-                onManageProviders = { host.navigator.push(AppDestination.Providers) },
+                onManageProviders = { host.navigator.push(AppDestination.ModelSettings()) },
                 onOpenPluginPage = { pluginId, pageId ->
                     host.navigator.push(AppDestination.PluginPage(pluginId, pageId))
                 },

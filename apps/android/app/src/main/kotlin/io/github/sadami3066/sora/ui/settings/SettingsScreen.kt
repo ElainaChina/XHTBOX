@@ -99,13 +99,12 @@ fun SettingsScreen(
     onOpenTheme: () -> Unit,
     onOpenChatSettings: () -> Unit,
     onOpenScan: () -> Unit = {},
-    onOpenProviders: () -> Unit,
+    onOpenModelSettings: () -> Unit,
     onOpenAccess: () -> Unit = {},
     accessLabel: String? = null,
     onOpenAgentSettings: () -> Unit = {},
     onOpenSuperSettings: () -> Unit = {},
     onOpenMemorySettings: () -> Unit = {},
-    onOpenLocalModels: () -> Unit = {},
     onOpenAndroidSettings: () -> Unit = {},
     onOpenPersonalization: () -> Unit,
     onOpenFonts: () -> Unit,
@@ -177,11 +176,11 @@ fun SettingsScreen(
             DdGroupCard {
                 DdListRow(
                     icon = DdIcons.Cloud,
-                    title = stringResource(R.string.settings_provider),
+                    title = stringResource(R.string.settings_model_settings),
                     value = providerLabel,
-                    onClick = onOpenProviders,
+                    onClick = onOpenModelSettings,
                     showChevron = true,
-                    modifier = Modifier.testTag("settings_provider"),
+                    modifier = Modifier.testTag("settings_model_settings"),
                 )
                 DdRowDivider(leadingInset = SettingsDividerInset)
                 DdListRow(
@@ -214,14 +213,6 @@ fun SettingsScreen(
                     onClick = onOpenMemorySettings,
                     showChevron = true,
                     modifier = Modifier.testTag("settings_memory"),
-                )
-                DdRowDivider(leadingInset = SettingsDividerInset)
-                DdListRow(
-                    icon = DdIcons.Database,
-                    title = stringResource(R.string.settings_local_model),
-                    onClick = onOpenLocalModels,
-                    showChevron = true,
-                    modifier = Modifier.testTag("settings_local_model"),
                 )
             }
 

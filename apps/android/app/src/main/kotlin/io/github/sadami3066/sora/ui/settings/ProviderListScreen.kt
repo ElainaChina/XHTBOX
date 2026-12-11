@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -62,6 +63,7 @@ fun ProviderListScreen(
     defaultModel: ModelConfig = ModelConfig(),
     modelsByProvider: Map<String, List<ModelOption>> = emptyMap(),
     onSelectDefaultModel: (String, String) -> Unit = { _, _ -> },
+    embedded: Boolean = false,
 ) {
     val colors = soraColors()
     var query by rememberSaveable { mutableStateOf("") }
@@ -97,20 +99,10 @@ fun ProviderListScreen(
         filtered.size,
     )
 
-    DdPageScaffold(
-        topBar = {
-            DdIconButton(
-                icon = DdIcons.ArrowLeft,
-                onClick = onBack,
-                contentDescription = stringResource(R.string.settings_back),
-                tint = colors.ink,
-                iconSize = 21.dp,
-            )
-        },
-        modifier = modifier,
-    ) {
+    @Composable
+    fun Body(bodyModifier: Modifier) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = bodyModifier,
             contentPadding = PaddingValues(
                 start = DdSpacing.ScreenHorizontal,
                 end = DdSpacing.ScreenHorizontal,
@@ -275,6 +267,25 @@ fun ProviderListScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (embedded) {
+        Body(Modifier.fillMaxSize())
+    } else {
+        DdPageScaffold(
+            topBar = {
+                DdIconButton(
+                    icon = DdIcons.ArrowLeft,
+                    onClick = onBack,
+                    contentDescription = stringResource(R.string.settings_back),
+                    tint = colors.ink,
+                    iconSize = 21.dp,
+                )
+            },
+            modifier = modifier,
+        ) {
+            Body(Modifier.weight(1f).fillMaxWidth())
         }
     }
 

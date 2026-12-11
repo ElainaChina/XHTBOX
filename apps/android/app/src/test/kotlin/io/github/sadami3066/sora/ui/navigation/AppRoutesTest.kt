@@ -23,6 +23,7 @@ class AppRoutesTest {
         AppDestination.AgentSettings,
         AppDestination.MemorySettings,
         AppDestination.LocalModels,
+        AppDestination.ModelSettings(),
         AppDestination.WebSearch,
         AppDestination.Search,
         AppDestination.Skills,
@@ -41,7 +42,7 @@ class AppRoutesTest {
 
     @Test
     fun allRoutesRoundTripThroughRouteKey() {
-        assertEquals(25, allDestinations.size)
+        assertEquals(26, allDestinations.size)
         allDestinations.forEach { assertEquals(it, AppDestination.fromRouteKey(it.routeKey)) }
     }
 
@@ -90,6 +91,16 @@ class AppRoutesTest {
         assertNull(routeSpec("bogus/route"))
         assertTrue(deepLinkStack("bogus/route").isEmpty())
         assertNotNull(routeSpec(AppDestination.Chat.routeKey))
+    }
+
+    @Test
+    fun modelSettingsRouteOpensLocalTabWhenRequested() {
+        assertEquals("settings/models", AppDestination.ModelSettings().routeKey)
+        assertEquals(AppDestination.ModelSettings(), AppDestination.fromRouteKey("settings/models"))
+        assertEquals(
+            AppDestination.ModelSettings("local"),
+            AppDestination.fromRouteKey("settings/models?tab=local"),
+        )
     }
 
     @Test

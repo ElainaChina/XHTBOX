@@ -488,7 +488,7 @@ class AssistantOverlayActivity : ComponentActivity() {
     private fun openProvidersSettings() {
         startActivity(
             Intent(this, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_OPEN_ROUTE, AppDestination.Providers.routeKey),
+                .putExtra(MainActivity.EXTRA_OPEN_ROUTE, AppDestination.ModelSettings().routeKey),
         )
         finish()
     }

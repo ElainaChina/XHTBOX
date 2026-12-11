@@ -33,6 +33,7 @@
     <string name="settings_notifications_off">Off</string>
     <string name="settings_privacy_agreement">Privacy &amp; Terms</string>
     <string name="settings_provider">Provider</string>
+    <string name="settings_model_settings">Model settings</string>
     <string name="settings_access">System access</string>
     <string name="settings_android">System entry &amp; overlay</string>
     <string name="settings_theme">Theme</string>
