@@ -20,6 +20,7 @@ import io.github.sadami3066.sora.data.BotAvatarStore
 import io.github.sadami3066.sora.data.log.AppLog
 import io.github.sadami3066.sora.data.log.LogEvent
 import io.github.sadami3066.sora.data.log.Telemetry
+import io.github.sadami3066.sora.data.live2d.Live2DModelStore
 import io.github.sadami3066.sora.data.persona.BotStateStore
 import io.github.sadami3066.sora.data.persona.PersonaPackExporter
 import io.github.sadami3066.sora.data.persona.PersonaPackImportCoordinator
@@ -42,6 +43,7 @@ import io.github.sadami3066.sora.ui.sessions.ArchivedSessionsScreen
 import io.github.sadami3066.sora.ui.sessions.SessionSearchScreen
 import io.github.sadami3066.sora.ui.timers.TimerScreen
 import io.github.sadami3066.sora.ui.workspaces.PersonaImportScreen
+import io.github.sadami3066.sora.ui.workspaces.Live2DModelScreen
 import io.github.sadami3066.sora.ui.workspaces.RemoteBotSettingsScreen
 import io.github.sadami3066.sora.ui.workspaces.WorkspaceSettingsScreen
 import java.io.File
@@ -347,6 +349,28 @@ internal fun WorkspaceSettingsRoute(
         },
         onExportPersonaPack = { exportPersonaPack() },
         onImportPersonaPack = { navigator.push(AppDestination.PersonaImport(workspace.id)) },
+        onOpenLive2D = { navigator.push(AppDestination.Live2DModel(workspace.id)) },
+        onBack = onBack,
+    )
+}
+
+/** M4 Live2D 立绘页：资产通道与渲染都在应用私有目录，路由只注入 store。 */
+@Composable
+internal fun Live2DModelRoute(
+    workspaces: List<RuntimeWorkspace>,
+    workspaceId: String,
+    onBack: () -> Unit,
+) {
+    val workspace = workspaces.firstOrNull { it.id == workspaceId }
+    if (workspace == null || workspace.remote != null) {
+        LaunchedEffect(workspaceId) { onBack() }
+        return
+    }
+    val context = LocalContext.current
+    val store = remember(context) { Live2DModelStore(File(context.filesDir, Live2DModelStore.DIR)) }
+    Live2DModelScreen(
+        workspace = workspace,
+        store = store,
         onBack = onBack,
     )
 }

@@ -92,6 +92,7 @@ fun WorkspaceSettingsScreen(
     onUpdateDefaultModel: (ModelConfig?) -> Unit = {},
     onExportPersonaPack: () -> Unit = {},
     onImportPersonaPack: () -> Unit = {},
+    onOpenLive2D: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -264,6 +265,14 @@ fun WorkspaceSettingsScreen(
                     onClick = onImportPersonaPack,
                     showChevron = true,
                     modifier = Modifier.testTag("bot_settings_persona_import"),
+                )
+                DdRowDivider(leadingInset = 50.dp)
+                DdListRow(
+                    icon = DdIcons.Image,
+                    title = stringResource(R.string.live2d_title),
+                    onClick = onOpenLive2D,
+                    showChevron = true,
+                    modifier = Modifier.testTag("bot_settings_live2d"),
                 )
             }
             Spacer(Modifier.height(20.dp))

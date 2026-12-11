@@ -179,7 +179,7 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 | F4-07 | 连接器层收录：7 条远程连接模板（依赖 F4-03 / F4-04，清单见 1.10.2） | 未开发 |
 | F4-08 | CI 工作流减负：快通道产物复用 + 无效输入清理 + setup-java v5（见 10.8） | 未开发 |
 | F4-09 | 本地模型思考标签处理：过滤已完成（未验证）（v0.2.4 / 205）；折叠展示与 stop 序列未开发 | 部分开发 |
-| F5-01 | Live2D 立绘显示（v1 内置：WebView + pixi-live2d-display 改造构建，复用 jingban web 渲染层与 petbox 演出层；Core / 模型经资产下载不入 Git；见 1.11 M4 / 1.11.5） | 未开发 |
+| F5-01 | Live2D 立绘显示（v1 内置：WebView + pixi-live2d-display 改造构建，复用 jingban web 渲染层与 petbox 演出层；Core / 模型经资产下载不入 Git；见 1.11 M4 / 1.11.5） | 已完成（未验证）（v0.3.2 / 212，渲染库与模型经 zip 资产通道入私有目录） |
 | F5-02 | 人格包导入导出（persona/v1 适配层：M1 导出 / M2 导入 / M3 成长心情，见 1.11） | M1 / M2 / M3 已完成（未验证） |
 | F5-03 | TTS 引擎路由与音色档案（a. 引擎路由 + 系统 TTS 保底 + 音色复刻档案；b. 情感朗读管线；见 1.12） | 未开发 |
 | F5-04 | 语音对话增强（终稿自动发送 + 连续对话模式 + 主聊天 autoSpeak 核实；见 1.12 M7） | 未开发 |
@@ -329,7 +329,7 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 3. diary 导出由当日 events 聚合渲染（不依赖尚不存在的「每日 AI 摘要」能力）；
 4. 验收：traits / mood 在对话上下文生效；导出包含 state 演化。
 
-**M4 Live2D 立绘（v0.3.2 / 212，因 1.12 语音里程碑插入顺延）**：
+**M4 Live2D 立绘（v0.3.2 / 212，已完成（未验证）：资产通道 + WebView 渲染 + 双通道 JS 桥 + 挂载 UI，待真机验收）**：
 
 1. 资产通道：模型（`.model3.json` 等）与 `live2dcubismcore.js` 经人格包 assets / 市场条目下载至应用私有目录，不入 Git 仓库；
 2. WebView 渲染：胶水页自写入 assets（选型：pixi.js 6.5.10 + pixi-live2d-display 0.4.0）；避坑：0.4.0 官方构建存在模型鼻梁黑方块缺陷，改用 AIRI 官方 patch（公开可审计，MIT，见 1.11.5 参照一）为主，petbox 改造构建降为兜底，先行真机验证；

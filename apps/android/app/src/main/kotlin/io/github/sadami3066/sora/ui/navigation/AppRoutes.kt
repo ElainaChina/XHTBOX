@@ -41,6 +41,7 @@ import io.github.sadami3066.sora.ui.navigation.routes.TimersRoute
 import io.github.sadami3066.sora.ui.navigation.routes.MemoryRoute
 import io.github.sadami3066.sora.ui.navigation.routes.ModelSettingsRoute
 import io.github.sadami3066.sora.ui.navigation.routes.PersonaImportRoute
+import io.github.sadami3066.sora.ui.navigation.routes.Live2DModelRoute
 import io.github.sadami3066.sora.ui.navigation.routes.WorkspaceSettingsRoute
 import io.github.sadami3066.sora.ui.settings.AgreementScreen
 import io.github.sadami3066.sora.ui.settings.ModelSettingsTab
@@ -260,6 +261,12 @@ internal fun AppRouteContent(destination: AppDestination, host: AppRouteHost) {
         is AppDestination.PersonaImport -> PersonaImportRoute(
             dependencies = dependencies,
             navigator = host.navigator,
+            workspaces = host.chat.workspaces,
+            workspaceId = destination.workspaceId,
+            onBack = onBack,
+        )
+
+        is AppDestination.Live2DModel -> Live2DModelRoute(
             workspaces = host.chat.workspaces,
             workspaceId = destination.workspaceId,
             onBack = onBack,

@@ -1,0 +1,20 @@
+<resources>
+    <string name="live2d_title">Live2D 立绘</string>
+    <string name="live2d_back">返回</string>
+    <string name="live2d_preview_missing">安装渲染库并挂载模型后显示预览</string>
+    <string name="live2d_vendor_section">渲染库</string>
+    <string name="live2d_vendor_title">渲染库文件</string>
+    <string name="live2d_vendor_ready">已安装</string>
+    <string name="live2d_vendor_missing">缺少：%1$s</string>
+    <string name="live2d_vendor_hint">渲染库（pixi.js / pixi-live2d-display / Cubism Core）只存应用私有目录，仓库与安装包不含二进制。请导入单个 zip，内含上述文件。</string>
+    <string name="live2d_model_section">模型</string>
+    <string name="live2d_model_import">导入模型 zip</string>
+    <string name="live2d_model_empty">尚未导入模型</string>
+    <string name="live2d_model_mounted">已挂载</string>
+    <string name="live2d_model_not_mounted">未挂载，点击挂载</string>
+    <string name="live2d_model_delete">删除模型</string>
+    <string name="live2d_mouth_section">口型档位</string>
+    <string name="live2d_mouth_rms">保底档（RMS 包络）</string>
+    <string name="live2d_mouth_vowel">增强档（音素级 AEIOU）</string>
+    <string name="live2d_mouth_hint">增强档需 M5 音频流提供音素权重；无音素数据时自动回落保底档。</string>
+</resources>

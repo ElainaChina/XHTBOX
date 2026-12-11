@@ -1,0 +1,20 @@
+<resources>
+    <string name="live2d_title">Live2D avatar</string>
+    <string name="live2d_back">Back</string>
+    <string name="live2d_preview_missing">Preview appears after the runtime libraries are installed and a model is mounted</string>
+    <string name="live2d_vendor_section">Runtime libraries</string>
+    <string name="live2d_vendor_title">Runtime files</string>
+    <string name="live2d_vendor_ready">Installed</string>
+    <string name="live2d_vendor_missing">Missing: %1$s</string>
+    <string name="live2d_vendor_hint">Runtime libraries (pixi.js / pixi-live2d-display / Cubism Core) live only in app-private storage; the repo and the APK contain no binaries. Import one zip containing those files.</string>
+    <string name="live2d_model_section">Models</string>
+    <string name="live2d_model_import">Import model zip</string>
+    <string name="live2d_model_empty">No model imported yet</string>
+    <string name="live2d_model_mounted">Mounted</string>
+    <string name="live2d_model_not_mounted">Not mounted, tap to mount</string>
+    <string name="live2d_model_delete">Delete model</string>
+    <string name="live2d_mouth_section">Mouth sync tier</string>
+    <string name="live2d_mouth_rms">Fallback (RMS envelope)</string>
+    <string name="live2d_mouth_vowel">Enhanced (phoneme AEIOU)</string>
+    <string name="live2d_mouth_hint">The enhanced tier needs phoneme weights from the M5 audio stream; without them it falls back to RMS automatically.</string>
+</resources>

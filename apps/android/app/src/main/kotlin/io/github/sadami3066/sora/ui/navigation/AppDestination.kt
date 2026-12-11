@@ -208,6 +208,11 @@ sealed interface AppDestination {
         override val depth: Int = 2
     }
 
+    data class Live2DModel(val workspaceId: String) : AppDestination {
+        override val routeKey: String = "workspaces/$workspaceId/live2d"
+        override val depth: Int = 2
+    }
+
     data object SuperTeam : AppDestination {
         override val routeKey: String = "super/team"
         override val depth: Int = 1
@@ -229,6 +234,7 @@ sealed interface AppDestination {
         private const val WORKSPACE_SETTINGS_PREFIX = "workspaces/"
         private const val WORKSPACE_SETTINGS_SUFFIX = "/settings"
         private const val WORKSPACE_PERSONA_IMPORT_SUFFIX = "/persona-import"
+        private const val WORKSPACE_LIVE2D_SUFFIX = "/live2d"
         private const val PLUGIN_PAGE_MARKER = "/page/"
         private const val PLUGIN_ARGUMENTS_QUERY = "?args="
 
@@ -339,6 +345,13 @@ sealed interface AppDestination {
                     .removePrefix(WORKSPACE_SETTINGS_PREFIX)
                     .removeSuffix(WORKSPACE_PERSONA_IMPORT_SUFFIX)
                 PersonaImport(id).takeIf { id.isNotBlank() && !id.contains('/') }
+            }
+
+            routeKey.startsWith(WORKSPACE_SETTINGS_PREFIX) && routeKey.endsWith(WORKSPACE_LIVE2D_SUFFIX) -> {
+                val id = routeKey
+                    .removePrefix(WORKSPACE_SETTINGS_PREFIX)
+                    .removeSuffix(WORKSPACE_LIVE2D_SUFFIX)
+                Live2DModel(id).takeIf { id.isNotBlank() && !id.contains('/') }
             }
 
             routeKey.startsWith(WORKSPACE_SETTINGS_PREFIX) && routeKey.endsWith(WORKSPACE_SETTINGS_SUFFIX) -> {
