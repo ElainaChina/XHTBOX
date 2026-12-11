@@ -221,6 +221,7 @@ class OpenAiCompatServer(
 
     private fun completeOnce(output: OutputStream, request: ChatCompletionRequest, model: String) {
         val text = StringBuilder()
+        val think = ThinkFilter()
         var cancelled = false
         runBlocking {
             engine.generate(
@@ -233,12 +234,13 @@ class OpenAiCompatServer(
                 ),
             ).collect { chunk ->
                 when (chunk) {
-                    is GenerationChunk.Token -> text.append(chunk.text)
+                    is GenerationChunk.Token -> text.append(think.push(chunk.text))
                     GenerationChunk.Cancelled -> cancelled = true
                     GenerationChunk.Done -> Unit
                 }
             }
         }
+        text.append(think.flush())
         val created = System.currentTimeMillis() / 1000
         val body = buildJsonObject {
             put("id", "chatcmpl-${System.currentTimeMillis()}")
@@ -311,6 +313,7 @@ class OpenAiCompatServer(
             output.flush()
         }
         emit("""{"role":"assistant"}""", null)
+        val think = ThinkFilter()
         var cancelled = false
         runBlocking {
             engine.generate(
@@ -324,7 +327,7 @@ class OpenAiCompatServer(
             ).collect { chunk ->
                 when (chunk) {
                     is GenerationChunk.Token -> emit(
-                        buildJsonObject { put("content", chunk.text) }.toString(),
+                        buildJsonObject { put("content", think.push(chunk.text)) }.toString(),
                         null,
                     )
                     GenerationChunk.Cancelled -> cancelled = true
@@ -332,6 +335,8 @@ class OpenAiCompatServer(
                 }
             }
         }
+        val held = think.flush()
+        if (held.isNotEmpty()) emit(buildJsonObject { put("content", held) }.toString(), null)
         emit("{}", if (cancelled) "cancelled" else "stop")
         output.write("data: [DONE]\n\n".toByteArray(StandardCharsets.UTF_8))
         output.flush()
@@ -385,7 +390,57 @@ class OpenAiCompatServer(
         else -> "Internal Server Error"
     }
 
-    private class HttpRequest(
+/**
+ * F4-09（过滤部分）：剥离思考模型的 `<think>…</think>` 片段，跨 chunk 保留未闭合标签的
+ * 前缀尾巴；流结束仍未闭合视为思考内容整体丢弃。折叠展示属后续 UI 工作。
+ */
+internal class ThinkFilter {
+    private var inThink = false
+    private val held = StringBuilder()
+
+    fun push(text: String): String {
+        if (text.isEmpty()) return ""
+        held.append(text)
+        val out = StringBuilder()
+        while (true) {
+            if (inThink) {
+                val end = held.indexOf("</think>")
+                if (end < 0) {
+                    held.setLength(0)
+                    return out.toString()
+                }
+                held.delete(0, end + "</think>".length)
+                inThink = false
+                continue
+            }
+            val start = held.indexOf("<think>")
+            if (start < 0) {
+                val keep = partialTail(held, "<think>")
+                out.append(held, 0, held.length - keep)
+                held.delete(0, held.length - keep)
+                return out.toString()
+            }
+            out.append(held, 0, start)
+            held.delete(0, start + "<think>".length)
+            inThink = true
+        }
+    }
+
+    fun flush(): String {
+        val rest = held.toString()
+        held.setLength(0)
+        return if (inThink) "" else rest
+    }
+
+    private fun partialTail(s: CharSequence, tag: String): Int {
+        for (k in minOf(tag.length - 1, s.length) downTo 1) {
+            if (s.endsWith(tag.substring(0, k))) return k
+        }
+        return 0
+    }
+}
+
+private class HttpRequest(
         val method: String,
         val path: String,
         val headers: Map<String, String>,

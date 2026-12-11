@@ -90,11 +90,11 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           mkdir -p "$RUNNER_TEMP/dist"
-          APK="Sora-${VERSION}.apk"
+          APK="XHTBOX_${VERSION}.apk"
           cp apps/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dist/$APK"
-          (cd "$RUNNER_TEMP/dist" && sha256sum "$APK" > SHA256SUMS.txt)
+          (cd "$RUNNER_TEMP/dist" && sha256sum "$APK" > "XHTBOX_${VERSION}_SHA256SUMS.txt")
           gh release view "$TAG_NAME" >/dev/null 2>&1 || {
             test -s "release-notes/${TAG_NAME}.md" || { echo "缺 release-notes/${TAG_NAME}.md"; exit 1; }
             gh release create "$TAG_NAME" --title "$TAG_NAME" --notes-file "release-notes/${TAG_NAME}.md" --latest
           }
-          gh release upload "$TAG_NAME" "$RUNNER_TEMP/dist/$APK" "$RUNNER_TEMP/dist/SHA256SUMS.txt" --clobber
+          gh release upload "$TAG_NAME" "$RUNNER_TEMP/dist/$APK" "$RUNNER_TEMP/dist/XHTBOX_${VERSION}_SHA256SUMS.txt" --clobber
