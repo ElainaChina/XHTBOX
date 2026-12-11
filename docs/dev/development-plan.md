@@ -1,6 +1,6 @@
-# 小海兔BOX 开发计划书 v3.2
+# 小海兔BOX 开发计划书 v3.10
 
-> 版本：v3.2（新增功能级溯源表，收敛更新源与术语）
+> 版本：v3.10（全文自检修正：1.11.5 标题层级与适用范围（M4 ~ M8）更正、1.12.5 里程碑按版本号顺序重排（M5 → M6 → M4 → M7 → M8）、M4 任务 6 补 petbox commit 引用；无设计性变更）
 > 日期：2026-12-11
 > 仓库：<https://github.com/ElainaChina/XHTBOX>
 > 本地路径：`/workspace/sora-src`（历史目录名，不代表产品名或更新源）
@@ -24,7 +24,7 @@
 每次阶段收尾或换窗口时，交接说明的第一行必须写：
 
 ```text
-已读 v3.2 工作流程与注意事项。
+已读 v3.10 工作流程与注意事项。
 ```
 
 违反阅读要求的返工，不计入正常开发迭代，按流程事故复盘。
@@ -170,9 +170,17 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 | F3-02 | 技能外部开发规格 | 未开发 |
 | F3-03 | 连接器（MCP）外部开发规格 | 未开发 |
 | F3-04 | 小程序 bridge 全量协议规格 | 未开发 |
+| F3-05 | 插件首批自研：文档导出与分享 / 系统日历与提醒 / 快递查询（依赖 F3-01，清单见 1.10.3） | 未开发 |
 | F4-03 | 市场条目产物全面自持 | 未开发 |
-| F4-04 | 内置兜底 registry 内容替换 | 未开发 |
+| F4-04 | 内置兜底 registry 内容替换（种子内容见 1.10.1 / 1.10.2） | 未开发 |
 | F4-05 | 发布资产统一 `XHTBOX_` 前缀 | 未开发 |
+| F4-06 | 技能层收录：全球精选 11 项（依赖 F4-03 / F4-04，清单见 1.10.1） | 未开发 |
+| F4-07 | 连接器层收录：7 条远程连接模板（依赖 F4-03 / F4-04，清单见 1.10.2） | 未开发 |
+| F5-01 | Live2D 立绘显示（v1 内置：WebView + pixi-live2d-display 改造构建，复用 jingban web 渲染层与 petbox 演出层；Core / 模型经资产下载不入 Git；见 1.11 M4 / 1.11.5） | 未开发 |
+| F5-02 | 人格包导入导出（persona/v1 适配层：M1 导出 / M2 导入 / M3 成长心情，见 1.11） | 未开发 |
+| F5-03 | TTS 引擎路由与音色档案（a. 引擎路由 + 系统 TTS 保底 + 音色复刻档案；b. 情感朗读管线；见 1.12） | 未开发 |
+| F5-04 | 语音对话增强（终稿自动发送 + 连续对话模式 + 主聊天 autoSpeak 核实；见 1.12 M7） | 未开发 |
+| F5-06 | 实时视觉对话（豆包式：常开预览 + 节流抽帧 + 语音循环整合；见 1.12 M8，移植参照 1.11.5） | 未开发 |
 | V-01 | 已开发功能逐项真机验收 | 待用户逐项提出 |
 
 ### 1.9 关键文件索引
@@ -192,6 +200,299 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 | Android 出包（全） | `.github/workflows/release-android.yml` |
 | 统一发版 | `.github/workflows/release.yml` |
 | 原生构建 | `.github/workflows/build-llama-android.yml` |
+
+### 1.10 扩展生态收录规划（技能 / 连接器 / 插件）
+
+> 增补日期：2026-12-11。依据全球市场调研遴选：Skills 全球 Top 50 星级榜（2026-11 快照，65 个合规仓库）、mcp.so 按品类 25 佳（官方优先）、Claude Code 插件生态 Top 10（官方市场 300+）。所列 GitHub 仓库均已逐一验证存活（2026-12-11 `git ls-remote`）。截图类榜单仅作格式参照，上游 Sora-Market 目录不作选材池。
+> 收录动作对应待办池：技能层 → F4-06；连接器层 → F4-07；插件自研 → F3-05。技能与连接器收录的前置条件是 F4-03（产物自持）与 F4-04（内置 registry 内容替换）。
+
+**筛选条件**：技能必须是 `SKILL.md` 开放标准格式，优先纯指令型（本地小模型可用）；连接器必须提供官方托管远程 Streamable HTTP 端点（Android 无本地子进程，stdio 型一律排除）；插件层生态自建（`.ddp`），首批给自研方向。数量在精不在多，三层互补、功能不重复。
+
+#### 1.10.1 技能层收录清单（11 项，对应 F4-06）
+
+| 技能 | 全球星数 | 功能作用 | 下载地址 |
+| --- | --- | --- | --- |
+| anthropics/skills | 185.9k | 官方基座：docx/pdf/pptx/xlsx 文档四件套 + skill-creator 元技能（Apache-2.0） | <https://github.com/anthropics/skills> |
+| obra/superpowers | 310.1k（第 1） | 完整开发方法论：规格 → 拆任务 → 测试先行 → 系统化调试 | <https://github.com/obra/superpowers> |
+| mattpocock/skills | 308.5k（第 2） | 需求先问清再动手，可组合软件工程技能包 | <https://github.com/mattpocock/skills> |
+| andrej-karpathy-skills | 227.6k（第 4） | 极简编码守则（单 SKILL.md），小模型 / 小上下文友好 | <https://github.com/multica-ai/andrej-karpathy-skills> |
+| ponytail | 181.6k（第 6） | 改动最小化守则 | <https://github.com/DietrichGebert/ponytail> |
+| caveman | 116.6k（第 9） | 精简输出、省 token（与 i-have-adhd 二选一） | <https://github.com/JuliusBrussee/caveman> |
+| i-have-adhd | 59.6k | 结论放最前，移动端扫读风格（与 caveman 二选一） | <https://github.com/ayghri/i-have-adhd> |
+| humanizer | 63.0k | 剥离 AI 腔调，写作润色 | <https://github.com/blader/humanizer> |
+| Agent-Reach | 107.3k（第 12） | 社媒 / 媒体研究与信息检索聚合 | <https://github.com/Panniantong/Agent-Reach> |
+| last30days-skill | 66.1k | 近 30 天全网热议趋势调研（需联网搜索配合） | <https://github.com/mvanhorn/last30days-skill> |
+| diagram-design | 63.5k | 编辑级图表设计（50+ 图表类型） | <https://github.com/cathrynlavery/diagram-design> |
+
+> 大合集 `affaan-m/ECC`（294k，1068 技能）与 `sickn33/agentic-awesome-skills`（48.9k，8874 技能）不整包收录，只可挑单项。
+
+#### 1.10.2 连接器层收录清单（7 条，对应 F4-07）
+
+| 品类 | 连接器 | 远程端点 | 鉴权 |
+| --- | --- | --- | --- |
+| 代码托管 | GitHub 官方 | `https://api.githubcopilot.com/mcp/` | OAuth / PAT（Bearer） |
+| 库文档 | Context7 | `https://mcp.context7.com/mcp` | 免费可用，API Key 提额度 |
+| 仓库问答 | DeepWiki | `https://mcp.deepwiki.com/mcp` | 免 Key |
+| 联网搜索 | Exa（Tavily 备选，只收一个） | `https://mcp.exa.ai/mcp` | 免费档免 Key |
+| 知识库 | Notion 官方 | `https://mcp.notion.com/mcp` | OAuth |
+| AI 资源 | Hugging Face 官方 | `https://huggingface.co/mcp` | OAuth |
+| 生活场景 | 高德官方 / Home Assistant 原生 | `https://mcp.amap.com/mcp?key=<key>` / `http://<HA主机>:8123/api/mcp` | URL Key / Bearer 长效令牌 |
+
+> 每端同时启用的连接器建议 ≤ 6 个：每个连接器都会向上下文注入工具描述，多连降低工具选择准确率并扩大注入攻击面。
+
+#### 1.10.3 插件首批自研方向（3 项，对应 F3-05）
+
+| 方向 | 功能作用 | 权限档位 | 说明 |
+| --- | --- | --- | --- |
+| 文档导出与分享 | 把技能产出的 docx/pdf/pptx 写入系统目录并调起分享 / 打印 | normal | 与文档四件套技能形成落地闭环 |
+| 系统日历与提醒 | 对话式创建日程、查询安排 | normal | runtime 已有 timers 但无日历能力，真实空白 |
+| 快递查询 | 快递轨迹查询与到件提醒（快递 100 / 菜鸟 API） | normal | 全球榜单亦未覆盖，个人高频 |
+
+#### 1.10.4 冗余排除表（明确不收）
+
+| 全球热门项 | 不收原因 |
+| --- | --- |
+| claude-mem（108k，持久记忆插件） | 与内置 Memory v3（SQLite WAL + FTS5）功能重复 |
+| Playwright MCP / Serena | 本地进程型，Android 无法运行；应用已内置浏览器与文件工具 |
+| GitLab / Linear / Atlassian / Asana / Slack | 团队协作类，个人自用低频；GitHub 已覆盖代码托管 |
+| Apify / Firecrawl | 与 Exa 搜索 + 内置 web fetch 重叠，需要深度抓取时再补 |
+| Figma / Canva / Sentry / Supabase | 设计与运维类，与移动个人助手场景不符 |
+| caveman 与 i-have-adhd 同时收 | 风格类二选一：caveman 偏 agent 省 token，i-have-adhd 偏阅读结论前置 |
+| superpowers 与 karpathy 同时重用 | 两者同为编码方法论：superpowers 重流程（大任务），karpathy 轻量（小模型日常） |
+
+#### 1.10.5 三层定位与搭配逻辑
+
+- 技能 = 方法层（怎么答 / 怎么写 / 怎么画）：纯指令不吃算力，本地小模型优先 karpathy、ponytail 等轻量守则；
+- 连接器 = 数据层（搜得到 / 查得着）：全部远程 HTTP，填 Key 即用；
+- 插件 = 设备层（系统日历 / 文件导出）：只有原生 `.ddp` 能实现；
+- 典型闭环：调研近 30 天动向 → last30days 技能 → Exa 搜索 → diagram-design 出图 → 导出分享；修仓库 bug → superpowers 流程 → DeepWiki 读仓 → GitHub MCP 提 PR。
+
+#### 1.10.6 收录约束
+
+- 技能：单目录 `SKILL.md` 打包 `.zip` ≤ 20 MB，条目需中英双语 `name/summary/description/tags` 与 sha256 / size；
+- 连接器：仅远程 Streamable HTTP 连接模板；registry 不存凭据、不收本地命令；
+- 插件：Kotlin `.ddp` ≤ 50 MB，`plugin.apiLevel = 7`，Ed25519 发布者签名，按 `normal/adb/root` 声明权限；
+- 收录产物全部自持托管（F4-03）；未经用户逐项验收前状态保持「未开发 / 未验证」，不自行标记完成。
+
+### 1.11 人格包与 Live2D 实施细化计划（F5-01 / F5-02）
+
+> 增补日期：2026-12-11。目标：人格可迁移（兼容 culmen `persona/v1` 格式）与 Live2D 立绘显示。设计已对照源码自检（`SuperTypes.kt` 的 BotBlueprint、`MemoryContracts` 四预算与 PERSONAL 访问域、`WorkspaceToolPolicy` 工作区技能粒度、plugin-api Ui 页面能力），修正 2 处早期设计错误：①技能启用是工作区级而非 Bot 级，映射改为工作区工具策略；②growth 不建新存储，用 living profile 专用 slug 承载。
+> 核心原则：人格包是边界交换格式，运行时单一真源（Bot 设定 + Memory v3）不变，不引入第二套人格 / 记忆存储。
+
+#### 1.11.1 范围与数据映射
+
+| persona/v1 | 导入 → 小海兔BOX | 导出 ← 小海兔BOX |
+| --- | --- | --- |
+| persona.json 身份 / 性格 / 边界 | Bot 人设字段（逐字段确认 + 旧值自动备份） | Bot 人设序列化 |
+| persona.config.json slots | defaultModel 建议值 + 能力开关建议（required 缺失报告 / 可选降级） | BotBlueprint.defaultModel + capabilities |
+| memories/fragments | Memory v3 分批摄取（origin 标记 + 内容哈希去重 + 时间戳保留 + 预算感知） | 双时间线 events（仅 PERSONAL 域） |
+| state.json.growth | living profile slug `growth/traits` | 同 slug 投影 |
+| state.json.mood / preferences | 每 Bot 轻量 KV + 会话前缀注入 | 会话状态导出 |
+| relationship + ledger | relations 分类事件 | 关系类事件投影 |
+| skills/ | 工作区工具策略启用清单（引用技能 id，不复制正文） | `WorkspaceToolPolicy.enabledSkills` |
+| chat/ · diary/ | 只读归档，不进上下文 | 会话 JSONL 转换 / 每日 events 聚合生成 |
+| assets/ | 媒体库挂 Bot（含 Live2D 模型） | Bot 关联资产打包 |
+| secrets/ | 永不导入 | 永不导出 |
+
+#### 1.11.2 里程碑任务分解
+
+**M0 前置决策（无版本号，不动代码）**：
+
+1. 核实 culmen 仓库 LICENSE：为 Apache / MIT 时可参考其校验逻辑并署名；无许可证则按公开格式规范自写实现，不复制代码；
+2. 确认 Cubism Core 分发方式：随人格包 / 市场资产下载，仓库零二进制；授权条款记入 `THIRD_PARTY_NOTICES.md`；
+3. 定位 Bot 人设存储实现（入口 `OnboardingScreen.persistBotIdentity` → 具体 store 文件）；
+4. 各项结论回写本节（在下方补记录行）。
+
+**M1 人格包导出（v0.2.2 / 203）**：
+
+1. `core/runtime` 新增 persona 包：`PersonaPackSchema` / `PersonaPackCodec` / `PersonaPackValidator` + jvmTest 单测（测试代码属源码改动，执行交 CI）；
+2. 导出投影按 1.11.1「导出」列实现，严格 PERSONAL 域过滤；
+3. Android 端 Bot 设置页新增「导出人格包」入口 → 生成 zip → 系统分享；新增文案同步 `values-en`；
+4. 流程：push main → CI Android 绿 → tag v0.2.2（与 versionName 逐字一致）→ 快通道出包 → 交付；
+5. 验收：导出包经 culmen `validate.py` 判 PASS；包内无 secrets、无非 PERSONAL 域数据。验收范围到「结构合规」为止，不含其他运行时的接线适配。
+
+**M2 人格包导入（v0.2.3 / 204）**：
+
+1. `PersonaPackImporter`：先校验后写入，FAIL 拒收并报告第一处错误；
+2. UI 向导：新建 Bot 或并入现有 Bot；字段级确认；写入前自动导出「当前快照」；
+3. 记忆分批摄取：四预算（PROFILE / RELATIONS / EVENTS / DIRECTORY）余量检查、origin 标记、内容哈希去重、时间戳保留；
+4. 导入报告页（成功 / 跳过 / 降级清单）；文案双语；
+5. 验收：导入 culmen `examples/anai-sample` → 新 Bot 生成、记忆入档、重复项去重、secrets 未进入。
+
+**M3 成长与心情（v0.2.4 / 205）**：
+
+1. growth slug `growth/traits` 写入与渲染（复用 `MemoryContextRenderer`，不建新表）；
+2. mood / preferences：每 Bot 轻量 KV，经既有 PersonalizationPrompt 扩展点注入会话前缀；
+3. diary 导出由当日 events 聚合渲染（不依赖尚不存在的「每日 AI 摘要」能力）；
+4. 验收：traits / mood 在对话上下文生效；导出包含 state 演化。
+
+**M4 Live2D 立绘（v0.3.0 / 208，因 1.12 语音里程碑插入顺延）**：
+
+1. 资产通道：模型（`.model3.json` 等）与 `live2dcubismcore.js` 经人格包 assets / 市场条目下载至应用私有目录，不入 Git 仓库；
+2. WebView 渲染：以 jingban-desktop web 渲染层为基础移植胶水页入 assets（选型一致：pixi.js 6.5.10 + pixi-live2d-display 0.4.0；逐文件移植清单见 1.11.5）；避坑：0.4.0 官方构建存在模型鼻梁黑方块缺陷，采用 petbox 公开的改造构建（MIT，见 1.11.5）或先行真机验证；
+3. JS 桥：对话事件 → motion 触发；TTS 音频 → WebAudio 口型同步（RMS 包络 60Hz 逐帧喂嘴开合参数，实现参照 petbox `stage/voice.js`，见 1.11.5）；
+4. Bot 模型挂载与切换 UI；本地模型 + 本地渲染全程可离线；
+5. 验收：真机逐项——显示 / 口型 / 切换模型 / 离线 / 模型授权合规（DeepSoul 鲸鱼娘模型资产不可复用）；
+6. 参考实现与移植对照：jingban-desktop（MIT，commit `1d1aeda`）与 petbox（MIT，commit `14980d3`）逐文件移植清单见 1.11.5；首个模型候选：小鱼 DaFeiYu（`UPSTREAM-LICENSE` 为 Apache-2.0），经资产通道分发；版权登记 `THIRD_PARTY_NOTICES.md`。
+
+#### 1.11.3 里程碑发版对照
+
+| 里程碑 | versionName | versionCode | 主要交付 |
+| --- | --- | --- | --- |
+| M1 | 0.2.2 | 203 | 人格包导出 + 校验器 |
+| M2 | 0.2.3 | 204 | 导入向导 + 记忆摄取 |
+| M3 | 0.2.4 | 205 | growth / mood / diary |
+| M4 | 0.3.0 | 208 | Live2D 立绘（顺延，口型同步消费 M5 音频流） |
+
+#### 1.11.4 跨里程碑约定与自检结论
+
+- 发版走既有流程：先 main CI 绿、再 tag、快通道出包；不与 F4-05 资产改名耦合，一次里程碑只解决一件事；
+- versionCode 单调递增 203 → 210（1.12 语音与视觉里程碑 M5 / M6 / M7 / M8 插入后 M4 顺延），符合「下一版 ≥ 203」铁律；
+- M1 ~ M4 均不改 plugin-api（M4 为内置实现），api-compat 无新 allowlist；无新增 JNI 入口，无新增 R8 keep；
+- 文案新增一律同步 `values-en`；本地只改源码，构建 / 测试全部交 CI；每里程碑 1 次全量 CI，失败重跑 ≤ 2 次；
+- 自检确认：M2 复用 M1 的 schema / validator，无循环依赖；M4 依赖 M1 资产通道与 M2 挂载，不依赖 M3；growth slug 在 M2 导入与 M3 运行时两侧一致；diary 生成不假设不存在的摘要能力；隐私过滤（PERSONAL 域）在导出与导入双侧生效。
+
+#### 1.11.5 jingban-desktop 与 dsh-desktop-petbox 复用对照表（MIT · M4 ~ M8 的移植依据）
+
+> 仓库：<https://github.com/chengjiang-zi/jingban-desktop>（MIT，作者：澄江子；核对基线 commit `1d1aeda`，2026-12-11 克隆勘察）。源码确认：其渲染层选型与本章 M4 完全一致（pixi.js 6.5.10 + pixi-live2d-display 0.4.0），同为「壳 + web 渲染层」架构——Electron 壳不移植，web 层经 WebView 直接复用。MIT 代码移植须保留版权声明并登记 `THIRD_PARTY_NOTICES.md`。
+
+**移植清单（web 渲染层 → Android assets + JS 桥）**：
+
+| jingban 文件 | 已实现功能 | 接入点 | 改造要点 |
+| --- | --- | --- | --- |
+| `web/avatar.mjs` | Live2D 渲染主场景 | M4 WebView 胶水页 | 选型一致可直接移植；模型路径改为应用私有目录 |
+| `web/pcm.mjs`（PCMPlayer） | PCM16 音频播放 | M4 口型 / M5 播放 | 音频源接 M5 HttpTtsEngine 输出；播放器暴露振幅参数驱动嘴型 |
+| `web/actions.mjs` | AI 对话驱动动作（`[鲸伴动作]` 前缀 + 动作目录 + 校验） | M4 JS 桥 / M6 情绪标签 | 与 1.12.4 情绪标记管线同构：文本标记 → 解析 → 目录校验 → 应用；情绪标签复用同一机制 |
+| `web/gaze.mjs` / `web/touch-feedback.mjs` / `web/touch-reactions.mjs` | 目光跟随 / 触摸反馈 | M4 互动 | 鼠标事件改触摸事件；BongoCat 互动不移植 |
+| `web/call.mjs`（HandsFreeCall） | 持续聆听 + 新语音打断回复 + 分轮 | M7 连续对话 | 打断 / 分轮状态机照搬；识别源改注入系统 SpeechRecognizer 结果 |
+| `web/media-devices.mjs` + `desktop/media-permissions.cjs` | 相机 / 麦克风预览 + 最新一帧附加 + 权限 | F5-06（M8） | getUserMedia 在 WebView 可用；权限桥接改 `WebChromeClient.onPermissionRequest` |
+| `web/model-library.mjs` | 角色库管理 | M4 模型挂载 UI | 数据源改为应用私有目录扫描（人格包 / 市场资产） |
+| `lib/providers.mjs` | 兼容 TTS 客户端（OpenAI 风格 `/v1/voices/{id}` + `{input, voice, response_format:'pcm'}` + 固定音色校验） | M5 HttpTtsEngine | 协议直接参考；PCM 格式与固定音色校验纳入引擎适配参数 |
+| `bundled-models/DaFeiYu/` | 小鱼模型（`UPSTREAM-LICENSE`：Apache-2.0） | M4 首个模型候选 | 按 Apache-2.0 归属登记；经资产通道下载分发，不入 Git |
+
+**明确不移植**：`desktop/*.cjs`（Electron 壳与 IPC——由 Android WebView JS 桥替代）；`lib/memory.mjs` / `lib/mem0.mjs`（与 Memory v3 功能重复，防双记忆源冗余）；`local-asr/`（Whisper 本地识别与「不新增二进制依赖」铁律冲突，识别走系统 SpeechRecognizer）；`web/bongo-scene.mjs` + `desktop/bongo-input.cjs`（BongoCat 键盘互动，场景不符）。
+
+**演出层增强参考二：dsh-desktop-petbox（棉花糖 · whale-pet-shell）**
+
+> 仓库：<https://github.com/HoppoChan0721/dsh-desktop-petbox>（MIT，commit `14980d3`，2026-11-14，2026-12-11 克隆勘察）。定位与鲸伴互补：**纯演出层**（无对话 / ASR / 记忆 / 相机），演出细节更精。vendor 为 PixiJS 6.5.10 + pixi-live2d-display 0.4.0 **改造构建**（均 MIT）：官方构建存在模型鼻梁黑方块渲染缺陷，改造构建修复之，但改造内容上游未公开说明，升级时需逐版验证。
+
+| petbox 文件 | 已实现功能 | 接入点 | 改造要点 |
+| --- | --- | --- | --- |
+| `stage/voice.js` | wav RMS 包络驱动口型（60Hz，页面内 AudioContext 解码时顺手计算） | M4 口型 | 与鲸伴 `pcm.mjs` 同思路、实现更完整（RMS 包络逐帧喂嘴开合参数）；音频源接 M5 引擎输出 |
+| `stage/mood.js` | 中文心情 → 表情 + 俯身 + 歪头 + 手势一次编排（MOODS / FALLBACK / intensity） | M6 情绪反应 | 情绪标签解析后走此编排一次给全，替代逐参数下发 |
+| `stage/touch.js` / `stage/interact.js` | 身体分区点触反应（发 / 头 / 脖 / 胸 / 腰 / 裙 / 腿 / 脚，尾巴单算） | M4 互动 | 分区 hit-area 映射模型参数；鼠标事件改触摸 |
+| `stage/bubble.js` + `stage/text.js` | 气泡 + 逐字显示 | M4 展示 | 文案与字体接应用主题 |
+| `stage/engine.js` / `stage/stage.js` | 自渲染舞台：脚底基线对齐、体型预设、待机呼吸相位 | M4 渲染 | 窗口置顶 / 像素穿透不移植（Electron 专属）；基线对齐与体型预设保留 |
+
+**对比结论（不替换鲸伴，互补并入）**：petbox 缺对话 / 语音识别 / 记忆 / 相机——这些恰是宿主已有或 M5 ~ M8 已规划的部分；其价值在演出层细节与 0.4.0 渲染避坑。两者同为 MIT、Cubism Core 自备方式一致，可并存参考。
+
+**对计划的影响**：M4 从「自写胶水页」降为「移植 + 改造」，工作量显著下降；M6 情绪标记管线获得同构实现参照（`web/actions.mjs`）与全身编排参照（`stage/mood.js`）；M7 打断状态机与 M8 帧附加均有现成实现可学；M4 渲染需采用 0.4.0 改造构建避坑鼻梁黑方块。
+
+### 1.12 语音音色与情感朗读设计方案（F5-03 / F5-04 / F5-06）
+
+> 增补日期：2026-12-11。目标：每个 Live2D 角色拥有专属音色（音色复刻）+ 随对话情绪起伏的朗读 + 表情动作联动；系统 TTS 全程保底，离线体验不断。
+> 架构决策依据（已对照源码）：插件语音通道单向（`SpeechService` 供插件调用宿主，`plugin-api/DataServices.kt`），宿主无「从插件收音频」接口且 `TextSpeaker` 硬绑定系统 `TextToSpeech`。目标能力（音色复刻 + 情感朗读 + 系统保底）全部可在宿主内实现，插件路线对目标零增益、只增长期兼容负担——不立项、不预留。
+
+#### 1.12.1 语音现状盘点（源码证据）
+
+| 能力 | 状态 | 实现位置 |
+| --- | --- | --- |
+| 语音识别输入（ASR） | ✅ 上游已实现 | `voice/SpeechRecognizerController.kt`：Partial / Final / Volume 事件流 + 15 类错误分类 + 多语言；配套 `SystemVoiceInput` / `SpeechText` |
+| 转写 UI | ✅ 上游已实现 | `ChatComposer` 语音按钮、`VoiceTranscriptPreview`、音量波形与历史 |
+| 回复自动朗读 | ✅ 悬浮助手已接 | `VoicePreferences.autoSpeak`（DataStore）+ `AssistantOverlayScreen` 自动 `speaker.speak(answer)`；主聊天覆盖情况 M7 真机核实 |
+| TTS 朗读 | ✅ 上游已实现 | `voice/TextSpeaker.kt`：系统 `TextToSpeech`，语言切换 / utterance 队列 / speaking 状态 |
+| 插件语音服务 | ✅ 单向通道 | plugin-api `SpeechService`（speak / recognize / speaking Flow）+ `PluginCapability.SPEECH` |
+| 麦克风权限 | ✅ 已声明 | `AndroidManifest.xml`：`RECORD_AUDIO` + 麦克风 feature |
+| 引擎抽象 / 云或自托管克隆引擎 / 音色档案 / 情绪参数 | ❌ 全部空白 | 本节 M5 / M6 增量范围 |
+
+#### 1.12.2 架构决策：宿主内置引擎路由（方案 A）
+
+- 合成路由链：角色 VoiceProfile 指定引擎 → 失败 / 未配置 / 超时（3 秒）→ 系统 TTS 保底（附语速 / 音调近似参数）；
+- 自托管引擎沿用应用既有「用户自配端点」模式（与 Ollama / DeepSeek 同款）：GPT-SoVITS（MIT）/ CosyVoice（Apache）/ fish-speech 自托管 HTTP，或托管 API 填 Key；仓库零二进制、不新增 plugin-api 改动；
+- 插件路线不立项的理由：目标能力已全部由方案 A 覆盖；反向契约需改 plugin-api、升 apiLevel、维护 api-compat 快照，并依赖上游插件适配排期——长期兼容负担为纯成本，引擎路由层保持宿主内聚；未来若生态确有第三方音色需求，届时重新评估，当前不做任何预留；
+- 不立项：离线 ASR（whisper.cpp 与「不新增二进制依赖」铁律冲突，识别继续走系统 `SpeechRecognizer`）。
+
+#### 1.12.3 音色档案（VoiceProfile）设计
+
+| 字段 | 说明 |
+| --- | --- |
+| engine | `sovits` / `cosyvoice` / `fish` / `cloud` / `system` |
+| voiceRef | 克隆音色 ID 或参考音频句；支持多段参考音频（按情绪映射） |
+| 语速 / 音调 / 音量 | 合成参数，系统保底时映射 `setSpeechRate` / `setPitch` |
+| 试听样本 | 档案页一键预览 |
+| 绑定 | Bot 设置页「声音」档案字段；Live2D 模型资产可携带推荐音色档案（人格包 `assets/` 扩展，人格 + 形象 + 声音三位一体） |
+
+合规红线：仅克隆自有 / 已授权声音；参考音频只发往用户自配服务端；不预置任何第三方音色；DeepSoul 鲸鱼娘等他人模型与音色资产不可复用。
+
+#### 1.12.4 情感朗读管线（F5-03b）
+
+```text
+LLM 回复（带情绪标记，如 [开心] 今天也见到你啦～）
+        │ 宿主解析
+        ├─▶ 文本（去标记）→ 显示 + 记忆入库（MemoryTranscriptExtractor 增加清洗步骤）
+        ├─▶ 引擎情绪参数（CosyVoice instruct 指令 / GPT-SoVITS 参考音频段选择）
+        └─▶ 情绪标签 → Live2D motion（F5-01 共用同一标签管线）
+```
+
+- 情绪标记由会话系统提示词约定输出，模型侧零代码；系统 TTS 保底时情绪映射为音调 / 语速近似；
+- 音色与表情同源联动：同一情绪标签同时驱动声音风格与立绘动作；
+- 管线模式与 jingban-desktop 的 `[鲸伴动作]` 动作标记机制同构（标记 → 目录校验 → 应用），实现参照 `web/actions.mjs`（见 1.11.5）；
+- 情绪到全身反应的编排参照 petbox `stage/mood.js`（心情 → 表情 + 俯身 + 歪头 + 手势一次给全，带强度与回退默认值，见 1.11.5）。
+
+#### 1.12.5 里程碑任务分解
+
+**M5 TTS 引擎路由与音色档案（F5-03a，v0.2.5 / 206）**：
+
+1. 新增 `TtsEngine` 接口：`SystemTtsEngine`（包装现有 `TextSpeaker`）+ `HttpTtsEngine`（OpenAI 兼容 `/audio/speech` 协议 + GPT-SoVITS / CosyVoice 适配参数）；协议细节参考 jingban `lib/providers.mjs`（OpenAI 风格端点 + `response_format:'pcm'` + 固定音色校验，见 1.11.5）；
+2. VoiceProfile 数据模型 + 本地存储 + 档案管理 UI（新建 / 编辑 / 试听 / 绑定 Bot）；
+3. 音频回放路径（MediaPlayer / AudioTrack，宿主自行播放引擎合成音频）+ 合成缓存（键含 profileId，避免串音）；
+4. 降级链与超时；端点 / Key 设置页（本地存储不出设备）；
+5. 文案同步 `values-en`；流程：push main → CI 绿 → tag v0.2.5 → 快通道出包 → 交付；
+6. 验收：配置自托管 GPT-SoVITS 端点合成成功；断网 / 错 Key 自动回落系统 TTS；每 Bot 音色独立；缓存命中零延迟。
+
+**M6 情感朗读（F5-03b，v0.2.6 / 207）**：
+
+1. 会话系统提示词约定情绪标记 + 宿主解析器；
+2. `MemoryTranscriptExtractor` 清洗标签（记忆转写无残留）；
+3. 引擎情绪参数映射；系统保底 → pitch / rate 近似映射；
+4. 验收：标记正确剥离；同一角色不同情绪音色可辨；记忆链未污染。
+
+**M4 Live2D 立绘（F5-01，v0.3.0 / 208，顺延）**：口型同步直接消费 M5 音频流（WebAudio 精确口型）；系统 TTS 保底时用 speaking 状态近似口型。1.11.2 / 1.11.3 版本号已同步顺延。完整任务清单见 1.11.2。
+
+**M7 语音对话增强（F5-04，v0.3.1 / 209）**：
+
+1. 主聊天 autoSpeak 覆盖核实与补齐；
+2. 语音终稿自动发送开关（`VoicePreferences` 扩展）；
+3. 连续对话模式：朗读结束 → 自动重听，超时退出（打断与分轮状态机参考 jingban `web/call.mjs` HandsFreeCall，见 1.11.5）；
+4. 验收：真机 hands-free 循环完整。
+
+**M8 实时视觉对话（F5-06，v0.3.2 / 210，豆包式）**：
+
+1. 相机实时模式：复用 `CameraCaptureSheet` 相机通路做常开预览 + 节流抽帧（默认 3 秒/帧；用户发言或画面显著变化时送帧，控 token 成本）；引入 androidx CameraX（标准 gradle 依赖，非二进制 blob，计划书注记）；
+2. 帧注入对话管线：最新帧作为 vision 消息与 ASR 文字并行进入对话（要求当前模型支持图像输入，与单帧拍照同一要求）；
+3. 与 M7 语音循环整合：每轮回复前注入当前帧，实现边看边聊；
+4. Live2D 联动：实时模式下立绘缩为小窗（依赖 M4）；
+5. 参考实现（MIT）：帧预览与「每次对话附加最新一帧」移植自 `web/media-devices.mjs`（权限桥接改 `WebChromeClient.onPermissionRequest`）；打断逻辑参考 `web/call.mjs`；见 1.11.5 对照表；
+6. 验收：真机边看边聊全链路；帧率与 token 成本可控；相机不可用时自动退回纯语音循环。
+
+#### 1.12.6 发版对照（含 1.11 全序列）
+
+| 里程碑 | 条目 | versionName | versionCode |
+| --- | --- | --- | --- |
+| M1 | F5-02a 人格包导出 | 0.2.2 | 203 |
+| M2 | F5-02b 人格包导入 | 0.2.3 | 204 |
+| M3 | F5-02c 成长与心情 | 0.2.4 | 205 |
+| M5 | F5-03a 引擎路由 + 音色档案 | 0.2.5 | 206 |
+| M6 | F5-03b 情感朗读 | 0.2.6 | 207 |
+| M4 | F5-01 Live2D 立绘 | 0.3.0 | 208 |
+| M7 | F5-04 语音对话增强 | 0.3.1 | 209 |
+| M8 | F5-06 实时视觉对话 | 0.3.2 | 210 |
+
+#### 1.12.7 跨里程碑约定与自检结论
+
+- M5 ~ M8 均不改 plugin-api，语音与视觉全链路宿主内聚，无 apiLevel 评估事项；CameraX 为唯一新增标准 gradle 依赖（非二进制 blob）；
+- 依赖链：M6 依赖 M5 引擎层；M4（Live2D）依赖 M5 音频流与 1.11 M1 资产通道；M7 无前置依赖，可独立实施；M8 语音部分依赖 M7、立绘小窗联动依赖 M4（视觉主体可先行开发）；无循环依赖；
+- 自检确认：情绪标记只约定于会话提示词，不改模型配置；标签清洗不破坏记忆链（清洗在入库前）；缓存键含 profileId 防串音；端点 / Key 本地存储符合既有凭据策略；音频缓存与合成失败均不阻塞文本回复主链路（语音层永远可降级）；无新增 JNI / R8 keep，文案一律双语。
 
 ---
 
@@ -428,7 +729,7 @@ git diff --check
 - 提交信息用 `type(scope): 中文摘要`，例如：
   - `feat(android): 本地模型页增加存储预检`
   - `fix(log): 修复导出空包`
-  - `docs(dev): 更新开发计划书 v3.2`
+  - `docs(dev): 更新开发计划书 v3.10`
   - `ci(android): 修正原生产物收集路径`
 - 不在提交信息里写「验证通过」「已测试」等未经验证的结论。
 
@@ -651,7 +952,7 @@ tar --exclude='sora-src/.git' --exclude='sora-src/build' \
 
 ```text
 XHTBOX_签名证书与开发计划书_备份_<日期>_v<计划书版本>.zip
-├── 小海兔BOX_开发计划书_v3.2.md
+├── 小海兔BOX_开发计划书_v3.10.md
 ├── v0.2.0-实施方案.md（可选，仅历史备份参考，不在仓库）
 └── 签名证书/
     ├── xhtbox-release.p12
@@ -802,7 +1103,7 @@ XHTBOX_签名证书与开发计划书_备份_<日期>_v<计划书版本>.zip
 交接说明模板：
 
 ```text
-已读 v3.2 工作流程与注意事项。
+已读 v3.10 工作流程与注意事项。
 
 ## 交接说明 <日期/阶段>
 目标：
@@ -903,7 +1204,7 @@ git log --oneline -5
 
 # 提交推送
 git add -A
-git commit -m "docs(dev): 更新开发计划书 v3.2"
+git commit -m "docs(dev): 更新开发计划书 v3.10"
 git push origin main
 
 # 打 tag
@@ -936,7 +1237,7 @@ tar -tzf XHTBOX-0.2.2-source.tar.gz | head
 
 | 类型 | 约定 |
 | --- | --- |
-| 计划书 | `docs/dev/development-plan.md`，版本 v3.2 |
+| 计划书 | `docs/dev/development-plan.md`，版本 v3.10 |
 | 环境文档 | `docs/dev/environment.md` |
 | 发版说明 | `release-notes/vX.Y.Z.md` |
 | 正式更新包 | `XHTBOX_<versionName>.apk`（更新器优先） |
