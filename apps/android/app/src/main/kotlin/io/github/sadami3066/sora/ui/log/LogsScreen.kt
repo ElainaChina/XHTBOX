@@ -417,7 +417,10 @@ private fun detailText(event: LogEvent): String = buildString {
 private fun exportLogBundle(context: Context): Boolean {
     val export = File(context.cacheDir, "export").apply { mkdirs() }
     val zip = File(export, "sora-logs-${BundleTimestamp.format(Date())}.zip")
-    if (zip.isFile && !zip.delete()) return false
+    if (zip.isFile && !zip.delete()) {
+        AppLog.warn(LogEvent.Module.SYS, "XHT-SYS-0504", "旧日志包文件删除失败，导出中止")
+        return false
+    }
     if (!AppLog.exportBundle(zip)) return false
     val shared = runCatching {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", zip)
@@ -427,6 +430,14 @@ private fun exportLogBundle(context: Context): Boolean {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(shareChooser(context, intent, context.getString(R.string.log_export)))
+    }.onFailure { error ->
+        AppLog.error(
+            LogEvent.Module.SYS,
+            "XHT-SYS-0502",
+            "日志包分享失败",
+            mapOf("包" to zip.name, "大小" to "${zip.length()} bytes"),
+            throwable = error,
+        )
     }.isSuccess
     if (!shared) zip.delete()
     return shared

@@ -12,6 +12,7 @@ import io.github.sadami3066.sora.data.appHomeDirectory
 import io.github.sadami3066.sora.data.BundledSkills
 import io.github.sadami3066.sora.data.CustomProviderStore
 import io.github.sadami3066.sora.data.toProviderConfig
+import io.github.sadami3066.sora.localmodel.LocalModelManager
 import io.github.sadami3066.sora.data.FileAttachmentStore
 import io.github.sadami3066.sora.data.HostFiles
 import io.github.sadami3066.sora.data.FontPreferences
@@ -96,6 +97,10 @@ internal class DataGraph(private val deps: DataGraphDeps) {
     )
     val credentials = SdkCredentialStore(apiKeyStore, oauthCredentialStore, deps.scope)
     val customProviderStore = CustomProviderStore(File(agentDir, "models.json"))
+
+    init {
+        LocalModelManager.attachProviderStore(customProviderStore)
+    }
     val providerCatalog = ProviderCatalog(
         httpTransport,
         credentials,

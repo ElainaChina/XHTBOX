@@ -3,15 +3,25 @@ package io.github.sadami3066.sora.localmodel
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import io.github.sadami3066.sora.R
+import io.github.sadami3066.sora.data.CustomProviderEntry
+import io.github.sadami3066.sora.data.CustomProviderModel
+import io.github.sadami3066.sora.data.CustomProviderStore
 import io.github.sadami3066.sora.data.log.AppLog
 import io.github.sadami3066.sora.data.log.LogEvent
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 本地模型功能的进程级入口：文件、下载器、引擎与服务状态。 */
 object LocalModelManager {
+
+    /** 对话侧本地服务商 id：写入 CustomProviderStore，使对话模型列表可选本地模型。 */
+    const val LOCAL_PROVIDER_ID = "local"
 
     private const val PREFS = "local_model_service"
     private const val KEY_PORT = "port"
@@ -33,6 +43,14 @@ object LocalModelManager {
     @Volatile private var server: OpenAiCompatServer? = null
     @Volatile private var loadedModelId: String? = null
 
+    private val registrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** 由 AppGraph 启动后注入：服务/激活状态变化后刷新 ProviderCatalog。 */
+    @Volatile var catalogRefresher: (suspend () -> Unit)? = null
+
+    /** 由 DataGraph 注入：本地服务商条目的持久化位置（models.json）。 */
+    @Volatile private var providerStore: CustomProviderStore? = null
+
     fun initialize(context: Context) {
         if (initialized) return
         synchronized(this) {
@@ -48,6 +66,52 @@ object LocalModelManager {
 
     fun requireInitialized() {
         check(initialized) { "LocalModelManager 未初始化" }
+    }
+
+    /** 注入服务商持久化位置（models.json）。 */
+    fun attachProviderStore(store: CustomProviderStore) {
+        providerStore = store
+    }
+
+    /** 进程启动后调用：前台服务不随进程存续，清理上次会话遗留的本地服务商条目。 */
+    fun removeStaleProviderEntry() {
+        if (serverRunning.value) return
+        registrationScope.launch { removeLocalProvider() }
+    }
+
+    /** 服务可用时把本地端点注册为对话服务商（OpenAI 兼容协议，指向应用进程内部）。 */
+    private suspend fun upsertLocalProvider(spec: ModelCatalog.Spec) {
+        val store = providerStore ?: return
+        runCatching {
+            store.saveEntry(
+                CustomProviderEntry(
+                    id = LOCAL_PROVIDER_ID,
+                    name = appContext.getString(R.string.local_model_title),
+                    api = "openai-completions",
+                    baseUrl = "http://127.0.0.1:${serverPort.value}/v1",
+                    apiKey = "local",
+                    models = listOf(CustomProviderModel(id = spec.id, name = spec.displayName)),
+                ),
+            )
+            catalogRefresher?.invoke()
+        }.onFailure { error ->
+            AppLog.warn(
+                LogEvent.Module.ENG,
+                "XHT-ENG-0107",
+                "本地模型服务商注册失败",
+                mapOf("模型" to spec.id),
+                throwable = error,
+            )
+        }
+    }
+
+    private suspend fun removeLocalProvider() {
+        val store = providerStore ?: return
+        if (store.entries.value.none { it.id == LOCAL_PROVIDER_ID }) return
+        runCatching {
+            store.delete(LOCAL_PROVIDER_ID)
+            catalogRefresher?.invoke()
+        }
     }
 
     fun setPort(port: Int): Boolean {
@@ -95,6 +159,7 @@ object LocalModelManager {
         val existing = server
         if (existing?.isRunning == true) {
             serverRunning.value = true
+            upsertLocalProvider(spec)
             return@withContext Result.success(existing.boundPort)
         }
         val created = OpenAiCompatServer(engine, { store.activeModelId.value ?: spec.id })
@@ -104,6 +169,7 @@ object LocalModelManager {
             loadedModelId = spec.id
             lastError.value = null
             serverRunning.value = true
+            upsertLocalProvider(spec)
             Result.success(created.boundPort)
         } catch (error: Exception) {
             val message = "端口 ${serverPort.value} 无法监听：${error.message ?: error.javaClass.simpleName}"
@@ -123,6 +189,7 @@ object LocalModelManager {
         runCatching { server?.stop() }
         server = null
         serverRunning.value = false
+        registrationScope.launch { removeLocalProvider() }
     }
 
     /** 删除模型时调用：若是当前模型则停服并卸载。 */
@@ -132,6 +199,7 @@ object LocalModelManager {
             engine.unload()
             loadedModelId = null
             store.setActive(null)
+            removeLocalProvider()
         }
     }
 

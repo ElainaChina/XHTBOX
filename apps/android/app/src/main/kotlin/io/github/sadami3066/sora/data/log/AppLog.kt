@@ -222,7 +222,10 @@ object AppLog {
         }.distinctBy { it.zipName }.sortedByDescending { it.file.lastModified() }
 
         val ring = pipeline?.ringSnapshot().orEmpty()
-        if (entries.isEmpty() && ring.isEmpty()) return false
+        if (entries.isEmpty() && ring.isEmpty()) {
+            AppLog.warn(LogEvent.Module.SYS, "XHT-SYS-0503", "日志导出取消：无落盘文件且内存环为空")
+            return false
+        }
 
         target.parentFile?.let { parent -> runCatching { parent.mkdirs() } }
         ZipOutputStream(FileOutputStream(target)).use { zip ->
@@ -246,6 +249,14 @@ object AppLog {
             zip.writeEntry("manifest.txt", manifestText(entries, ring.size))
         }
         true
+    }.onFailure { error ->
+        AppLog.error(
+            LogEvent.Module.SYS,
+            "XHT-SYS-0501",
+            "日志导出失败",
+            mapOf("目标" to target.name),
+            throwable = error,
+        )
     }.getOrDefault(false)
 
     private class LogEntry(val file: File, val zipName: String)

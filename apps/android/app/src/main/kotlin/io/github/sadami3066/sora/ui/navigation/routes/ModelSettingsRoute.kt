@@ -6,7 +6,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sadami3066.sora.core.AppDependencies
+import io.github.sadami3066.sora.localmodel.LocalModelManager
 import io.github.sadami3066.sora.runtime.ModelConfig
+import io.github.sadami3066.sora.runtime.ThinkingLevel
 import io.github.sadami3066.sora.ui.localmodel.LocalModelScreen
 import io.github.sadami3066.sora.ui.navigation.AppDestination
 import io.github.sadami3066.sora.ui.navigation.AppNavigator
@@ -65,7 +67,23 @@ internal fun ModelSettingsRoute(
             )
         },
         localContent = {
-            LocalModelScreen(onBack = onBack, embedded = true)
+            LocalModelScreen(
+                onBack = onBack,
+                embedded = true,
+                onModelActivated = { spec ->
+                    scope.launch {
+                        // 激活即设为默认对话模型；服务商条目由服务启动后注册，
+                        // 若服务未运行则 AppShell 不会采纳该配置，无副作用。
+                        dependencies.modelConfigStore.save(
+                            ModelConfig(
+                                providerId = LocalModelManager.LOCAL_PROVIDER_ID,
+                                modelId = spec.id,
+                                thinkingLevel = ThinkingLevel.OFF,
+                            ),
+                        )
+                    }
+                },
+            )
         },
     )
 }

@@ -45,6 +45,8 @@ class SoraApplication : Application() {
             }
         LocalModelManager.initialize(this)
         graph = AppGraph(this)
+        LocalModelManager.catalogRefresher = { graph.reloadCustomProviders() }
+        LocalModelManager.removeStaleProviderEntry()
         DdFonts.apply(graph.fontPreferences.read())
         graph.processRuntime.startAsync()
         fontWarmupScope.launch { DdFonts.preload(this@SoraApplication) }

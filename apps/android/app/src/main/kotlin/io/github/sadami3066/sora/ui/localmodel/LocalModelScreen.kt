@@ -89,9 +89,10 @@ fun LocalModelScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     embedded: Boolean = false,
+    onModelActivated: (ModelCatalog.Spec) -> Unit = {},
 ) {
     if (embedded) {
-        LocalModelBody(Modifier.fillMaxSize())
+        LocalModelBody(Modifier.fillMaxSize(), onModelActivated)
     } else {
         val colors = soraColors()
         DdPageScaffold(
@@ -106,13 +107,13 @@ fun LocalModelScreen(
             },
             modifier = modifier,
         ) {
-            LocalModelBody(Modifier.fillMaxSize())
+            LocalModelBody(Modifier.fillMaxSize(), onModelActivated)
         }
     }
 }
 
 @Composable
-private fun LocalModelBody(modifier: Modifier = Modifier) {
+private fun LocalModelBody(modifier: Modifier = Modifier, onModelActivated: (ModelCatalog.Spec) -> Unit = {}) {
     val colors = soraColors()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -314,7 +315,8 @@ private fun LocalModelBody(modifier: Modifier = Modifier) {
                             active = spec.id == activeId,
                             onActivate = {
                                 LocalModelManager.store.setActive(spec.id)
-                                if (serverRunning) LocalModelManager.startService(context)
+                                LocalModelManager.startService(context)
+                                onModelActivated(spec)
                             },
                             onDelete = { pendingDelete = spec },
                         )
@@ -345,7 +347,8 @@ private fun LocalModelBody(modifier: Modifier = Modifier) {
                             },
                             onActivate = {
                                 LocalModelManager.store.setActive(spec.id)
-                                if (serverRunning) LocalModelManager.startService(context)
+                                LocalModelManager.startService(context)
+                                onModelActivated(spec)
                             },
                             onDelete = { pendingDelete = spec },
                         )
