@@ -197,8 +197,8 @@ class ScreenRouter(
 
     private fun requireAccessibility() {
         check(accessibility.connected) {
-            if (accessibilityEnabled()) "Accessibility is enabled but the service is not connected; wait briefly and retry, or toggle Sora accessibility off and on in system settings if it stays disconnected"
-            else "Virtual screen node reading and Unicode input need accessibility; enable Sora accessibility in system settings. Coordinate taps, swipes, keys and screenshots still work"
+            if (accessibilityEnabled()) "Accessibility is enabled but the service is not connected; wait briefly and retry, or toggle 小海兔 accessibility off and on in system settings if it stays disconnected"
+            else "Virtual screen node reading and Unicode input need accessibility; enable 小海兔 accessibility in system settings. Coordinate taps, swipes, keys and screenshots still work"
         }
     }
 

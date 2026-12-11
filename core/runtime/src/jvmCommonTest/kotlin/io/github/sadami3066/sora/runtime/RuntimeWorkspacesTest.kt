@@ -229,7 +229,7 @@ class RuntimeWorkspacesTest {
     fun homeWorkspaceUsesDefaultNameAndNoAvatar() = runBlocking {
         val home = workspaces.list().single { it.isHome }
 
-        assertEquals("Sora", home.name)
+        assertEquals("小海兔", home.name)
         assertEquals(null, home.avatar)
         assertEquals(null, home.intro)
     }

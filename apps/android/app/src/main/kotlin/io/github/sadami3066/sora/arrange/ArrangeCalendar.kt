@@ -112,7 +112,7 @@ class CalendarPermissionGate(
             else -> "calendar"
         }
         return ArrangeCalendarPermissionException(
-            "Calendar $access permission was not granted; grant calendar access for Sora in system settings, then retry",
+            "Calendar $access permission was not granted; grant calendar access for 小海兔 in system settings, then retry",
         )
     }
 }

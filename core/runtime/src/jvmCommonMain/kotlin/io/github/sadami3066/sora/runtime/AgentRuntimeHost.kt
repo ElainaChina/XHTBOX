@@ -490,7 +490,7 @@ class AgentRuntimeHost internal constructor(
 
     companion object {
         const val HOME_ID = "home"
-        const val HOME_NAME = "Sora"
+        const val HOME_NAME = "小海兔"
         private const val ARMED_GOAL_RECOVERY_CONCURRENCY = 3
     }
 }

@@ -2,6 +2,7 @@
 dev/*
 !dev/environment.md
 !dev/v0.2.0-plan.md
+!dev/v0.2.1-plan.md
 DECISIONS.md
 GUIDE.md
 plan.md

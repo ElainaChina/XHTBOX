@@ -923,7 +923,7 @@ internal fun statusJson(status: ScreenStatusSnapshot): JsonObject = buildJsonObj
 
         "disabled" -> put(
             "hint",
-            "Accessibility service is off: enable Sora accessibility in settings; once enabled, nodes can be read and operated by ref",
+            "Accessibility service is off: enable 小海兔 accessibility in settings; once enabled, nodes can be read and operated by ref",
         )
     }
     val virtualInfo = status.virtual

@@ -48,6 +48,6 @@ class ProviderOAuthService(
     }
 
     private companion object {
-        const val AGENT_NAME = "Sora"
+        const val AGENT_NAME = "小海兔"
     }
 }
