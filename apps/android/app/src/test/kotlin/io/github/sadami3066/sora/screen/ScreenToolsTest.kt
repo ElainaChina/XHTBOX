@@ -164,7 +164,7 @@ class ScreenToolsTest {
         assertNull(result.isError)
         val text = result.text()
         assertTrue(text.contains("\"accessibility\":\"disabled\""))
-        assertTrue(text.contains("enable Sora accessibility"))
+        assertTrue(text.contains("enable 小海兔 accessibility"))
         assertTrue(text.contains("\"readNodes\":false"))
         assertTrue(text.contains("\"tap\":\"point\""))
         assertTrue(text.contains("\"virtual\""))
