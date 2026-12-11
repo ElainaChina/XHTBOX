@@ -118,7 +118,7 @@ class PersonaPackValidatorTest {
                 "/abs/path.json" to "{}",
                 "a\\..\\b.json" to "{}",
                 PersonaPackFormat.ENTRY_PERSONA to PersonaIdentityPack(name = "小海兔").toJson().toString(),
-            ),
+            ).mapValues { (_, content) -> content.toByteArray(Charsets.UTF_8) },
         )
         val result = PersonaPackValidator.validateZip(zip)
         assertFalse(result.ok)
