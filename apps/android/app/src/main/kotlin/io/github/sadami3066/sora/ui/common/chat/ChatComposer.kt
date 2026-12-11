@@ -563,6 +563,10 @@ private fun ChatComposerExpandedContent(
     val motionEnabled = LocalDdMotionEnabled.current
     val quote = state.quote
     var lastQuote by remember { mutableStateOf<QuotedMessage?>(null) }
+    val localModel = state.providerId == LocalModelManager.LOCAL_PROVIDER_ID
+    val thinkingSupported = remember(state.modelId) {
+        ModelCatalog.find(state.modelId)?.architecture?.contains("qwen3", ignoreCase = true) == true
+    }
 
     LaunchedEffect(quote) {
         if (quote != null) lastQuote = quote
@@ -698,6 +702,21 @@ private fun ChatComposerExpandedContent(
             }
         }
     }
+    // 本地模型的「思考 / 速度」单独成行：和模型胶囊挤在同一条 Row 里时，窄屏会把速度胶囊压成
+    // 一条竖条（真机 393dp 实测）。独立一行既能完整显示文字，也方便后续加档位。
+    if (state.providerId == LocalModelManager.LOCAL_PROVIDER_ID && state.inputEnabled) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = DdSpacing.Sm, end = DdSpacing.Sm, top = DdSpacing.Xxs)
+                .testTag("assistant_local_controls"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LocalThinkPill(enabled = thinkingSupported)
+            LocalSpeedPill()
+        }
+    }
     PluginComposerActionRow(
         onOpenPluginPage = actions.onOpenPluginPage,
         modifier = Modifier.padding(start = DdSpacing.Sm, end = DdSpacing.Sm, bottom = DdSpacing.Xxs),
@@ -721,11 +740,7 @@ private fun ChatComposerExpandedContent(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart,
         ) {
-            // 本地模型才有「思考 / 速度」两个胶囊（参照 IRIDIS 的输入框）。
-            val localModel = state.providerId == LocalModelManager.LOCAL_PROVIDER_ID
-            val thinkingSupported = remember(state.modelId) {
-                ModelCatalog.find(state.modelId)?.architecture?.contains("qwen3", ignoreCase = true) == true
-            }
+            // 模型胶囊独占这段宽度，思考/速度已经挪到上面单独一行。
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -750,13 +765,9 @@ private fun ChatComposerExpandedContent(
                         },
                         contentDescription = stringResource(R.string.assistant_model_chip, label),
                         testTag = "assistant_model",
-                        maxWidth = if (localModel) 118.dp else 172.dp,
+                        maxWidth = 172.dp,
                         thinking = thinkingBadge,
                     )
-                }
-                if (localModel) {
-                    LocalThinkPill(enabled = thinkingSupported)
-                    LocalSpeedPill()
                 }
             }
         }

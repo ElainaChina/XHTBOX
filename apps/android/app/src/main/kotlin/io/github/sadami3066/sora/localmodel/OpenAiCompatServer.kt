@@ -309,7 +309,7 @@ class OpenAiCompatServer(
         val thinking = thinkingFlag ?: reasoningEffortAllowsThinking(reasoningEffort)
         // 思考开着时给足预算（否则思考把 max_tokens 吃光、答案一个字都出不来）；关掉时按输入框的
         // 「极速」语义压到 1024，回答更短更快。
-        val defaultMaxTokens = if (thinking == true) 2048 else 1024
+        val defaultMaxTokens = if ((thinking ?: LocalChatPrefs.thinking.value) == true) 2048 else 1024
         return ChatCompletionRequest(
             model = (root["model"] as? JsonPrimitive)?.content ?: "local",
             messages = messages,
@@ -329,8 +329,17 @@ class OpenAiCompatServer(
             ?: request.thinking
             ?: LocalChatPrefs.thinking.value
 
+    /** 会先思考的模型家族；只有它们才需要在提示词里预填思考块。 */
+    private fun isThinkingModel(model: String): Boolean {
+        val name = model.lowercase()
+        return name.contains("qwen3") || name.contains("qwen35") || name.contains("gemma4")
+    }
+
     private fun completeOnce(output: OutputStream, request: ChatCompletionRequest, model: String) {
         val text = StringBuilder()
+        val thinking = resolveThinking(request)
+        // 关思考才剥推理块；开思考时原样上行，界面能看见字在动，不会停在空白处。
+        val hideThink = !thinking
         val think = ThinkFilter()
         var cancelled = false
         runBlocking {
@@ -341,17 +350,18 @@ class OpenAiCompatServer(
                     temperature = request.temperature,
                     topP = request.topP,
                     seed = request.seed ?: kotlin.random.Random.nextInt(),
-                    thinking = request.thinking ?: true,
+                    thinking = thinking,
+                    thinkingModel = isThinkingModel(model),
                 ),
             ).collect { chunk ->
                 when (chunk) {
-                    is GenerationChunk.Token -> text.append(think.push(chunk.text))
+                    is GenerationChunk.Token -> text.append(if (hideThink) think.push(chunk.text) else chunk.text)
                     GenerationChunk.Cancelled -> cancelled = true
                     GenerationChunk.Done -> Unit
                 }
             }
         }
-        text.append(think.flush())
+        if (hideThink) text.append(think.flush())
         val created = System.currentTimeMillis() / 1000
         val body = buildJsonObject {
             put("id", "chatcmpl-${System.currentTimeMillis()}")
@@ -424,6 +434,8 @@ class OpenAiCompatServer(
             output.flush()
         }
         emit("""{"role":"assistant"}""", null)
+        val thinking = resolveThinking(request)
+        val hideThink = !thinking
         val think = ThinkFilter()
         var cancelled = false
         runBlocking {
@@ -434,12 +446,18 @@ class OpenAiCompatServer(
                     temperature = request.temperature,
                     topP = request.topP,
                     seed = request.seed ?: kotlin.random.Random.nextInt(),
-                    thinking = request.thinking ?: true,
+                    thinking = thinking,
+                    thinkingModel = isThinkingModel(model),
                 ),
             ).collect { chunk ->
                 when (chunk) {
                     is GenerationChunk.Token -> emit(
-                        buildJsonObject { put("content", think.push(chunk.text)) }.toString(),
+                        buildJsonObject {
+                            put(
+                                "content",
+                                if (hideThink) think.push(chunk.text) else chunk.text,
+                            )
+                        }.toString(),
                         null,
                     )
                     GenerationChunk.Cancelled -> cancelled = true
@@ -447,7 +465,7 @@ class OpenAiCompatServer(
                 }
             }
         }
-        val held = think.flush()
+        val held = if (hideThink) think.flush() else ""
         if (held.isNotEmpty()) emit(buildJsonObject { put("content", held) }.toString(), null)
         emit("{}", if (cancelled) "cancelled" else "stop")
         output.write("data: [DONE]\n\n".toByteArray(StandardCharsets.UTF_8))

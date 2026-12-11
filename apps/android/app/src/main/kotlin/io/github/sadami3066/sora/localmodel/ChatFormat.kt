@@ -40,3 +40,26 @@ internal fun chatmlPrompt(messages: List<LocalChatMessage>): String = buildStrin
     }
     append("<|im_start|>assistant\n")
 }
+
+/**
+ * 思考开关的提示词兜底（对照 IRIDIS `Engine::format_prompt`）。
+ *
+ * 原生层只在模板串里找到 `Thinking…` 时才预填；若 `llama_chat_apply_template` 回退到 ChatML
+ * （模板缺失或解析失败），预填会被跳过、模型照样先思考很久。这里按模型家族补一次，且幂等：
+ * 原生层已经预填过时提示词末尾不是 `assistant\n`，直接原样返回。
+ */
+internal fun applyThinkingPrefill(
+    prompt: String,
+    thinking: Boolean,
+    supportsThinking: Boolean,
+): String {
+    if (!supportsThinking || !prompt.endsWith("assistant\n")) return prompt
+    return if (thinking) {
+        prompt + THINK_OPEN
+    } else {
+        prompt + THINK_OPEN + THINK_CLOSE
+    }
+}
+
+private const val THINK_OPEN = "Thinking…\n"
+private const val THINK_CLOSE = "\n…\n\n"

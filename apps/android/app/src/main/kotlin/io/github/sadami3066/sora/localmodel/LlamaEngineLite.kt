@@ -77,6 +77,8 @@ data class GenerationParams(
     val seed: Int = Random.nextInt(),
     /** 是否允许模型先思考；false 时原生层预填空思考块，模型直接作答。 */
     val thinking: Boolean = true,
+    /** 该模型是否属于「会思考」的家族；原生层模板判定失败时，Kotlin 侧据此兜底预填。 */
+    val thinkingModel: Boolean = false,
 )
 
 data class LoadConfig(
@@ -206,15 +208,20 @@ class LlamaEngineLite internal constructor(
                     else -> ">2000"
                 },
                 "最大token" to params.maxTokens.toString(),
+                "思考开关" to if (params.thinking) "开" else "关",
             ),
         )
         val job = launch(Dispatchers.IO) {
             try {
                 mutex.withLock {
                     if (handle == 0L) throw LlamaEngineException("模型已卸载")
-                    val prompt = bridge.applyChatTemplate(current, messages, params.thinking).ifBlank {
-                        chatmlPrompt(messages)
-                    }
+                    val prompt = applyThinkingPrefill(
+                        bridge.applyChatTemplate(current, messages, params.thinking).ifBlank {
+                            chatmlPrompt(messages)
+                        },
+                        params.thinking,
+                        params.thinkingModel,
+                    )
                     val started = System.currentTimeMillis()
                     var firstTokenAt = 0L
                     var producedChars = 0
