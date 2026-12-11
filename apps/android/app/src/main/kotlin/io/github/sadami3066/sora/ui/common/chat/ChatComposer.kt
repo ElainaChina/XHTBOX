@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,10 @@ import io.github.sadami3066.sora.design.DdTextAction
 import io.github.sadami3066.sora.design.DdType
 import io.github.sadami3066.sora.design.LocalDdMotionEnabled
 import io.github.sadami3066.sora.design.soraColors
+import io.github.sadami3066.sora.localmodel.LocalChatPrefs
+import io.github.sadami3066.sora.localmodel.LocalModelManager
+import io.github.sadami3066.sora.localmodel.LocalSpeed
+import io.github.sadami3066.sora.localmodel.ModelCatalog
 import io.github.sadami3066.sora.runtime.ModelOption
 import io.github.sadami3066.sora.runtime.ProviderSummary
 import io.github.sadami3066.sora.runtime.QueuedInput
@@ -558,6 +563,10 @@ private fun ChatComposerExpandedContent(
     val motionEnabled = LocalDdMotionEnabled.current
     val quote = state.quote
     var lastQuote by remember { mutableStateOf<QuotedMessage?>(null) }
+    val localModel = state.providerId == LocalModelManager.LOCAL_PROVIDER_ID
+    val thinkingSupported = remember(state.modelId) {
+        ModelCatalog.find(state.modelId)?.architecture?.contains("qwen3", ignoreCase = true) == true
+    }
 
     LaunchedEffect(quote) {
         if (quote != null) lastQuote = quote
@@ -693,6 +702,21 @@ private fun ChatComposerExpandedContent(
             }
         }
     }
+    // 本地模型的「思考 / 速度」单独成行：和模型胶囊挤在同一条 Row 里时，窄屏会把速度胶囊压成
+    // 一条竖条（真机 393dp 实测）。独立一行既能完整显示文字，也方便后续加档位。
+    if (state.providerId == LocalModelManager.LOCAL_PROVIDER_ID && state.inputEnabled) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = DdSpacing.Sm, end = DdSpacing.Sm, top = DdSpacing.Xxs)
+                .testTag("assistant_local_controls"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LocalThinkPill(enabled = thinkingSupported)
+            LocalSpeedPill()
+        }
+    }
     PluginComposerActionRow(
         onOpenPluginPage = actions.onOpenPluginPage,
         modifier = Modifier.padding(start = DdSpacing.Sm, end = DdSpacing.Sm, bottom = DdSpacing.Xxs),
@@ -716,29 +740,35 @@ private fun ChatComposerExpandedContent(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (state.modelControlsVisible) {
-                val thinkingBadge = if (
-                    state.thinkingLevel != ThinkingLevel.OFF &&
-                    state.thinkingLevels.any { it != ThinkingLevel.OFF }
-                ) {
-                    thinkingLabel(state.thinkingLevel)
-                } else {
-                    null
+            // 模型胶囊独占这段宽度，思考/速度已经挪到上面单独一行。
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (state.modelControlsVisible) {
+                    val thinkingBadge = if (
+                        state.thinkingLevel != ThinkingLevel.OFF &&
+                        state.thinkingLevels.any { it != ThinkingLevel.OFF }
+                    ) {
+                        thinkingLabel(state.thinkingLevel)
+                    } else {
+                        null
+                    }
+                    ComposerChip(
+                        text = label,
+                        onClick = {
+                            if (state.configured || state.providers.isNotEmpty()) {
+                                actions.onModelsOpenChange(true)
+                            } else {
+                                actions.onManageProviders()
+                            }
+                        },
+                        contentDescription = stringResource(R.string.assistant_model_chip, label),
+                        testTag = "assistant_model",
+                        maxWidth = 172.dp,
+                        thinking = thinkingBadge,
+                    )
                 }
-                ComposerChip(
-                    text = label,
-                    onClick = {
-                        if (state.configured || state.providers.isNotEmpty()) {
-                            actions.onModelsOpenChange(true)
-                        } else {
-                            actions.onManageProviders()
-                        }
-                    },
-                    contentDescription = stringResource(R.string.assistant_model_chip, label),
-                    testTag = "assistant_model",
-                    maxWidth = 172.dp,
-                    thinking = thinkingBadge,
-                )
             }
         }
         if (state.sending && canSend && actions.onSendFollowUp != null) {
@@ -954,6 +984,97 @@ internal fun ComposerChip(
                 )
             }
             DdIcon(icon = DdIcons.ChevronDown, tint = colors.inkTertiary, size = 12.dp)
+        }
+    }
+}
+
+/** 「思考」胶囊：开 = 品牌色实底，关 = 浅底；模型不支持思考时置灰不可点。 */
+@Composable
+private fun LocalThinkPill(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = soraColors()
+    val thinking by LocalChatPrefs.thinking.collectAsState()
+    val on = thinking && enabled
+    LocalPill(
+        label = stringResource(R.string.local_think_label),
+        icon = DdIcons.Bulb,
+        fill = if (on) colors.accent else colors.raised,
+        foreground = if (on) colors.onAccent else colors.inkSecondary,
+        enabled = enabled,
+        contentDescription = when {
+            !enabled -> stringResource(R.string.local_think_unsupported)
+            thinking -> stringResource(R.string.local_think_on_desc)
+            else -> stringResource(R.string.local_think_off_desc)
+        },
+        testTag = "assistant_local_think",
+        onClick = { if (enabled) LocalChatPrefs.toggleThinking() },
+        modifier = modifier,
+    )
+}
+
+/** 「速度」胶囊：省电 / 均衡 / 极速，点一下切到下一档（参照 IRIDIS 的速度胶囊）。 */
+@Composable
+private fun LocalSpeedPill(modifier: Modifier = Modifier) {
+    val colors = soraColors()
+    val speed by LocalChatPrefs.speed.collectAsState()
+    val label = stringResource(speed.labelRes)
+    LocalPill(
+        label = label,
+        icon = DdIcons.Bolt,
+        fill = when (speed) {
+            LocalSpeed.SAVING -> colors.raised
+            LocalSpeed.BALANCED -> androidx.compose.ui.graphics.lerp(colors.raised, colors.accent, 0.45f)
+            LocalSpeed.FAST -> colors.accent
+        },
+        foreground = if (speed == LocalSpeed.FAST) colors.onAccent else colors.inkSecondary,
+        enabled = true,
+        contentDescription = stringResource(R.string.local_speed_desc, label),
+        testTag = "assistant_local_speed",
+        onClick = {
+            LocalChatPrefs.cycleSpeed()
+            // 档位只影响线程数，已加载的模型需要重载才生效；生成中会推到下次加载。
+            LocalModelManager.applySpeedChange()
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun LocalPill(
+    label: String,
+    icon: DdIcon,
+    fill: Color,
+    foreground: Color,
+    enabled: Boolean,
+    contentDescription: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tint = if (enabled) foreground else foreground.copy(alpha = 0.5f)
+    DdPressable(
+        onClick = onClick,
+        modifier = modifier.height(34.dp).testTag(testTag),
+        shape = RoundedCornerShape(percent = 50),
+        background = if (enabled) fill else fill.copy(alpha = 0.5f),
+        enabled = enabled,
+        contentDescription = contentDescription,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            DdIcon(icon = icon, tint = tint, size = 14.dp)
+            Text(
+                text = label,
+                style = DdType.chip,
+                color = tint,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

@@ -192,7 +192,8 @@ Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeCancel(JNIEnv *, job
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeApplyChatTemplate(
-        JNIEnv * env, jobject, jlong handle, jobjectArray roles, jobjectArray contents, jboolean add_assistant) {
+        JNIEnv * env, jobject, jlong handle, jobjectArray roles, jobjectArray contents,
+        jboolean add_assistant, jboolean thinking) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     g_last_error.clear();
     if (engine == nullptr || engine->model == nullptr) {
@@ -229,6 +230,24 @@ Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeApplyChatTemplate(
     std::string out(static_cast<size_t>(needed), '\0');
     llama_chat_apply_template(chosen.c_str(), messages.data(), messages.size(),
                               add_assistant == JNI_TRUE, out.data(), static_cast<int32_t>(out.size()));
+
+    // 思考开关真正生效的位置（参照 IRIDIS engine::format_prompt）：
+    // llama_chat_apply_template 不跑 jinja、也不传 enable_thinking，光在消息里写 /no_think
+    // 对 Qwen3 这类模板无效——模型照旧先输出一大段思考，max_tokens 被吃光，
+    // 客户端看到的就是「一直停在正在深度思考」。这里直接改提示词结尾：
+    //   · 关闭思考：预填一个空的思考块，模型必须接着写正文；
+    //   · 打开思考：模板带 enable_thinking 的小模型默认不思考，补一个  thinking 开头。
+    const bool assistant_tail =
+            out.size() >= 10 && out.compare(out.size() - 10, 10, "assistant\n") == 0;
+    const bool template_thinks = chosen.find(" thinking") != std::string::npos;
+    const bool template_has_switch = chosen.find("enable_thinking") != std::string::npos;
+    if (assistant_tail && template_thinks) {
+        if (thinking != JNI_TRUE) {
+            out += " thinking\n\n\n\n";
+        } else if (template_has_switch) {
+            out += " thinking\n";
+        }
+    }
     return env->NewStringUTF(out.c_str());
 }
 
@@ -271,10 +290,42 @@ Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeGenerate(
         tokens.erase(tokens.begin(), tokens.end() - static_cast<long>(keep));
     }
 
-    llama_batch batch = llama_batch_get_one(tokens.data(), static_cast<int32_t>(tokens.size()));
-    if (llama_decode(engine->ctx, batch) != 0) {
-        g_last_error = "提示词解码失败（上下文长度不足或模型不兼容）";
-        return 1;
+    // 分片喂入提示词：llama_decode 内部有硬断言 n_tokens <= n_batch（n_batch 此处取
+    // min(n_ctx, 512)），一次性喂入超过 512 token 的 prompt 会让原生层 GGML_ASSERT
+    // 直接 abort，表现为聊天一发送就闪退（ApplicationExitInfo: CRASH_NATIVE）。
+    // 试运行输入短，永远碰不到这个边界，所以只有对话框会崩。
+    const int32_t batch_cap = static_cast<int32_t>(
+        std::max<uint32_t>(1, llama_n_batch(engine->ctx)));
+    int32_t prompt_status = 0;
+    for (size_t offset = 0; offset < tokens.size();
+         offset += static_cast<size_t>(batch_cap)) {
+        if (engine->cancel.load()) {
+            prompt_status = 2;
+            break;
+        }
+        const size_t remain = tokens.size() - offset;
+        const int32_t n = static_cast<int32_t>(
+            std::min<size_t>(static_cast<size_t>(batch_cap), remain));
+        llama_batch batch = llama_batch_init(n, 0, 1);
+        for (int32_t i = 0; i < n; ++i) {
+            const size_t index = offset + static_cast<size_t>(i);
+            batch.token[i] = tokens[index];
+            batch.pos[i] = static_cast<llama_pos>(index);
+            batch.n_seq_id[i] = 1;
+            batch.seq_id[i][0] = 0;
+            batch.logits[i] = (index + 1 == tokens.size()) ? 1 : 0;
+        }
+        batch.n_tokens = n;
+        const int32_t decoded = llama_decode(engine->ctx, batch);
+        llama_batch_free(batch);
+        if (decoded != 0) {
+            g_last_error = "提示词解码失败（上下文长度不足或模型不兼容）";
+            prompt_status = 1;
+            break;
+        }
+    }
+    if (prompt_status != 0) {
+        return prompt_status;
     }
 
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();

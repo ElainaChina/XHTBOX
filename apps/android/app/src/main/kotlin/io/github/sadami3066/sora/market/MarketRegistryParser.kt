@@ -24,21 +24,24 @@ internal object MarketRegistryParser {
         val array = root["entries"] as? JsonArray ?: error("market registry is missing entries")
         if (array.size > MarketDefaults.MAX_ENTRIES) error("too many market entries")
         val seen = HashSet<String>(array.size)
-        val entries = array.mapIndexed { index, element ->
+        val entries = array.mapIndexedNotNull { index, element ->
             val obj = element as? JsonObject ?: error("entry #$index has an invalid format")
-            val entry = parseEntry(obj)
+            // 未知 type 跳过而不是整包失败：旧客户端遇到新条目（例如后续的贴纸包）时
+            // 只是少一条，不会把整份 registry 判废、连带缓存一起失效。
+            val entry = parseEntry(obj) ?: return@mapIndexedNotNull null
             if (!seen.add(entry.id)) error("duplicate market entry: ${entry.id}")
             entry
         }
         return MarketRegistry(schemaVersion, generatedAt, keyId, entries)
     }
 
-    private fun parseEntry(obj: JsonObject): MarketEntry {
+    /** 返回 null 表示该条目类型本版本不认识，调用方跳过即可（前向兼容）。 */
+    private fun parseEntry(obj: JsonObject): MarketEntry? {
         val type = when (obj.string("type")) {
             "plugin" -> MarketEntryType.Plugin
             "skill" -> MarketEntryType.Skill
             "mcp" -> MarketEntryType.Mcp
-            else -> error("unknown entry type")
+            else -> return null
         }
         val id = obj.string("id")?.takeIf { it.isNotBlank() } ?: error("entry is missing id")
         val category = obj.string("category")?.trim()?.takeIf { it.isNotEmpty() }

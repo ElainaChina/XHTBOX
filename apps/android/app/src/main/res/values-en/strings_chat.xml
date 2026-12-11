@@ -220,4 +220,13 @@
     <string name="chat_structured_goal_round">Goal round</string>
     <string name="chat_structured_reminder">Scheduled reminder</string>
     <string name="chat_structured_job">Background task update</string>
+    <string name="local_think_label">Think</string>
+    <string name="local_think_on_desc">Thinking on, tap to turn off</string>
+    <string name="local_think_off_desc">Thinking off, tap to turn on</string>
+    <string name="local_think_unsupported">This model can\'t think</string>
+    <string name="local_speed_saving">Saver</string>
+    <string name="local_speed_balanced">Balanced</string>
+    <string name="local_speed_fast">Turbo</string>
+    <string name="local_speed_desc">Speed %1$s, tap to switch</string>
+    <string name="local_speed_applied">Speed switched to %1$s</string>
 </resources>

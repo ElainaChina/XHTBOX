@@ -25,7 +25,11 @@ internal interface LlamaBridge {
     fun loadModel(path: String, nCtx: Int, nThreads: Int): Long
     fun freeModel(handle: Long)
     fun cancel(handle: Long)
-    fun applyChatTemplate(handle: Long, messages: List<LocalChatMessage>): String
+    fun applyChatTemplate(
+        handle: Long,
+        messages: List<LocalChatMessage>,
+        thinking: Boolean = true,
+    ): String
     fun generate(handle: Long, prompt: String, params: GenerationParams, sink: TokenSink): Int
 }
 
@@ -39,12 +43,17 @@ internal object JniLlamaBridge : LlamaBridge {
     override fun freeModel(handle: Long) = LlamaNative.nativeFreeModel(handle)
     override fun cancel(handle: Long) = LlamaNative.nativeCancel(handle)
 
-    override fun applyChatTemplate(handle: Long, messages: List<LocalChatMessage>): String =
+    override fun applyChatTemplate(
+        handle: Long,
+        messages: List<LocalChatMessage>,
+        thinking: Boolean,
+    ): String =
         LlamaNative.nativeApplyChatTemplate(
             handle,
             messages.map { it.role }.toTypedArray(),
             messages.map { it.content }.toTypedArray(),
             true,
+            thinking,
         )
 
     override fun generate(handle: Long, prompt: String, params: GenerationParams, sink: TokenSink): Int =
@@ -66,6 +75,10 @@ data class GenerationParams(
     val topP: Float = 0.9f,
     val topK: Int = 40,
     val seed: Int = Random.nextInt(),
+    /** 是否允许模型先思考；false 时原生层预填空思考块，模型直接作答。 */
+    val thinking: Boolean = true,
+    /** 该模型是否属于「会思考」的家族；原生层模板判定失败时，Kotlin 侧据此兜底预填。 */
+    val thinkingModel: Boolean = false,
 )
 
 data class LoadConfig(
@@ -102,7 +115,15 @@ class LlamaEngineLite internal constructor(
 
     @Volatile private var handle: Long = 0L
 
+    /** 生成序号：只有「当前这一代」才有权取消原生推理，避免上一条流程的
+     * 取消信号把刚开始的新一条打死（曾表现为点了发送却毫无输出）。 */
+    private val generationSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private val activeGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
     val isReady: Boolean get() = handle != 0L
+
+    /** 是否有加载/生成正在占用引擎（速度档位切换时据此决定是否立刻重载）。 */
+    val isBusy: Boolean get() = mutex.isLocked
 
     suspend fun load(path: String, config: LoadConfig = LoadConfig()): Result<State.Ready> =
         withContext(Dispatchers.IO) {
@@ -174,6 +195,8 @@ class LlamaEngineLite internal constructor(
             close(LlamaEngineException("消息为空"))
             return@channelFlow
         }
+        val generationId = generationSeq.incrementAndGet()
+        activeGeneration.set(generationId)
         val assembler = Utf8Assembler()
         val promptChars = messages.sumOf { it.content.length }
         Telemetry.track(
@@ -185,16 +208,22 @@ class LlamaEngineLite internal constructor(
                     else -> ">2000"
                 },
                 "最大token" to params.maxTokens.toString(),
+                "思考开关" to if (params.thinking) "开" else "关",
             ),
         )
         val job = launch(Dispatchers.IO) {
             try {
                 mutex.withLock {
                     if (handle == 0L) throw LlamaEngineException("模型已卸载")
-                    val prompt = bridge.applyChatTemplate(current, messages).ifBlank {
-                        chatmlPrompt(messages)
-                    }
+                    val prompt = applyThinkingPrefill(
+                        bridge.applyChatTemplate(current, messages, params.thinking).ifBlank {
+                            chatmlPrompt(messages)
+                        },
+                        params.thinking,
+                        params.thinkingModel,
+                    )
                     val started = System.currentTimeMillis()
+                    var firstTokenAt = 0L
                     var producedChars = 0
                     val status = bridge.generate(
                         current,
@@ -203,6 +232,7 @@ class LlamaEngineLite internal constructor(
                         TokenSink { bytes ->
                             val text = assembler.feed(bytes)
                             if (text.isNotEmpty()) {
+                                if (firstTokenAt == 0L) firstTokenAt = System.currentTimeMillis()
                                 producedChars += text.length
                                 trySend(GenerationChunk.Token(text))
                             }
@@ -219,6 +249,8 @@ class LlamaEngineLite internal constructor(
                                 mapOf(
                                     "输出字数" to producedChars.toString(),
                                     "耗时秒" to ((System.currentTimeMillis() - started) / 1000).toString(),
+                                    "首字秒" to if (firstTokenAt == 0L) "-" else
+                                        ((firstTokenAt - started) / 1000).toString(),
                                 ),
                             )
                             trySend(GenerationChunk.Done)
@@ -231,6 +263,7 @@ class LlamaEngineLite internal constructor(
                             bridge.lastError().ifBlank { "本地推理失败" },
                         )
                     }
+                    activeGeneration.compareAndSet(generationId, 0L)
                 }
                 close()
             } catch (cancel: CancellationException) {
@@ -246,8 +279,10 @@ class LlamaEngineLite internal constructor(
         }
         awaitClose {
             job.cancel()
-            val currentHandle = handle
-            if (currentHandle != 0L) bridge.cancel(currentHandle)
+            if (activeGeneration.compareAndSet(generationId, 0L)) {
+                val currentHandle = handle
+                if (currentHandle != 0L) bridge.cancel(currentHandle)
+            }
         }
     }.buffer(kotlinx.coroutines.channels.Channel.UNLIMITED)
 

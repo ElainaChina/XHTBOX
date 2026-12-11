@@ -53,6 +53,16 @@ object LogCatalog {
             ),
         )
         put(
+            "XHT-SYS-0303",
+            Entry(
+                "XHT-SYS-0303",
+                "速度档位重载失败",
+                "切换省电/均衡/极速后重新加载本地模型失败",
+                "重新选择模型或重启应用；仍失败请导出日志反馈",
+                true,
+            ),
+        )
+        put(
             "XHT-SYS-0404",
             Entry(
                 "XHT-SYS-0404",
@@ -104,6 +114,8 @@ object LogCatalog {
         )
         put("XHT-ENG-0105", Entry("XHT-ENG-0105", "模型下载完成", "—", "—", false))
         put("XHT-ENG-0106", Entry("XHT-ENG-0106", "本地 OpenAI 服务启动失败", "端口被占用或权限异常", "更换端口后重试", true))
+        put("XHT-ENG-0110", Entry("XHT-ENG-0110", "速度档位已改，生成中暂不重载", "当前有生成任务在跑", "停止生成后再切换速度", false))
+        put("XHT-ENG-0111", Entry("XHT-ENG-0111", "速度档位已生效", "—", "—", false))
         // ── NET 网络（功能一） ────────────────────────────────────
         put("XHT-NET-0301", Entry("XHT-NET-0301", "模型文件校验失败", "下载内容损坏或源文件已变更", "删除后重新下载", true))
         put(
