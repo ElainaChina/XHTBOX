@@ -1,6 +1,6 @@
-# 小海兔BOX 开发计划书 v3.16
+# 小海兔BOX 开发计划书 v3.17
 
-> 版本：v3.16（新增打包触发唯一化：只有用户明确下达打包指令才打包，未指令前持续源码迭代；打包只走快通道，节约时间与算力。落入 10.6 / 10.7。另：P0 崩溃修复批次占 0.2.5 / 206，里程碑顺延；出包通道唯一化维持）
+> 版本：v3.17（参照源重排：moeru-ai/airi 升为 M4~M8 首要参照（patch + 策略层 + 架构，组件层不移植、不引入 Node 构建），petbox 降为演出层补充、jingban-desktop 降为无构建器样板，均 MIT 入 1.11.5；M4 渲染避坑改用 AIRI patch 为主 / petbox 兜底，口型升级为 RMS 保底 + 音素级增强双档统一接口，JS 桥确立动作 / 口型双通道汇入 Pose 架构。另：v3.16 打包触发唯一化维持）
 > 日期：2026-12-11
 > 仓库：<https://github.com/ElainaChina/XHTBOX>
 > 本地路径：`/workspace/sora-src`（历史目录名，不代表产品名或更新源）
@@ -332,11 +332,11 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 **M4 Live2D 立绘（v0.3.2 / 212，因 1.12 语音里程碑插入顺延）**：
 
 1. 资产通道：模型（`.model3.json` 等）与 `live2dcubismcore.js` 经人格包 assets / 市场条目下载至应用私有目录，不入 Git 仓库；
-2. WebView 渲染：以 jingban-desktop web 渲染层为基础移植胶水页入 assets（选型一致：pixi.js 6.5.10 + pixi-live2d-display 0.4.0；逐文件移植清单见 1.11.5）；避坑：0.4.0 官方构建存在模型鼻梁黑方块缺陷，采用 petbox 公开的改造构建（MIT，见 1.11.5）或先行真机验证；
-3. JS 桥：对话事件 → motion 触发；TTS 音频 → WebAudio 口型同步（RMS 包络 60Hz 逐帧喂嘴开合参数，实现参照 petbox `stage/voice.js`，见 1.11.5）；
-4. Bot 模型挂载与切换 UI；本地模型 + 本地渲染全程可离线；
-5. 验收：真机逐项——显示 / 口型 / 切换模型 / 离线 / 模型授权合规（DeepSoul 鲸鱼娘模型资产不可复用）；
-6. 参考实现与移植对照：jingban-desktop（MIT，commit `1d1aeda`）与 petbox（MIT，commit `14980d3`）逐文件移植清单见 1.11.5；首个模型候选：小鱼 DaFeiYu（`UPSTREAM-LICENSE` 为 Apache-2.0），经资产通道分发；版权登记 `THIRD_PARTY_NOTICES.md`。
+2. WebView 渲染：胶水页自写入 assets（选型：pixi.js 6.5.10 + pixi-live2d-display 0.4.0）；避坑：0.4.0 官方构建存在模型鼻梁黑方块缺陷，改用 AIRI 官方 patch（公开可审计，MIT，见 1.11.5 参照一）为主，petbox 改造构建降为兜底，先行真机验证；
+3. JS 桥（动作 / 口型双通道汇入 Pose，参照 AIRI `model-driver-magic-live2d`）：动作通道——对话事件 → motion 触发，动作侧默认 `skipMouthOpen`，与口型通道互不覆盖；口型通道——双档统一接口：保底档 RMS 包络 60Hz 逐帧喂嘴开合（petbox `stage/voice.js` 思路），增强档音素级 AEIOU 权重（AIRI `model-driver-lipsync` vowel-driver 思路自写：amplitude=(volume×0.9)^0.7、S 咝音映射小口型防硬 snap、cap 0.7 / 更新间隔 40ms / lerp 120ms 平滑），支持增强档降级保底档；
+4. Bot 模型挂载与切换 UI（挂载建模参照 AIRI `core-character` AvatarModelReference）；本地模型 + 本地渲染全程可离线；
+5. 验收：真机逐项——显示 / 口型（双档切换）/ 切换模型 / 离线 / 模型授权合规（DeepSoul 鲸鱼娘模型资产不可复用）；
+6. 参考实现与移植对照：AIRI（MIT，主参照）+ petbox（MIT，演出层补充）+ jingban-desktop（MIT，无构建器样板），逐项见 1.11.5；首个模型候选：小鱼 DaFeiYu（`UPSTREAM-LICENSE` 为 Apache-2.0），经资产通道分发；版权登记 `THIRD_PARTY_NOTICES.md`。
 
 #### 1.11.3 里程碑发版对照
 
@@ -356,9 +356,28 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 - 文案新增一律同步 `values-en`；本地只改源码，构建 / 测试全部交 CI；每里程碑 1 次全量 CI，失败重跑 ≤ 2 次；
 - 自检确认：M2 复用 M1 的 schema / validator，无循环依赖；M4 依赖 M1 资产通道与 M2 挂载，不依赖 M3；growth slug 在 M2 导入与 M3 运行时两侧一致；diary 生成不假设不存在的摘要能力；隐私过滤（PERSONAL 域）在导出与导入双侧生效。
 
-#### 1.11.5 jingban-desktop 与 dsh-desktop-petbox 复用对照表（MIT · M4 ~ M8 的移植依据）
+#### 1.11.5 移植与参考实现对照表（MIT · M4 ~ M8 的移植依据；v3.17 参照重排）
 
-> 仓库：<https://github.com/chengjiang-zi/jingban-desktop>（MIT，作者：澄江子；核对基线 commit `1d1aeda`，2026-12-11 克隆勘察）。源码确认：其渲染层选型与本章 M4 完全一致（pixi.js 6.5.10 + pixi-live2d-display 0.4.0），同为「壳 + web 渲染层」架构——Electron 壳不移植，web 层经 WebView 直接复用。MIT 代码移植须保留版权声明并登记 `THIRD_PARTY_NOTICES.md`。
+> 2026-12-11 参照重排：**AIRI（moeru-ai/airi）升为首要参照**——渲染 patch 公开可审计、策略层有单测、覆盖 M4 ~ M8 全链路与移动端经验；胶水页仍自写（AIRI 组件层为 Vue/TS 构建链，不移植、不引入 Node 构建）。petbox 降为演出层补充，jingban-desktop 降为无构建器逐文件样板。三者均 MIT，移植须保留版权声明并登记 `THIRD_PARTY_NOTICES.md`。
+
+**参照一（主）：moeru-ai/airi**（<https://github.com/moeru-ai/airi>，2026-12-11 勘察：52.3k stars / v0.16.0 / 活跃维护）
+
+| AIRI 模块 | 已实现内容 | 接入点 | 采用方式 |
+| --- | --- | --- | --- |
+| `patches/pixi-live2d-display.patch` | pixi-live2d-display 渲染缺陷修复（含鼻梁黑方块） | M4 渲染避坑 | patch 文件直接取用，替代 petbox 不可审计改造构建（后者降为兜底）；渲染选型同为 pixi.js 6.5.10 |
+| `model-driver-lipsync` | wLipSync 音素级口型三层架构：shared（纯逻辑可测）/ runtime（AudioWorklet 工厂）/ live2d（渲染映射自持）；参数 amplitude=(volume×0.9)^0.7、S 咝音映射小口型防硬 snap、cap 0.7、更新 40ms、lerp 120ms | M4 口型增强档 | 思路与参数自写实现（MIT 署名）；接口兼容 RMS 降级 |
+| `model-driver-magic-live2d` | Generator → OutputFilter → Target 驱动环；动作 / 口型双通道汇入 Pose，动作侧默认 skipMouthOpen | M4 JS 桥架构 | 架构借鉴，双通道互不覆盖 |
+| `core-character`（AvatarModelReference） | live2d / vrm / mmd / spine / tachie 五类引用建模（id + displayModelId + type + config） | M4 挂载建模 | 建模参照 |
+| `pipelines-audio` | capture / level / playback / priority（播放优先级与打断排队）/ speech-pipeline / llm-streaming-control（LLM 流式分句调度） | M5 / M7 | 协议与状态机参考 |
+| `plugin-protocol` / `plugin-sdk` | 插件协议与 SDK | F3-05 | 协议设计参考 |
+| `live2d-zip-loader` | zip 模型装载 | M4 资产挂载 | 与人格包 assets/ 模型挂载同构参考 |
+| 移动端 stage-pocket + DevLog 2026.03.23 | Capacitor 移动壳与 WebView 性能经验 | M4 / M7 移动侧 | 性能经验参考 |
+
+**AIRI 边界**：组件层（Vue 组件、composables、i18n、provider 生态）一律不移植；Memory Alaya 未实现（仅路线图）不参考。
+
+**参照二（无构建器样板）：jingban-desktop**
+
+> 仓库：<https://github.com/chengjiang-zi/jingban-desktop>（MIT，作者：澄江子；基线 commit `1d1aeda`，2026-12-11 克隆勘察）。价值在「Electron 壳 + 原生 JS web 层」的逐文件可搬性，作为胶水页自写的结构样板；Electron 壳不移植，web 层经 WebView 复用。
 
 **移植清单（web 渲染层 → Android assets + JS 桥）**：
 
@@ -376,21 +395,21 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 
 **明确不移植**：`desktop/*.cjs`（Electron 壳与 IPC——由 Android WebView JS 桥替代）；`lib/memory.mjs` / `lib/mem0.mjs`（与 Memory v3 功能重复，防双记忆源冗余）；`local-asr/`（Whisper 本地识别与「不新增二进制依赖」铁律冲突，识别走系统 SpeechRecognizer）；`web/bongo-scene.mjs` + `desktop/bongo-input.cjs`（BongoCat 键盘互动，场景不符）。
 
-**演出层增强参考二：dsh-desktop-petbox（棉花糖 · whale-pet-shell）**
+**参照三（演出层补充）：dsh-desktop-petbox（棉花糖 · whale-pet-shell）**
 
-> 仓库：<https://github.com/HoppoChan0721/dsh-desktop-petbox>（MIT，commit `14980d3`，2026-11-14，2026-12-11 克隆勘察）。定位与鲸伴互补：**纯演出层**（无对话 / ASR / 记忆 / 相机），演出细节更精。vendor 为 PixiJS 6.5.10 + pixi-live2d-display 0.4.0 **改造构建**（均 MIT）：官方构建存在模型鼻梁黑方块渲染缺陷，改造构建修复之，但改造内容上游未公开说明，升级时需逐版验证。
+> 仓库：<https://github.com/HoppoChan0721/dsh-desktop-petbox>（MIT，commit `14980d3`，2026-11-14，2026-12-11 克隆勘察）。纯演出层（无对话 / ASR / 记忆 / 相机），演出细节更精；vendor 为 PixiJS 6.5.10 + pixi-live2d-display 0.4.0 改造构建（均 MIT）——原「改造构建避坑」职责已由 AIRI patch 接替，改造构建降为兜底，改造内容上游未公开说明，使用前需逐版验证。
 
 | petbox 文件 | 已实现功能 | 接入点 | 改造要点 |
 | --- | --- | --- | --- |
-| `stage/voice.js` | wav RMS 包络驱动口型（60Hz，页面内 AudioContext 解码时顺手计算） | M4 口型 | 与鲸伴 `pcm.mjs` 同思路、实现更完整（RMS 包络逐帧喂嘴开合参数）；音频源接 M5 引擎输出 |
+| `stage/voice.js` | wav RMS 包络驱动口型（60Hz，页面内 AudioContext 解码时顺手计算） | M4 口型保底档 | RMS 包络逐帧喂嘴开合；音频源接 M5 引擎输出；作为音素级增强档的降级实现 |
 | `stage/mood.js` | 中文心情 → 表情 + 俯身 + 歪头 + 手势一次编排（MOODS / FALLBACK / intensity） | M6 情绪反应 | 情绪标签解析后走此编排一次给全，替代逐参数下发 |
 | `stage/touch.js` / `stage/interact.js` | 身体分区点触反应（发 / 头 / 脖 / 胸 / 腰 / 裙 / 腿 / 脚，尾巴单算） | M4 互动 | 分区 hit-area 映射模型参数；鼠标事件改触摸 |
 | `stage/bubble.js` + `stage/text.js` | 气泡 + 逐字显示 | M4 展示 | 文案与字体接应用主题 |
 | `stage/engine.js` / `stage/stage.js` | 自渲染舞台：脚底基线对齐、体型预设、待机呼吸相位 | M4 渲染 | 窗口置顶 / 像素穿透不移植（Electron 专属）；基线对齐与体型预设保留 |
 
-**对比结论（不替换鲸伴，互补并入）**：petbox 缺对话 / 语音识别 / 记忆 / 相机——这些恰是宿主已有或 M5 ~ M8 已规划的部分；其价值在演出层细节与 0.4.0 渲染避坑。两者同为 MIT、Cubism Core 自备方式一致，可并存参考。
+**对比结论（v3.17）**：AIRI 为主（patch + 策略层 + 架构，组件层不移植），petbox 与 jingban 降为补充——petbox 的可直接搬入胶水页演出层纯 JS（mood 编排 / touch 分区 / 气泡）仍有价值，jingban 的无构建器 web 层是自写胶水页的结构样板；Cubism Core 自备方式一致，可并存参考。
 
-**对计划的影响**：M4 从「自写胶水页」降为「移植 + 改造」，工作量显著下降；M6 情绪标记管线获得同构实现参照（`web/actions.mjs`）与全身编排参照（`stage/mood.js`）；M7 打断状态机与 M8 帧附加均有现成实现可学；M4 渲染需采用 0.4.0 改造构建避坑鼻梁黑方块。
+**对计划的影响（v3.17 重排）**：M4 黑方块避坑从「petbox 改造构建」升级为「AIRI 公开 patch（主）+ petbox 构建（兜底）」；M4 口型从单一 RMS 升级为「RMS 保底 + 音素级增强」双档统一接口；M4 JS 桥确立「动作 / 口型双通道汇入 Pose、动作侧 skipMouthOpen」架构；M5 播放优先级与打断排队获得 AIRI `pipelines-audio` 额外参照；M6 情绪编排（`stage/mood.js` + `web/actions.mjs`）与 M7 打断状态机、M8 帧附加参照不变。
 
 ### 1.12 语音音色与情感朗读设计方案（F5-03 / F5-04 / F5-06）
 
@@ -1280,7 +1299,7 @@ tar -tzf XHTBOX-0.2.2-source.tar.gz | head
 
 | 类型 | 约定 |
 | --- | --- |
-| 计划书 | `docs/dev/development-plan.md`，版本 v3.16 |
+| 计划书 | `docs/dev/development-plan.md`，版本 v3.17 |
 | 环境文档 | `docs/dev/environment.md` |
 | 发版说明 | `release-notes/vX.Y.Z.md` |
 | 正式更新包 | `XHTBOX_<versionName>.apk`（更新器优先） |
