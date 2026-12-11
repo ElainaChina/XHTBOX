@@ -726,7 +726,9 @@ private fun RemoteRepoSheet(
                         DdTextAction(
                             text = stringResource(R.string.local_model_download),
                             onClick = { onDownload(remote.specFor(hit, option)) },
-                            enabled = !hit.gated && device.supportsLocalEngine,
+                            enabled = !hit.gated && device.supportsLocalEngine &&
+                                ModelFit.storageLevel(option.sizeBytes, device.availableStorageBytes) !=
+                                ModelFit.Level.SHORT,
                         )
                     }
                 }

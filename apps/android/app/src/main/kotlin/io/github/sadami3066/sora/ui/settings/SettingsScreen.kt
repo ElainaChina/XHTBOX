@@ -441,7 +441,7 @@ private fun CrashLogSheet(
                     enabled = text.isNotBlank(),
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("Sora crash", text))
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("小海兔 crash", text))
                     },
                 )
                 DdTextAction(
