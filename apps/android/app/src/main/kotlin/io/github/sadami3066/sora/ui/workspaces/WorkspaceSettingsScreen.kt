@@ -87,6 +87,7 @@ fun WorkspaceSettingsScreen(
     onPresetAvatarPicked: ((String) -> Unit)? = null,
     onIntroChange: (String) -> Unit,
     onUpdateDefaultModel: (ModelConfig?) -> Unit = {},
+    onExportPersonaPack: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -237,6 +238,15 @@ fun WorkspaceSettingsScreen(
                     onClick = { showIntroDialog = true },
                     showChevron = true,
                     modifier = Modifier.testTag("bot_settings_intro"),
+                )
+                DdRowDivider(leadingInset = 50.dp)
+                DdListRow(
+                    icon = DdIcons.Package,
+                    title = stringResource(R.string.persona_pack_export_title),
+                    subtitle = stringResource(R.string.persona_pack_export_summary),
+                    onClick = onExportPersonaPack,
+                    showChevron = true,
+                    modifier = Modifier.testTag("bot_settings_persona_export"),
                 )
             }
             Spacer(Modifier.height(20.dp))

@@ -1,18 +1,26 @@
 package io.github.sadami3066.sora.ui.navigation.routes
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sadami3066.sora.R
 import io.github.sadami3066.sora.core.AppDependencies
 import io.github.sadami3066.sora.data.AppMode
 import io.github.sadami3066.sora.data.BotAvatarStore
+import io.github.sadami3066.sora.data.log.AppLog
+import io.github.sadami3066.sora.data.log.LogEvent
+import io.github.sadami3066.sora.data.log.Telemetry
+import io.github.sadami3066.sora.data.persona.PersonaPackExporter
 import io.github.sadami3066.sora.data.relay.RemoteCallCodes
 import io.github.sadami3066.sora.design.soraColors
 import io.github.sadami3066.sora.remote.RemoteAdminResult
@@ -24,6 +32,7 @@ import io.github.sadami3066.sora.runtime.RuntimeWorkspace
 import io.github.sadami3066.sora.runtime.SuperRuntime
 import io.github.sadami3066.sora.runtime.host.HostAccess
 import io.github.sadami3066.sora.ui.chat.ChatViewModel
+import io.github.sadami3066.sora.ui.common.shareChooser
 import io.github.sadami3066.sora.ui.navigation.AppDestination
 import io.github.sadami3066.sora.ui.navigation.AppNavigator
 import io.github.sadami3066.sora.ui.sessions.ArchivedSessionsScreen
@@ -31,7 +40,10 @@ import io.github.sadami3066.sora.ui.sessions.SessionSearchScreen
 import io.github.sadami3066.sora.ui.timers.TimerScreen
 import io.github.sadami3066.sora.ui.workspaces.RemoteBotSettingsScreen
 import io.github.sadami3066.sora.ui.workspaces.WorkspaceSettingsScreen
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ArchivedRoute(
@@ -229,6 +241,66 @@ internal fun WorkspaceSettingsRoute(
         )
         return
     }
+    // M1 人格包导出（F5-02a）：生成 persona/v1 zip 到 cache/export 后走系统分享
+    val personaExporter = remember(dependencies) {
+        PersonaPackExporter(
+            memory = dependencies.memory,
+            workspaceToolPolicies = dependencies.workspaceToolPolicies,
+            skillRepository = dependencies.skillRepository,
+            pluginManager = dependencies.pluginManager,
+            mcpConfigStore = dependencies.mcpConfigStore,
+        )
+    }
+    var personaExporting by remember { mutableStateOf(false) }
+    fun exportPersonaPack() {
+        if (personaExporting) return
+        personaExporting = true
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    personaExporter.export(workspace, File(context.cacheDir, "export"))
+                }
+            }
+            personaExporting = false
+            result.onSuccess { file ->
+                Telemetry.track(Telemetry.Event.PERSONA_PACK_EXPORT, mapOf("Bot" to workspace.name))
+                val shared = runCatching {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        shareChooser(context, intent, context.getString(R.string.persona_pack_export_title)),
+                    )
+                    true
+                }.getOrElse { false }
+                if (!shared) {
+                    AppLog.error(
+                        LogEvent.Module.BOT,
+                        "XHT-BOT-0102",
+                        "人格包分享失败",
+                        mapOf("Bot" to workspace.name),
+                    )
+                    file.delete()
+                    Toast.makeText(context, R.string.persona_pack_export_failed, Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure { error ->
+                AppLog.error(
+                    LogEvent.Module.BOT,
+                    "XHT-BOT-0101",
+                    "人格包导出失败",
+                    mapOf(
+                        "Bot" to workspace.name,
+                        "异常" to "${error.javaClass.simpleName}: ${error.message}",
+                    ),
+                    throwable = error,
+                )
+                Toast.makeText(context, R.string.persona_pack_export_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     WorkspaceSettingsScreen(
         workspace = workspace,
         skillRepository = dependencies.skillRepository,
@@ -266,6 +338,7 @@ internal fun WorkspaceSettingsRoute(
         onIntroChange = { intro ->
             onUpdateProfile(workspaceId, workspace.avatar, intro.trim().takeIf { it.isNotEmpty() })
         },
+        onExportPersonaPack = { exportPersonaPack() },
         onBack = onBack,
     )
 }

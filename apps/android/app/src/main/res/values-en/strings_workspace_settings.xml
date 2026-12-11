@@ -33,4 +33,8 @@
     <string name="agents_doc_discard_confirm">Discard</string>
     <string name="remote_capabilities_load_failed">Could not load capabilities. Try again.</string>
     <string name="remote_capabilities_save_failed">Save failed. Try again.</string>
+
+    <string name="persona_pack_export_title">Export persona pack</string>
+    <string name="persona_pack_export_summary">Create a persona/v1 archive and share it (no keys, no work data)</string>
+    <string name="persona_pack_export_failed">Persona pack export failed. Try again.</string>
 </resources>

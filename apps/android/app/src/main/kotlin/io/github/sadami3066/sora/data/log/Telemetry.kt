@@ -36,6 +36,7 @@ object Telemetry {
         SERVER_REQUEST("XHT-USE-0403", LogEvent.Module.ENG, "本地 OpenAI 服务收到请求"),
 
         LOG_EXPORT("XHT-USE-0501", LogEvent.Module.SYS, "导出运维日志包"),
+        PERSONA_PACK_EXPORT("XHT-USE-0601", LogEvent.Module.BOT, "导出人格包"),
         ;
 
         val known: Boolean get() = LogCatalog.isKnown(code)

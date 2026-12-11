@@ -49,6 +49,7 @@ data class LogEvent(
         MKT, // 市场
         UI,
         SYS, // 系统
+        BOT, // 人格包 / Bot 管理
         ;
 
         companion object {

@@ -115,6 +115,21 @@ object LogCatalog {
             "XHT-PLG-0401",
             Entry("XHT-PLG-0401", "插件签名校验未通过", "插件包来源异常或被篡改", "从市场重新获取该插件", true),
         )
+        // ── BOT 人格包（F5-02a，M1 导出） ─────────────────────────
+        put(
+            "XHT-BOT-0101",
+            Entry(
+                "XHT-BOT-0101",
+                "人格包导出失败",
+                "记忆读取异常、存储空间不足，或导出内容未通过结构自检",
+                "查看详情后重试；仍失败请导出日志反馈",
+                true,
+            ),
+        )
+        put(
+            "XHT-BOT-0102",
+            Entry("XHT-BOT-0102", "人格包分享失败", "系统分享组件不可用或导出文件被清理", "重新导出并分享", true),
+        )
         // ── USE 使用埋点（M3，仅本地留存，零上报） ─────────────────
         put("XHT-USE-0101", Entry("XHT-USE-0101", "发送聊天消息", "—", "—", false))
         put("XHT-USE-0201", Entry("XHT-USE-0201", "打开模型管理", "—", "—", false))
@@ -143,6 +158,7 @@ object LogCatalog {
         put("XHT-USE-0402", Entry("XHT-USE-0402", "本地 OpenAI 服务已停止", "—", "—", false))
         put("XHT-USE-0403", Entry("XHT-USE-0403", "本地 OpenAI 服务收到请求", "—", "—", false))
         put("XHT-USE-0501", Entry("XHT-USE-0501", "导出运维日志包", "—", "—", false))
+        put("XHT-USE-0601", Entry("XHT-USE-0601", "导出人格包", "—", "—", false))
     }
 
     /** 查询条目；未收录的 code 返回兜底条目（不丢信息，UI 可渲染）。 */
