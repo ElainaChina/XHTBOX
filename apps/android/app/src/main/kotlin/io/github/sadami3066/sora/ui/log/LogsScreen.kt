@@ -259,6 +259,7 @@ private fun moduleLabel(module: LogEvent.Module): String = when (module) {
     LogEvent.Module.MKT -> "市场"
     LogEvent.Module.UI -> "界面"
     LogEvent.Module.SYS -> "系统"
+    LogEvent.Module.BOT -> "人格包"
 }
 
 private fun levelColor(

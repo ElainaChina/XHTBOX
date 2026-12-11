@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import kotlinx.serialization.json.JsonArray
@@ -75,10 +76,22 @@ object PersonaPackValidator {
     // ── zip 级检查（逐条报告，不抛异常） ─────────────────────────────
 
     private fun validateStream(input: InputStream): PersonaPackValidation {
+        val head = ByteArray(4)
+        var filled = 0
+        while (filled < head.size) {
+            val read = input.read(head, filled, head.size - filled)
+            if (read < 0) break
+            filled += read
+        }
+        // 非 zip 数据（缺 PK 魔数）直接判 zip_unreadable，避免误报成「缺条目」。
+        if (filled < 2 || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte()) {
+            return singleIssue("zip_unreadable", "无法读取压缩包：不是有效的 zip 数据")
+        }
+        val buffered = SequenceInputStream(ByteArrayInputStream(head, 0, filled), input)
         val entries = LinkedHashMap<String, ByteArray>()
         val issues = mutableListOf<PersonaPackIssue>()
         var totalBytes = 0L
-        ZipInputStream(input).use { zip ->
+        ZipInputStream(buffered).use { zip ->
             while (true) {
                 val entry: ZipEntry = zip.nextEntry ?: break
                 val name = entry.name
