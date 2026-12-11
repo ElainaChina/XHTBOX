@@ -46,7 +46,7 @@ class LocalModelThinkingPolicyTest {
 
     @Test
     fun unclosedThinkingStillYieldsText() {
-        val filter = ThinkFilter()
+        val filter = OpenAiCompatServer.ThinkFilter()
         val visible = filter.push("思考中……")
         assertEquals("", visible)
         val tail = filter.flush()
