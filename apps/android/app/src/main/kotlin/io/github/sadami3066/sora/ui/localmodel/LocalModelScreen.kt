@@ -61,6 +61,7 @@ import io.github.sadami3066.sora.localmodel.GenerationChunk
 import io.github.sadami3066.sora.localmodel.GenerationParams
 import io.github.sadami3066.sora.localmodel.GgufRemoteSearch
 import io.github.sadami3066.sora.localmodel.LlamaEngineLite
+import io.github.sadami3066.sora.localmodel.LocalChatPrefs
 import io.github.sadami3066.sora.localmodel.LocalChatMessage
 import io.github.sadami3066.sora.localmodel.LocalModelManager
 import io.github.sadami3066.sora.localmodel.ModelCatalog
@@ -498,7 +499,10 @@ private fun LocalModelBody(modifier: Modifier = Modifier, onModelActivated: (Mod
                                 runCatching {
                                     LocalModelManager.engine.generate(
                                         listOf(LocalChatMessage(LocalChatMessage.USER, prompt)),
-                                        GenerationParams(maxTokens = 256),
+                                        GenerationParams(
+                                            maxTokens = 256,
+                                            thinking = LocalChatPrefs.thinking.value,
+                                        ),
                                     ).collect { chunk ->
                                         when (chunk) {
                                             is GenerationChunk.Token -> output += chunk.text

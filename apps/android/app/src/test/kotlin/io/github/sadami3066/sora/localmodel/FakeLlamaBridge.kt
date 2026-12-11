@@ -38,7 +38,11 @@ internal class FakeLlamaBridge(
         cancelled = true
     }
 
-    override fun applyChatTemplate(handle: Long, messages: List<LocalChatMessage>): String = ""
+    override fun applyChatTemplate(
+        handle: Long,
+        messages: List<LocalChatMessage>,
+        thinking: Boolean,
+    ): String = ""
 
     override fun generate(
         handle: Long,

@@ -220,4 +220,13 @@
     <string name="chat_structured_goal_round">持续目标推进</string>
     <string name="chat_structured_reminder">定时提醒</string>
     <string name="chat_structured_job">后台任务汇报</string>
+    <string name="local_think_label">思考</string>
+    <string name="local_think_on_desc">思考已开启，点击关闭</string>
+    <string name="local_think_off_desc">思考已关闭，点击开启</string>
+    <string name="local_think_unsupported">当前模型不支持思考</string>
+    <string name="local_speed_saving">省电</string>
+    <string name="local_speed_balanced">均衡</string>
+    <string name="local_speed_fast">极速</string>
+    <string name="local_speed_desc">速度 %1$s，点击切换</string>
+    <string name="local_speed_applied">速度已切到%1$s</string>
 </resources>

@@ -25,7 +25,11 @@ internal interface LlamaBridge {
     fun loadModel(path: String, nCtx: Int, nThreads: Int): Long
     fun freeModel(handle: Long)
     fun cancel(handle: Long)
-    fun applyChatTemplate(handle: Long, messages: List<LocalChatMessage>): String
+    fun applyChatTemplate(
+        handle: Long,
+        messages: List<LocalChatMessage>,
+        thinking: Boolean = true,
+    ): String
     fun generate(handle: Long, prompt: String, params: GenerationParams, sink: TokenSink): Int
 }
 
@@ -39,12 +43,17 @@ internal object JniLlamaBridge : LlamaBridge {
     override fun freeModel(handle: Long) = LlamaNative.nativeFreeModel(handle)
     override fun cancel(handle: Long) = LlamaNative.nativeCancel(handle)
 
-    override fun applyChatTemplate(handle: Long, messages: List<LocalChatMessage>): String =
+    override fun applyChatTemplate(
+        handle: Long,
+        messages: List<LocalChatMessage>,
+        thinking: Boolean,
+    ): String =
         LlamaNative.nativeApplyChatTemplate(
             handle,
             messages.map { it.role }.toTypedArray(),
             messages.map { it.content }.toTypedArray(),
             true,
+            thinking,
         )
 
     override fun generate(handle: Long, prompt: String, params: GenerationParams, sink: TokenSink): Int =
@@ -66,6 +75,8 @@ data class GenerationParams(
     val topP: Float = 0.9f,
     val topK: Int = 40,
     val seed: Int = Random.nextInt(),
+    /** 是否允许模型先思考；false 时原生层预填空思考块，模型直接作答。 */
+    val thinking: Boolean = true,
 )
 
 data class LoadConfig(
@@ -108,6 +119,9 @@ class LlamaEngineLite internal constructor(
     private val activeGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     val isReady: Boolean get() = handle != 0L
+
+    /** 是否有加载/生成正在占用引擎（速度档位切换时据此决定是否立刻重载）。 */
+    val isBusy: Boolean get() = mutex.isLocked
 
     suspend fun load(path: String, config: LoadConfig = LoadConfig()): Result<State.Ready> =
         withContext(Dispatchers.IO) {
@@ -198,7 +212,7 @@ class LlamaEngineLite internal constructor(
             try {
                 mutex.withLock {
                     if (handle == 0L) throw LlamaEngineException("模型已卸载")
-                    val prompt = bridge.applyChatTemplate(current, messages).ifBlank {
+                    val prompt = bridge.applyChatTemplate(current, messages, params.thinking).ifBlank {
                         chatmlPrompt(messages)
                     }
                     val started = System.currentTimeMillis()

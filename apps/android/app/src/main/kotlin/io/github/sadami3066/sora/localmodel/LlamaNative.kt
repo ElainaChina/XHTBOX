@@ -23,11 +23,17 @@ internal object LlamaNative {
 
     external fun nativeCancel(handle: Long)
 
+    /**
+     * 应用模型自带的聊天模板。
+     * [thinking] 为 false 时，原生层会在提示词结尾预填一个空思考块，让模型直接写答案
+     * （Qwen3 系只认提示词结构，不认消息里的 `/no_think`）。
+     */
     external fun nativeApplyChatTemplate(
         handle: Long,
         roles: Array<String>,
         contents: Array<String>,
         addAssistant: Boolean,
+        thinking: Boolean,
     ): String
 
     /**

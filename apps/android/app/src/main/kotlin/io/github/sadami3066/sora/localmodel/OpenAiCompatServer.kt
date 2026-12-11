@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonObject
 
@@ -37,22 +38,32 @@ import kotlinx.serialization.json.jsonObject
 private const val MAX_THINK_HELD = 8192
 
 /**
- * 本地小模型默认关闭思考。Qwen3 系支持在对话里写 `/no_think` 作为软开关：
- * 0.5B / 0.6B 在手机 CPU 上生成思考内容既慢，又会把 max_tokens 吃光，
- * 表现就是「一直转圈、永远不出答案」。用户显式写了 `/think` 则尊重原样。
+ * 思考开关（对照 IRIDIS ThinkSwitch）：
+ *
+ * - 消息里显式写了 `/think` / `/no_think` → 覆盖一切，尊重用户；
+ * - 否则用请求体带来的 `reasoning_effort` / `thinking`；
+ * - 再否则用输入框「思考」胶囊里的值（[LocalChatPrefs]）。
+ *
+ * 开关的**执行**不在这里：真正生效靠原生层在提示词结尾预填空思考块
+ * （见 `llama_jni.cpp`，与 IRIDIS `engine::format_prompt` 一致）。
+ * 只在文本里追加 `/no_think` 对 Qwen3 的 jinja 模板无效——那正是「永远停在
+ * 正在深度思考」的根因。
  */
-internal fun applyThinkingPolicy(
-    messages: List<LocalChatMessage>,
-    modelId: String,
-): List<LocalChatMessage> {
-    if (!modelId.contains("qwen3", ignoreCase = true)) return messages
-    if (messages.any { it.content.contains("/think", ignoreCase = true) }) return messages
-    val index = messages.indexOfLast { it.role == "user" }
-    if (index < 0) return messages
-    val target = messages[index]
-    if (target.content.contains("/no_think", ignoreCase = true)) return messages
-    return messages.toMutableList().also {
-        it[index] = target.copy(content = target.content.trimEnd() + "\n/no_think")
+internal fun explicitThinkingSwitch(messages: List<LocalChatMessage>): Boolean? {
+    val text = messages.filter { it.role == "user" }.joinToString("\n") { it.content }
+    return when {
+        text.contains("/no_think", ignoreCase = true) -> false
+        text.contains("/think", ignoreCase = true) -> true
+        else -> null
+    }
+}
+
+/** `reasoning_effort` 的字面值 → 是否真的思考（`none` / `off` / `minimal` 视为不思考）。 */
+internal fun reasoningEffortAllowsThinking(effort: String?): Boolean? {
+    val value = effort?.trim()?.lowercase() ?: return null
+    return when (value) {
+        "", "none", "off", "minimal" -> false
+        else -> true
     }
 }
 
@@ -204,11 +215,10 @@ class OpenAiCompatServer(
                         mapOf("原条数" to payload.messages.size.toString(), "保留条数" to budgeted.size.toString()),
                     )
                 }
-                val prepared = applyThinkingPolicy(
-                    budgeted,
-                    payload.model.ifBlank { modelId() },
+                val trimmedPayload = payload.copy(
+                    messages = budgeted,
+                    thinking = resolveThinking(payload),
                 )
-                val trimmedPayload = payload.copy(messages = prepared)
                 if (!engine.isReady) {
                     writeJsonError(output, 503, "local model is not loaded")
                     return
@@ -277,6 +287,14 @@ class OpenAiCompatServer(
             else -> ""
         }
         fun number(field: JsonElement?): Float? = (field as? JsonPrimitive)?.content?.toFloatOrNull()
+        fun boolean(field: JsonElement?): Boolean? {
+            val raw = (field as? JsonPrimitive)?.content?.trim()?.lowercase() ?: return null
+            return when (raw) {
+                "true", "1", "on", "yes" -> true
+                "false", "0", "off", "no" -> false
+                else -> null
+            }
+        }
         val messages = runCatching {
             (root["messages"] as? JsonArray)?.map { item ->
                 val obj = item as? JsonObject
@@ -286,16 +304,30 @@ class OpenAiCompatServer(
                 )
             }.orEmpty()
         }.getOrNull() ?: return null
+        val reasoningEffort = (root["reasoning_effort"] as? JsonPrimitive)?.contentOrNull
+        val thinkingFlag = boolean(root["thinking"]) ?: boolean(root["enable_thinking"])
+        val thinking = thinkingFlag ?: reasoningEffortAllowsThinking(reasoningEffort)
+        // 思考开着时给足预算（否则思考把 max_tokens 吃光、答案一个字都出不来）；关掉时按输入框的
+        // 「极速」语义压到 1024，回答更短更快。
+        val defaultMaxTokens = if (thinking == true) 2048 else 1024
         return ChatCompletionRequest(
             model = (root["model"] as? JsonPrimitive)?.content ?: "local",
             messages = messages,
             stream = (root["stream"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false,
             temperature = number(root["temperature"]) ?: 0.7f,
             topP = number(root["top_p"]) ?: 0.9f,
-            maxTokens = (number(root["max_tokens"])?.toInt() ?: 1024).coerceIn(64, 2048),
+            maxTokens = (number(root["max_tokens"])?.toInt() ?: defaultMaxTokens).coerceIn(64, 2048),
             seed = number(root["seed"])?.toInt(),
+            reasoningEffort = reasoningEffort,
+            thinking = thinking,
         )
     }
+
+    /** 本次请求是否让模型思考：请求体优先，缺省跟随输入框「思考」胶囊。 */
+    private fun resolveThinking(request: ChatCompletionRequest): Boolean =
+        explicitThinkingSwitch(request.messages)
+            ?: request.thinking
+            ?: LocalChatPrefs.thinking.value
 
     private fun completeOnce(output: OutputStream, request: ChatCompletionRequest, model: String) {
         val text = StringBuilder()
@@ -309,6 +341,7 @@ class OpenAiCompatServer(
                     temperature = request.temperature,
                     topP = request.topP,
                     seed = request.seed ?: kotlin.random.Random.nextInt(),
+                    thinking = request.thinking ?: true,
                 ),
             ).collect { chunk ->
                 when (chunk) {
@@ -401,6 +434,7 @@ class OpenAiCompatServer(
                     temperature = request.temperature,
                     topP = request.topP,
                     seed = request.seed ?: kotlin.random.Random.nextInt(),
+                    thinking = request.thinking ?: true,
                 ),
             ).collect { chunk ->
                 when (chunk) {

@@ -192,7 +192,8 @@ Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeCancel(JNIEnv *, job
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeApplyChatTemplate(
-        JNIEnv * env, jobject, jlong handle, jobjectArray roles, jobjectArray contents, jboolean add_assistant) {
+        JNIEnv * env, jobject, jlong handle, jobjectArray roles, jobjectArray contents,
+        jboolean add_assistant, jboolean thinking) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     g_last_error.clear();
     if (engine == nullptr || engine->model == nullptr) {
@@ -229,6 +230,24 @@ Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeApplyChatTemplate(
     std::string out(static_cast<size_t>(needed), '\0');
     llama_chat_apply_template(chosen.c_str(), messages.data(), messages.size(),
                               add_assistant == JNI_TRUE, out.data(), static_cast<int32_t>(out.size()));
+
+    // 思考开关真正生效的位置（参照 IRIDIS engine::format_prompt）：
+    // llama_chat_apply_template 不跑 jinja、也不传 enable_thinking，光在消息里写 /no_think
+    // 对 Qwen3 这类模板无效——模型照旧先输出一大段思考，max_tokens 被吃光，
+    // 客户端看到的就是「一直停在正在深度思考」。这里直接改提示词结尾：
+    //   · 关闭思考：预填一个空的思考块，模型必须接着写正文；
+    //   · 打开思考：模板带 enable_thinking 的小模型默认不思考，补一个  thinking 开头。
+    const bool assistant_tail =
+            out.size() >= 10 && out.compare(out.size() - 10, 10, "assistant\n") == 0;
+    const bool template_thinks = chosen.find(" thinking") != std::string::npos;
+    const bool template_has_switch = chosen.find("enable_thinking") != std::string::npos;
+    if (assistant_tail && template_thinks) {
+        if (thinking != JNI_TRUE) {
+            out += " thinking\n\n\n\n";
+        } else if (template_has_switch) {
+            out += " thinking\n";
+        }
+    }
     return env->NewStringUTF(out.c_str());
 }
 

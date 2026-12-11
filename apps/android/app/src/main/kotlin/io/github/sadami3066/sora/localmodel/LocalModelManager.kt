@@ -46,6 +46,9 @@ object LocalModelManager {
     @Volatile private var server: OpenAiCompatServer? = null
     @Volatile private var loadedModelId: String? = null
 
+    /** 当前已加载模型用的线程数，用于「速度档位」变更后判断是否需要重载。 */
+    @Volatile private var loadedThreads: Int = -1
+
     private val registrationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** 由 AppGraph 启动后注入：服务/激活状态变化后刷新 ProviderCatalog。 */
@@ -62,6 +65,7 @@ object LocalModelManager {
             prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             store = LocalModelStore(appContext)
             downloader = ModelDownloader(store.rootDir)
+            LocalChatPrefs.initialize(appContext)
             serverPort.value = prefs.getInt(KEY_PORT, OpenAiCompatServer.DEFAULT_PORT)
             initialized = true
         }
@@ -157,7 +161,9 @@ object LocalModelManager {
         if (!store.isInstalled(spec)) {
             return@withContext Result.failure(LlamaEngineException("模型文件未下载完成"))
         }
-        if (loadedModelId != spec.id || !engine.isReady) {
+        // 速度档位 = 允许多少线程跑推理（参照 IRIDIS 的资源档位语义），切换后需重载生效。
+        val threads = LocalChatPrefs.speed.value.threads()
+        if (loadedModelId != spec.id || !engine.isReady || loadedThreads != threads) {
             val contextLength = preflightContextLength(spec)
                 ?: return@withContext Result.failure(
                     LlamaEngineException("内存不足，无法加载模型（预检未通过）"),
@@ -166,7 +172,7 @@ object LocalModelManager {
                 path = store.modelFile(spec).absolutePath,
                 config = LoadConfig(
                     contextLength = contextLength,
-                    threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
+                    threads = threads,
                 ),
             )
             if (loaded.isFailure) {
@@ -175,6 +181,7 @@ object LocalModelManager {
                 return@withContext Result.failure(LlamaEngineException(message))
             }
             loadedModelId = spec.id
+            loadedThreads = threads
         }
         val existing = server
         if (existing?.isRunning == true) {
@@ -209,7 +216,52 @@ object LocalModelManager {
         runCatching { server?.stop() }
         server = null
         serverRunning.value = false
+        loadedThreads = -1
         registrationScope.launch { removeLocalProvider() }
+    }
+
+    /**
+     * 速度档位变化后调用：已加载模型且当前没有在生成时，卸载并按新线程数重载；
+     * 正在生成时不动它（下次 [serveActive] 会因线程数不符自动重载）。
+     */
+    fun applySpeedChange() {
+        if (!serverRunning.value) return
+        if (engine.isBusy) {
+            AppLog.info(
+                LogEvent.Module.ENG,
+                "XHT-ENG-0110",
+                "速度档位已改，生成中暂不重载",
+                mapOf("档位" to LocalChatPrefs.speed.value.name),
+            )
+            return
+        }
+        registrationScope.launch {
+            val previous = loadedThreads
+            runCatching {
+                engine.unload()
+                loadedModelId = null
+                loadedThreads = -1
+                serveActive()
+            }.onSuccess {
+                AppLog.info(
+                    LogEvent.Module.ENG,
+                    "XHT-ENG-0111",
+                    "速度档位已生效",
+                    mapOf(
+                        "档位" to LocalChatPrefs.speed.value.name,
+                        "线程" to "${previous}→${loadedThreads}",
+                    ),
+                )
+            }.onFailure { error ->
+                AppLog.warn(
+                    LogEvent.Module.ENG,
+                    "XHT-SYS-0303",
+                    "速度档位重载失败",
+                    mapOf("档位" to LocalChatPrefs.speed.value.name),
+                    throwable = error,
+                )
+            }
+        }
     }
 
     /**
