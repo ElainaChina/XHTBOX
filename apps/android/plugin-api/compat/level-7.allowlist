@@ -1,1 +1,155 @@
 # 破坏性改动的显式放行清单：每行一条 javap 签名，需同时在 CHANGELOG 与 release notes 说明。
+#
+# 2026-12 放行：小程序（miniapp）能力已从产品中彻底移除（43c452d6），
+# plugin-api 同步删除 MiniappService 及其数据模型。这些 API 没有替代实现，
+# 保留基线只为记录历史签名；新插件不应再声明 miniapp 能力。
+  public abstract io.github.sadami3066.sora.plugin.api.MiniappApp getApp();
+  public abstract io.github.sadami3066.sora.plugin.api.MiniappService miniapp();
+  public abstract java.lang.Object create(io.github.sadami3066.sora.plugin.api.MiniappCreateRequest, kotlin.coroutines.Continuation<? super io.github.sadami3066.sora.plugin.api.MiniappApp>);
+  public abstract java.lang.Object delete(java.lang.String, kotlin.coroutines.Continuation<? super java.lang.Boolean>);
+  public abstract java.lang.Object edit(java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.github.sadami3066.sora.plugin.api.MiniappRun>);
+  public abstract java.lang.Object load(java.lang.String, kotlin.coroutines.Continuation<? super io.github.sadami3066.sora.plugin.api.MiniappEntry>);
+  public abstract java.lang.Object run(java.lang.String, java.lang.String, kotlin.coroutines.Continuation<? super io.github.sadami3066.sora.plugin.api.MiniappRun>);
+  public abstract java.lang.Object scan(kotlin.coroutines.Continuation<? super io.github.sadami3066.sora.plugin.api.MiniappScan>);
+  public abstract java.lang.String getDescription();
+  public abstract java.lang.String getId();
+  public abstract java.lang.String getKind-YH106wY();
+  public abstract java.lang.String getName();
+  public abstract java.lang.String getPrompt();
+  public abstract java.lang.String getReason();
+  public abstract kotlinx.serialization.json.JsonObject getManifest();
+  public boolean equals(java.lang.Object);
+  public boolean equals(java.lang.Object);
+  public boolean equals(java.lang.Object);
+  public boolean equals(java.lang.Object);
+  public boolean equals(java.lang.Object);
+  public boolean equals(java.lang.Object);
+  public boolean equals(java.lang.Object);
+  public final boolean component2();
+  public final boolean getAccepted();
+  public final io.github.sadami3066.sora.plugin.api.MiniappApp component2();
+  public final io.github.sadami3066.sora.plugin.api.MiniappApp copy(java.lang.String, java.lang.String, java.lang.String, long);
+  public final io.github.sadami3066.sora.plugin.api.MiniappCreateRequestImpl copy(java.lang.String, java.lang.String, java.lang.String);
+  public final io.github.sadami3066.sora.plugin.api.MiniappEntryImpl copy-uNefEKQ(java.lang.String, io.github.sadami3066.sora.plugin.api.MiniappApp, kotlinx.serialization.json.JsonObject, java.lang.String, java.lang.String);
+  public final io.github.sadami3066.sora.plugin.api.MiniappInvalid copy(java.lang.String, java.lang.String);
+  public final io.github.sadami3066.sora.plugin.api.MiniappRun copy(java.lang.String, boolean, java.lang.String);
+  public final io.github.sadami3066.sora.plugin.api.MiniappScan copy(java.util.List<io.github.sadami3066.sora.plugin.api.MiniappApp>, java.util.List<io.github.sadami3066.sora.plugin.api.MiniappInvalid>);
+  public final java.lang.String component1();
+  public final java.lang.String component1();
+  public final java.lang.String component1();
+  public final java.lang.String component1();
+  public final java.lang.String component1-YH106wY();
+  public final java.lang.String component2();
+  public final java.lang.String component2();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component3();
+  public final java.lang.String component3();
+  public final java.lang.String component4();
+  public final java.lang.String component5();
+  public final java.lang.String fromWire-19wtwng(java.lang.String);
+  public final java.lang.String getAppId();
+  public final java.lang.String getDescription();
+  public final java.lang.String getError();
+  public final java.lang.String getINVALID-YH106wY();
+  public final java.lang.String getId();
+  public final java.lang.String getId();
+  public final java.lang.String getMINIAPP-YW8EOlg();
+  public final java.lang.String getMISSING-YH106wY();
+  public final java.lang.String getName();
+  public final java.lang.String getReason();
+  public final java.lang.String getVALID-YH106wY();
+  public final java.lang.String getWire();
+  public final java.lang.String unbox-impl();
+  public final java.util.List<io.github.sadami3066.sora.plugin.api.MiniappApp> component1();
+  public final java.util.List<io.github.sadami3066.sora.plugin.api.MiniappApp> getApps();
+  public final java.util.List<io.github.sadami3066.sora.plugin.api.MiniappEntryKind> getALL();
+  public final java.util.List<io.github.sadami3066.sora.plugin.api.MiniappInvalid> component2();
+  public final java.util.List<io.github.sadami3066.sora.plugin.api.MiniappInvalid> getInvalid();
+  public final kotlinx.serialization.json.JsonObject component3();
+  public final long component4();
+  public final long getUpdatedAt();
+  public int hashCode();
+  public int hashCode();
+  public int hashCode();
+  public int hashCode();
+  public int hashCode();
+  public int hashCode();
+  public int hashCode();
+  public io.github.sadami3066.sora.plugin.api.MiniappApp getApp();
+  public io.github.sadami3066.sora.plugin.api.MiniappApp(java.lang.String, java.lang.String, java.lang.String, long);
+  public io.github.sadami3066.sora.plugin.api.MiniappApp(java.lang.String, java.lang.String, java.lang.String, long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.sadami3066.sora.plugin.api.MiniappCreateRequestImpl(java.lang.String, java.lang.String, java.lang.String);
+  public io.github.sadami3066.sora.plugin.api.MiniappEntryImpl(java.lang.String, io.github.sadami3066.sora.plugin.api.MiniappApp, kotlinx.serialization.json.JsonObject, java.lang.String, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.sadami3066.sora.plugin.api.MiniappEntryKind$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.sadami3066.sora.plugin.api.MiniappInvalid(java.lang.String, java.lang.String);
+  public io.github.sadami3066.sora.plugin.api.MiniappRun(java.lang.String, boolean, java.lang.String);
+  public io.github.sadami3066.sora.plugin.api.MiniappRun(java.lang.String, boolean, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.sadami3066.sora.plugin.api.MiniappScan();
+  public io.github.sadami3066.sora.plugin.api.MiniappScan(java.util.List, java.util.List, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.sadami3066.sora.plugin.api.MiniappScan(java.util.List<io.github.sadami3066.sora.plugin.api.MiniappApp>, java.util.List<io.github.sadami3066.sora.plugin.api.MiniappInvalid>);
+  public java.lang.String getDescription();
+  public java.lang.String getId();
+  public java.lang.String getKind-YH106wY();
+  public java.lang.String getName();
+  public java.lang.String getPrompt();
+  public java.lang.String getReason();
+  public java.lang.String toString();
+  public java.lang.String toString();
+  public java.lang.String toString();
+  public java.lang.String toString();
+  public java.lang.String toString();
+  public java.lang.String toString();
+  public java.lang.String toString();
+  public kotlinx.serialization.json.JsonObject getManifest();
+  public static boolean equals-impl(java.lang.String, java.lang.Object);
+  public static final boolean equals-impl0(java.lang.String, java.lang.String);
+  public static final int $stable;
+  public static final int $stable;
+  public static final int $stable;
+  public static final int $stable;
+  public static final int $stable;
+  public static final int $stable;
+  public static final io.github.sadami3066.sora.plugin.api.MiniappCreateRequest miniappCreateRequest(java.lang.String, java.lang.String, java.lang.String);
+  public static final io.github.sadami3066.sora.plugin.api.MiniappEntry miniappInvalid(java.lang.String, java.lang.String);
+  public static final io.github.sadami3066.sora.plugin.api.MiniappEntry miniappMissing();
+  public static final io.github.sadami3066.sora.plugin.api.MiniappEntry miniappValid(io.github.sadami3066.sora.plugin.api.MiniappApp, kotlinx.serialization.json.JsonObject);
+  public static final io.github.sadami3066.sora.plugin.api.MiniappEntryKind box-impl(java.lang.String);
+  public static final io.github.sadami3066.sora.plugin.api.MiniappEntryKind$Companion Companion;
+  public static final java.lang.String access$getINVALID$cp();
+  public static final java.lang.String access$getMINIAPP$cp();
+  public static final java.lang.String access$getMISSING$cp();
+  public static final java.lang.String access$getVALID$cp();
+  public static final java.util.List access$getALL$cp();
+  public static int hashCode-impl(java.lang.String);
+  public static io.github.sadami3066.sora.plugin.api.MiniappApp copy$default(io.github.sadami3066.sora.plugin.api.MiniappApp, java.lang.String, java.lang.String, java.lang.String, long, int, java.lang.Object);
+  public static io.github.sadami3066.sora.plugin.api.MiniappCreateRequest miniappCreateRequest$default(java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
+  public static io.github.sadami3066.sora.plugin.api.MiniappCreateRequestImpl copy$default(io.github.sadami3066.sora.plugin.api.MiniappCreateRequestImpl, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
+  public static io.github.sadami3066.sora.plugin.api.MiniappEntry miniappValid$default(io.github.sadami3066.sora.plugin.api.MiniappApp, kotlinx.serialization.json.JsonObject, int, java.lang.Object);
+  public static io.github.sadami3066.sora.plugin.api.MiniappEntryImpl copy-uNefEKQ$default(io.github.sadami3066.sora.plugin.api.MiniappEntryImpl, java.lang.String, io.github.sadami3066.sora.plugin.api.MiniappApp, kotlinx.serialization.json.JsonObject, java.lang.String, java.lang.String, int, java.lang.Object);
+  public static io.github.sadami3066.sora.plugin.api.MiniappInvalid copy$default(io.github.sadami3066.sora.plugin.api.MiniappInvalid, java.lang.String, java.lang.String, int, java.lang.Object);
+  public static io.github.sadami3066.sora.plugin.api.MiniappRun copy$default(io.github.sadami3066.sora.plugin.api.MiniappRun, java.lang.String, boolean, java.lang.String, int, java.lang.Object);
+  public static io.github.sadami3066.sora.plugin.api.MiniappScan copy$default(io.github.sadami3066.sora.plugin.api.MiniappScan, java.util.List, java.util.List, int, java.lang.Object);
+  public static java.lang.String toString-impl(java.lang.String);
+public final class io.github.sadami3066.sora.plugin.api.MiniappApp {
+public final class io.github.sadami3066.sora.plugin.api.MiniappCreateRequestImpl implements io.github.sadami3066.sora.plugin.api.MiniappCreateRequest {
+public final class io.github.sadami3066.sora.plugin.api.MiniappEntryImpl implements io.github.sadami3066.sora.plugin.api.MiniappEntry {
+public final class io.github.sadami3066.sora.plugin.api.MiniappEntryKind {
+public final class io.github.sadami3066.sora.plugin.api.MiniappEntryKind$Companion {
+public final class io.github.sadami3066.sora.plugin.api.MiniappInvalid {
+public final class io.github.sadami3066.sora.plugin.api.MiniappRun {
+public final class io.github.sadami3066.sora.plugin.api.MiniappScan {
+public interface io.github.sadami3066.sora.plugin.api.MiniappCreateRequest {
+public interface io.github.sadami3066.sora.plugin.api.MiniappEntry {
+public interface io.github.sadami3066.sora.plugin.api.MiniappService {
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}

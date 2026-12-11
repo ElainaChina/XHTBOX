@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+### Breaking changes
+
+- **plugin-api: mini-app service removed.** `MiniappService` and its models (`MiniappApp`, `MiniappCreateRequest`, `MiniappEntry`, `MiniappEntryKind`, `MiniappInvalid`, `MiniappRun`, `MiniappScan`) are gone; plugins must not declare the `miniapp` capability. The removals are recorded in `apps/android/plugin-api/compat/level-7.allowlist` instead of bumping `PLUGIN_API_LEVEL`, so existing level-7 plugins keep loading.
+
 ## 0.1.0
 
 Initial release. Sora is one product line at `0.1.0`: the Android app, the Desktop client, the self-hosted Relay, the shared Kotlin Multiplatform runtime, `@sora/protocol`, and the signed `.ddp` plugin platform.
