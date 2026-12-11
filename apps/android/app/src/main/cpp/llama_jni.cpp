@@ -271,10 +271,42 @@ Java_io_github_sadami3066_sora_localmodel_LlamaNative_nativeGenerate(
         tokens.erase(tokens.begin(), tokens.end() - static_cast<long>(keep));
     }
 
-    llama_batch batch = llama_batch_get_one(tokens.data(), static_cast<int32_t>(tokens.size()));
-    if (llama_decode(engine->ctx, batch) != 0) {
-        g_last_error = "提示词解码失败（上下文长度不足或模型不兼容）";
-        return 1;
+    // 分片喂入提示词：llama_decode 内部有硬断言 n_tokens <= n_batch（n_batch 此处取
+    // min(n_ctx, 512)），一次性喂入超过 512 token 的 prompt 会让原生层 GGML_ASSERT
+    // 直接 abort，表现为聊天一发送就闪退（ApplicationExitInfo: CRASH_NATIVE）。
+    // 试运行输入短，永远碰不到这个边界，所以只有对话框会崩。
+    const int32_t batch_cap = static_cast<int32_t>(
+        std::max<uint32_t>(1, llama_n_batch(engine->ctx)));
+    int32_t prompt_status = 0;
+    for (size_t offset = 0; offset < tokens.size();
+         offset += static_cast<size_t>(batch_cap)) {
+        if (engine->cancel.load()) {
+            prompt_status = 2;
+            break;
+        }
+        const size_t remain = tokens.size() - offset;
+        const int32_t n = static_cast<int32_t>(
+            std::min<size_t>(static_cast<size_t>(batch_cap), remain));
+        llama_batch batch = llama_batch_init(n, 0, 1);
+        for (int32_t i = 0; i < n; ++i) {
+            const size_t index = offset + static_cast<size_t>(i);
+            batch.token[i] = tokens[index];
+            batch.pos[i] = static_cast<llama_pos>(index);
+            batch.n_seq_id[i] = 1;
+            batch.seq_id[i][0] = 0;
+            batch.logits[i] = (index + 1 == tokens.size()) ? 1 : 0;
+        }
+        batch.n_tokens = n;
+        const int32_t decoded = llama_decode(engine->ctx, batch);
+        llama_batch_free(batch);
+        if (decoded != 0) {
+            g_last_error = "提示词解码失败（上下文长度不足或模型不兼容）";
+            prompt_status = 1;
+            break;
+        }
+    }
+    if (prompt_status != 0) {
+        return prompt_status;
     }
 
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
