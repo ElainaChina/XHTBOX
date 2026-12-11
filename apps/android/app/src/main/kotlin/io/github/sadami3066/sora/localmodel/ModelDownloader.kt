@@ -183,7 +183,8 @@ class ModelDownloader(
         var restartAllowed = true
         while (true) {
             currentCoroutineContext().ensureActive()
-            val builder = Request.Builder().url(source.url).header("User-Agent", "XHTBOX-Android/0.2.0")
+            val builder = Request.Builder().url(source.url)
+                .header("User-Agent", "XHTBOX-Android/${io.github.sadami3066.sora.BuildConfig.VERSION_NAME}")
             if (offset > 0) builder.header("Range", "bytes=$offset-")
             val request = builder.build()
             try {
@@ -258,9 +259,12 @@ class ModelDownloader(
         part: File,
     ): Long {
         val meta = readMeta(spec)
+        // 远程检索来的模型可能拿不到 SHA-256：此时只按体积与 .part 续传，下载完仍校验 GGUF 魔数。
+        val shaCompatible = meta != null &&
+            (meta.sha256.isBlank() || source.sha256.isBlank() || meta.sha256.equals(source.sha256, ignoreCase = true))
         val valid = meta != null &&
             meta.sizeBytes == source.sizeBytes &&
-            meta.sha256.equals(source.sha256, ignoreCase = true) &&
+            shaCompatible &&
             part.isFile
         if (!valid) {
             part.delete()
@@ -285,7 +289,9 @@ class ModelDownloader(
             }
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        if (!actual.equals(source.sha256, ignoreCase = true)) return "SHA-256 校验失败"
+        if (source.sha256.isNotBlank() && !actual.equals(source.sha256, ignoreCase = true)) {
+            return "SHA-256 校验失败"
+        }
         val magic = ByteArray(4)
         part.inputStream().use { it.read(magic) }
         if (String(magic, Charsets.US_ASCII) != "GGUF") return "不是有效的 GGUF 模型"

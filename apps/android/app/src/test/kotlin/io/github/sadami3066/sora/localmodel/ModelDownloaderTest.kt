@@ -141,6 +141,16 @@ class ModelDownloaderTest {
     }
 
     @Test
+    fun downloadsRemoteModelWithoutShaAndStillChecksGgufMagic() {
+        // 远程检索可能拿不到 SHA-256：此时只校验体积与 GGUF 魔数，仍应成功。
+        downloader.start(spec(source("remote", "/ok", sha = "")))
+        val progress = awaitPhase(ModelDownloader.Phase.DONE)
+
+        assertEquals(100, progress.percent)
+        assertTrue(File(File(root, "test-model"), "test-model.gguf").isFile)
+    }
+
+    @Test
     fun failsWhenFileIsNotGguf() {
         val body = payload.copyOf().also { it[0] = 'X'.code.toByte() }
         val noMagic = ModelCatalog.Source(
