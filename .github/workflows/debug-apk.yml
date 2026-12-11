@@ -4,6 +4,10 @@ name: Debug · APK
 # 用于真机功能验证（debug 签名、可覆盖安装 debug 版，不能覆盖正式签名包）。
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/plan-v3.14-foundation
+      - main
 
 concurrency:
   group: debug-apk-${{ github.ref }}
