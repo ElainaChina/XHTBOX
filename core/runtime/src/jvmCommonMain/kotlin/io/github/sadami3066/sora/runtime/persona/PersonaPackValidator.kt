@@ -10,6 +10,7 @@ import java.util.zip.ZipInputStream
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * persona/v1 结构校验器（M2 导入复用）：输出逐条错误清单，FAIL 时按第一条定位。

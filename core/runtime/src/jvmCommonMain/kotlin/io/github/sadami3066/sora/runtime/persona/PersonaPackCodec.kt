@@ -241,7 +241,7 @@ object PersonaPackCodec {
                 if (entries.size >= PersonaPackFormat.MAX_ENTRIES) {
                     throw PersonaPackUnsafeEntryException(name, "too many entries")
                 }
-                val bytes = zip.readBounded(PersonaPackFormat.MAX_ENTRY_BYTES)
+                val bytes = zip.readBounded(name, PersonaPackFormat.MAX_ENTRY_BYTES)
                 totalBytes += bytes.size
                 if (totalBytes > PersonaPackFormat.MAX_TOTAL_BYTES) {
                     throw PersonaPackUnsafeEntryException(name, "archive too large")
@@ -269,14 +269,14 @@ object PersonaPackCodec {
         closeEntry()
     }
 
-    private fun ZipInputStream.readBounded(maxBytes: Long): ByteArray {
+    private fun ZipInputStream.readBounded(entryName: String, maxBytes: Long): ByteArray {
         val buffer = ByteArrayOutputStream()
         val chunk = ByteArray(8 * 1024)
         while (true) {
             val read = read(chunk)
             if (read < 0) break
             if (buffer.size() + read > maxBytes) {
-                throw PersonaPackUnsafeEntryException(currentEntry.name, "entry exceeds size limit")
+                throw PersonaPackUnsafeEntryException(entryName, "entry exceeds size limit")
             }
             buffer.write(chunk, 0, read)
         }

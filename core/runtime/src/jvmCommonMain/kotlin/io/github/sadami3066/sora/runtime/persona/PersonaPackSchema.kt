@@ -102,7 +102,7 @@ data class PersonaModelSlot(
             return PersonaModelSlot(
                 providerId = providerId,
                 modelId = modelId,
-                thinkingLevel = obj.text("thinkingLevel")?.trim().ifEmpty { null } ?: "OFF",
+                thinkingLevel = obj.text("thinkingLevel")?.trim()?.ifEmpty { null } ?: "OFF",
             )
         }
     }
