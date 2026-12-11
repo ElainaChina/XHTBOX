@@ -1,8 +1,8 @@
 name: Release · APK (Fast)
 
-# 快通道：日常 APK 发版，只做「构建+签名+上传」，跳过与 CI·Android 重复的全量质检。
-# 质检闭环：tag 必须指向 main 分支历史（该提交的全量检查已由 CI·Android 跑过）。
-# 需要桌面/Relay 全量产物时请走 tag 触发的 Release · Sora (Unified) 通道。
+# 快通道：日常 APK 发版。F4-08 起优先复用 CI · Android 为该提交上传的未签名 release APK，
+# 只做 zipalign + 签名 + 上传；CI 产物不可用时回退全量 assembleRelease（保留可用性）。
+# 质检闭环：tag 必须指向 main 分支历史（该提交的检查已由 CI · Android 跑过）。
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +28,7 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.meta.outputs.tag }}
           fetch-depth: 0
@@ -48,25 +48,30 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: grep -q "versionName = \"${VERSION}\"" apps/android/app/build.gradle.kts
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-root-directory: .
-
-      - name: Ensure Android SDK 36
+      # F4-08 产物复用：取该提交的 CI 成功运行的未签名 APK；不可用则回退全量构建
+      - name: Download CI artifact for this commit
+        id: reuse
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          source apps/android/scripts/env.sh
-          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
-          sora_ensure_sdk_components "$SDK_ROOT"
+          SHA="$(git rev-parse HEAD)"
+          RUN_ID="$(gh run list --workflow ci-android.yml --commit "$SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -z "$RUN_ID" ]; then
+            echo "该提交没有成功的 CI · Android 运行，回退全量构建"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/ci-apk"
+          if gh run download "$RUN_ID" -n xhtbox-release-unsigned -D "$RUNNER_TEMP/ci-apk"; then
+            if [ -f "$RUNNER_TEMP/ci-apk/app-release-unsigned.apk" ]; then
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              echo "复用 CI 产物：run $RUN_ID"
+            fi
+          else
+            echo "CI 产物下载失败（可能已过期），回退全量构建"
+          fi
 
-      - name: Fetch llama.cpp (pinned)
-        run: bash scripts/dev/fetch-llama.sh
-
-      - name: Stage signing config
+      - name: Stage signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -80,8 +85,65 @@ jobs:
             "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
             > apps/android/keystore.properties
 
-      - name: Build signed APK
-        run: ./scripts/gradlew-locked :apps:android:app:assembleRelease --no-daemon
+      - name: Sign reused CI artifact
+        if: steps.reuse.outputs.ready == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          source apps/android/scripts/env.sh
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          BT_DIR="$SDK_ROOT/build-tools/36.0.0"
+          if [[ ! -x "$BT_DIR/apksigner" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sed -n '1p' || true)"
+            test -n "$SDKMANAGER" || { echo "找不到 sdkmanager，无法安装 build-tools"; exit 1; }
+            { yes | "$SDKMANAGER" --licenses; } >/dev/null 2>&1 || true
+            "$SDKMANAGER" "build-tools;36.0.0"
+          fi
+          mkdir -p "$RUNNER_TEMP/dist"
+          "$BT_DIR/zipalign" -p -f 4 "$RUNNER_TEMP/ci-apk/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT_DIR/apksigner" sign \
+            --ks "$RUNNER_TEMP/release.jks" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "env:KEYSTORE_PASSWORD" \
+            --key-pass "env:KEY_PASSWORD" \
+            --out "$RUNNER_TEMP/dist/XHTBOX_${VERSION}.apk" \
+            "$RUNNER_TEMP/aligned.apk"
+          "$BT_DIR/apksigner" verify --print-certs "$RUNNER_TEMP/dist/XHTBOX_${VERSION}.apk" | head -5
+
+      # CI 产物不可用时的兜底：完整构建并签名（与旧快通道行为一致）
+      - name: Setup Java (fallback)
+        if: steps.reuse.outputs.ready != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle (fallback)
+        if: steps.reuse.outputs.ready != 'true'
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Ensure Android SDK 36 (fallback)
+        if: steps.reuse.outputs.ready != 'true'
+        run: |
+          source apps/android/scripts/env.sh
+          SDK_ROOT="$(sora_android_sdk || echo "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}")"
+          sora_ensure_sdk_components "$SDK_ROOT"
+
+      - name: Fetch llama.cpp (fallback)
+        if: steps.reuse.outputs.ready != 'true'
+        run: bash scripts/dev/fetch-llama.sh
+
+      - name: Build signed APK (fallback)
+        if: steps.reuse.outputs.ready != 'true'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          ./scripts/gradlew-locked :apps:android:app:assembleRelease --no-daemon
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dist/XHTBOX_${VERSION}.apk"
 
       - name: Publish to release
         env:
@@ -89,9 +151,8 @@ jobs:
           TAG_NAME: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          mkdir -p "$RUNNER_TEMP/dist"
           APK="XHTBOX_${VERSION}.apk"
-          cp apps/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dist/$APK"
+          test -f "$RUNNER_TEMP/dist/$APK"
           (cd "$RUNNER_TEMP/dist" && sha256sum "$APK" > "XHTBOX_${VERSION}_SHA256SUMS.txt")
           gh release view "$TAG_NAME" >/dev/null 2>&1 || {
             test -s "release-notes/${TAG_NAME}.md" || { echo "缺 release-notes/${TAG_NAME}.md"; exit 1; }

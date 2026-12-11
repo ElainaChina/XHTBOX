@@ -42,8 +42,6 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-root-directory: .
 
       - name: Run Host & Shared Core JVM checks (without Android SDK)
         env:

@@ -44,8 +44,6 @@ jobs:
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-root-directory: .
 
       - name: Ensure Android SDK 36
         run: |
@@ -58,6 +56,20 @@ jobs:
 
       - name: Run full Android verification
         run: ./apps/android/scripts/check.sh --full
+
+      # F4-08：为快通道准备未签名 release APK，出包时只做 zipalign + 签名 + 上传
+      - name: Assemble unsigned release APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: ./scripts/gradlew-locked :apps:android:app:assembleRelease --no-daemon
+
+      - name: Upload unsigned release APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: xhtbox-release-unsigned
+          path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Upload reports
         if: failure()

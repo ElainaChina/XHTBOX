@@ -43,8 +43,6 @@ jobs:
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-root-directory: plugins/official
 
       - name: Ensure Android SDK 36
         run: |
