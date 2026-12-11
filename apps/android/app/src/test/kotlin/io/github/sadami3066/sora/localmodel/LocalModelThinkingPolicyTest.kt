@@ -47,10 +47,12 @@ class LocalModelThinkingPolicyTest {
     @Test
     fun unclosedThinkingStillYieldsText() {
         val filter = OpenAiCompatServer.ThinkFilter()
-        val visible = filter.push("思考中……")
-        assertEquals("", visible)
+        assertEquals("你好", filter.push("你好"))
+        // 进入思考区后正文不可见，但内容要留在缓冲里，供截断时兜底输出
+        assertEquals("", filter.push("<think>"))
+        assertEquals("", filter.push("先想一想"))
         val tail = filter.flush()
         assertTrue(tail.isNotEmpty())
-        assertTrue(tail.contains("思考中"))
+        assertTrue(tail.contains("先想一想"))
     }
 }
