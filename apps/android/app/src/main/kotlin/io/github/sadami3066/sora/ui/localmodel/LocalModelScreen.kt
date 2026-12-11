@@ -393,6 +393,10 @@ private fun LocalModelBody(modifier: Modifier = Modifier, onModelActivated: (Mod
                                 LocalModelManager.stopService(context)
                             } else {
                                 LocalModelManager.startService(context)
+                                // 已有激活模型时等价于一次激活：补写默认对话配置
+                                LocalModelManager.store.activeModelId.value
+                                    ?.let { id -> ModelCatalog.find(id) }
+                                    ?.let(onModelActivated)
                             }
                         },
                     )

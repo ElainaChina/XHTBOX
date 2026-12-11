@@ -254,7 +254,7 @@ object AppLog {
             LogEvent.Module.SYS,
             "XHT-SYS-0501",
             "日志导出失败",
-            mapOf("目标" to target.name),
+            mapOf("目标" to target.name, "异常" to "${error.javaClass.simpleName}: ${error.message}"),
             throwable = error,
         )
     }.getOrDefault(false)

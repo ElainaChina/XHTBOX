@@ -435,7 +435,11 @@ private fun exportLogBundle(context: Context): Boolean {
             LogEvent.Module.SYS,
             "XHT-SYS-0502",
             "日志包分享失败",
-            mapOf("包" to zip.name, "大小" to "${zip.length()} bytes"),
+            mapOf(
+                "包" to zip.name,
+                "大小" to "${zip.length()} bytes",
+                "异常" to "${error.javaClass.simpleName}: ${error.message}",
+            ),
             throwable = error,
         )
     }.isSuccess

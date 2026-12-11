@@ -1,5 +1,7 @@
 package io.github.sadami3066.sora.localmodel
 
+import io.github.sadami3066.sora.data.log.AppLog
+import io.github.sadami3066.sora.data.log.LogEvent
 import io.github.sadami3066.sora.data.log.Telemetry
 import java.io.BufferedInputStream
 import java.io.IOException
@@ -13,11 +15,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonObject
 
 /**
  * 内嵌 OpenAI 兼容服务：仅绑定 127.0.0.1，供本机插件/脚本调用。
@@ -33,7 +39,6 @@ class OpenAiCompatServer(
     private val authToken: String? = null,
 ) {
 
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val running = AtomicBoolean(false)
     private val executor = Executors.newFixedThreadPool(4) { runnable ->
         Thread(runnable, "local-openai").apply { isDaemon = true }
@@ -140,10 +145,14 @@ class OpenAiCompatServer(
             }
 
             request.method == "POST" && path == "/v1/chat/completions" -> {
-                val payload = runCatching {
-                    json.decodeFromString<ChatCompletionRequest>(request.body)
-                }.getOrNull()
+                val payload = parseRequest(request.body)
                 if (payload == null) {
+                    AppLog.warn(
+                        LogEvent.Module.SYS,
+                        "XHT-SYS-0505",
+                        "对话请求体解析失败，已拒绝",
+                        mapOf("头部" to request.body.take(200)),
+                    )
                     writeJsonError(output, 400, "invalid JSON body")
                     return
                 }
@@ -169,6 +178,45 @@ class OpenAiCompatServer(
 
             else -> writeJsonError(output, 404, "not found")
         }
+    }
+
+    /**
+     * 宽容解析：兼容 OpenAI 生态的常见请求形态（pi SDK 会把 content 编码为
+     * 分片数组、部分消息 content 为 null，严格 @Serializable 解析会整体失败）。
+     */
+    private fun parseRequest(body: String): ChatCompletionRequest? {
+        val root = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        fun text(field: JsonElement?): String = when (field) {
+            null, is JsonNull -> ""
+            is JsonPrimitive -> field.content
+            is JsonArray -> field.joinToString("\n") { part ->
+                when (part) {
+                    is JsonPrimitive -> part.content
+                    is JsonObject -> ((part["text"] ?: part["content"]) as? JsonPrimitive)?.content ?: ""
+                    else -> ""
+                }
+            }
+            else -> ""
+        }
+        fun number(field: JsonElement?): Float? = (field as? JsonPrimitive)?.content?.toFloatOrNull()
+        val messages = runCatching {
+            (root["messages"] as? JsonArray)?.map { item ->
+                val obj = item as? JsonObject
+                LocalChatMessage(
+                    role = ((obj?.get("role") as? JsonPrimitive)?.content ?: "user"),
+                    content = text(obj?.get("content")),
+                )
+            }.orEmpty()
+        }.getOrNull() ?: return null
+        return ChatCompletionRequest(
+            model = (root["model"] as? JsonPrimitive)?.content ?: "local",
+            messages = messages,
+            stream = (root["stream"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false,
+            temperature = number(root["temperature"]) ?: 0.7f,
+            topP = number(root["top_p"]) ?: 0.9f,
+            maxTokens = number(root["max_tokens"])?.toInt() ?: 512,
+            seed = number(root["seed"])?.toInt(),
+        )
     }
 
     private fun completeOnce(output: OutputStream, request: ChatCompletionRequest, model: String) {
