@@ -33,6 +33,26 @@ import kotlinx.serialization.json.jsonObject
  *  - `GET /v1/models`
  *  - `POST /v1/chat/completions`（`stream=true` 走 SSE）
  */
+/**
+ * 本地小模型默认关闭思考。Qwen3 系支持在对话里写 `/no_think` 作为软开关：
+ * 0.5B / 0.6B 在手机 CPU 上生成思考内容既慢，又会把 max_tokens 吃光，
+ * 表现就是「一直转圈、永远不出答案」。用户显式写了 `/think` 则尊重原样。
+ */
+internal fun applyThinkingPolicy(
+    messages: List<LocalChatMessage>,
+    modelId: String,
+): List<LocalChatMessage> {
+    if (!modelId.contains("qwen3", ignoreCase = true)) return messages
+    if (messages.any { it.content.contains("/think", ignoreCase = true) }) return messages
+    val index = messages.indexOfLast { it.role == "user" }
+    if (index < 0) return messages
+    val target = messages[index]
+    if (target.content.contains("/no_think", ignoreCase = true)) return messages
+    return messages.toMutableList().also {
+        it[index] = target.copy(content = target.content.trimEnd() + "\n/no_think")
+    }
+}
+
 class OpenAiCompatServer(
     private val engine: LlamaEngineLite,
     private val modelId: () -> String,
@@ -181,7 +201,11 @@ class OpenAiCompatServer(
                         mapOf("原条数" to payload.messages.size.toString(), "保留条数" to budgeted.size.toString()),
                     )
                 }
-                val trimmedPayload = payload.copy(messages = budgeted)
+                val prepared = applyThinkingPolicy(
+                    budgeted,
+                    payload.model.ifBlank { modelId() },
+                )
+                val trimmedPayload = payload.copy(messages = prepared)
                 if (!engine.isReady) {
                     writeJsonError(output, 503, "local model is not loaded")
                     return
@@ -265,7 +289,7 @@ class OpenAiCompatServer(
             stream = (root["stream"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false,
             temperature = number(root["temperature"]) ?: 0.7f,
             topP = number(root["top_p"]) ?: 0.9f,
-            maxTokens = number(root["max_tokens"])?.toInt() ?: 512,
+            maxTokens = (number(root["max_tokens"])?.toInt() ?: 1024).coerceIn(64, 2048),
             seed = number(root["seed"])?.toInt(),
         )
     }
@@ -478,9 +502,12 @@ internal class ThinkFilter {
     }
 
     fun flush(): String {
+        // 思考没闭合（被 max_tokens 截断）时也要把已生成内容交出去，
+        // 否则调用方拿到的是一段空白，用户看到的就是「卡住不动」。
         val rest = held.toString()
         held.setLength(0)
-        return if (inThink) "" else rest
+        inThink = false
+        return rest
     }
 
     private fun partialTail(s: CharSequence, tag: String): Int {

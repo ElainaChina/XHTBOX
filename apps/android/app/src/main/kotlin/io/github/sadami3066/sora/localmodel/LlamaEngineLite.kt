@@ -102,6 +102,11 @@ class LlamaEngineLite internal constructor(
 
     @Volatile private var handle: Long = 0L
 
+    /** 生成序号：只有「当前这一代」才有权取消原生推理，避免上一条流程的
+     * 取消信号把刚开始的新一条打死（曾表现为点了发送却毫无输出）。 */
+    private val generationSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private val activeGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
     val isReady: Boolean get() = handle != 0L
 
     suspend fun load(path: String, config: LoadConfig = LoadConfig()): Result<State.Ready> =
@@ -174,6 +179,8 @@ class LlamaEngineLite internal constructor(
             close(LlamaEngineException("消息为空"))
             return@channelFlow
         }
+        val generationId = generationSeq.incrementAndGet()
+        activeGeneration.set(generationId)
         val assembler = Utf8Assembler()
         val promptChars = messages.sumOf { it.content.length }
         Telemetry.track(
@@ -195,6 +202,7 @@ class LlamaEngineLite internal constructor(
                         chatmlPrompt(messages)
                     }
                     val started = System.currentTimeMillis()
+                    var firstTokenAt = 0L
                     var producedChars = 0
                     val status = bridge.generate(
                         current,
@@ -203,6 +211,7 @@ class LlamaEngineLite internal constructor(
                         TokenSink { bytes ->
                             val text = assembler.feed(bytes)
                             if (text.isNotEmpty()) {
+                                if (firstTokenAt == 0L) firstTokenAt = System.currentTimeMillis()
                                 producedChars += text.length
                                 trySend(GenerationChunk.Token(text))
                             }
@@ -219,6 +228,8 @@ class LlamaEngineLite internal constructor(
                                 mapOf(
                                     "输出字数" to producedChars.toString(),
                                     "耗时秒" to ((System.currentTimeMillis() - started) / 1000).toString(),
+                                    "首字秒" to if (firstTokenAt == 0L) "-" else
+                                        ((firstTokenAt - started) / 1000).toString(),
                                 ),
                             )
                             trySend(GenerationChunk.Done)
@@ -231,6 +242,7 @@ class LlamaEngineLite internal constructor(
                             bridge.lastError().ifBlank { "本地推理失败" },
                         )
                     }
+                    activeGeneration.compareAndSet(generationId, 0L)
                 }
                 close()
             } catch (cancel: CancellationException) {
@@ -246,8 +258,10 @@ class LlamaEngineLite internal constructor(
         }
         awaitClose {
             job.cancel()
-            val currentHandle = handle
-            if (currentHandle != 0L) bridge.cancel(currentHandle)
+            if (activeGeneration.compareAndSet(generationId, 0L)) {
+                val currentHandle = handle
+                if (currentHandle != 0L) bridge.cancel(currentHandle)
+            }
         }
     }.buffer(kotlinx.coroutines.channels.Channel.UNLIMITED)
 
