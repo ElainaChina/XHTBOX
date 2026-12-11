@@ -1,6 +1,9 @@
 package io.github.sadami3066.sora
 
+import android.app.ActivityManager
 import android.app.Application
+import android.app.ApplicationExitInfo
+import android.os.Build
 import io.github.sadami3066.sora.data.crash.CrashReporter
 import io.github.sadami3066.sora.data.log.AppLog
 import io.github.sadami3066.sora.data.log.LogEvent
@@ -39,6 +42,7 @@ class SoraApplication : Application() {
             ),
         )
         CrashReporter.install(this)
+        reportLastExitReason()
         runCatching { HiddenApiBypass.addHiddenApiExemptions("") }
             .onFailure {
                 AppLog.warn(LogEvent.Module.SYS, "XHT-SYS-0003", "HiddenApiBypass 豁免失败", throwable = it)
@@ -51,5 +55,36 @@ class SoraApplication : Application() {
         graph.processRuntime.startAsync()
         fontWarmupScope.launch { DdFonts.preload(this@SoraApplication) }
         AppLog.info(LogEvent.Module.SYS, "XHT-SYS-0102", "启动流程完成")
+    }
+
+    /**
+     * F2-08：启动时读取最近一次退出原因（ApplicationExitInfo，每次启动最多取 1 条）。
+     * 上次为 native crash / 普通崩溃 / 低内存被杀 / ANR 时记入运行日志，API < 30 跳过。
+     */
+    private fun reportLastExitReason() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        runCatching {
+            val manager = getSystemService(ActivityManager::class.java) ?: return
+            val exit = manager.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return
+            val reasonLabel: String
+            val notable: Boolean
+            when (exit.reason) {
+                ApplicationExitInfo.REASON_CRASH -> { reasonLabel = "CRASH"; notable = true }
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> { reasonLabel = "CRASH_NATIVE"; notable = true }
+                ApplicationExitInfo.REASON_LOW_MEMORY -> { reasonLabel = "LOW_MEMORY"; notable = true }
+                ApplicationExitInfo.REASON_ANR -> { reasonLabel = "ANR"; notable = true }
+                else -> { reasonLabel = exit.reason.toString(); notable = false }
+            }
+            if (!notable) return
+            AppLog.warn(
+                LogEvent.Module.SYS,
+                "XHT-SYS-0302",
+                "上次应用异常退出（ApplicationExitInfo）",
+                mapOf(
+                    "原因" to "$reasonLabel(${exit.reason})",
+                    "描述" to (exit.description?.take(200) ?: ""),
+                ),
+            )
+        }
     }
 }

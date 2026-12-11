@@ -21,7 +21,10 @@ import io.github.sadami3066.sora.data.AttachmentStore
 import io.github.sadami3066.sora.data.ImageNormalizer
 import io.github.sadami3066.sora.data.NormalizedImage
 import io.github.sadami3066.sora.data.SendWhileRunning
+import io.github.sadami3066.sora.data.log.AppLog
+import io.github.sadami3066.sora.data.log.LogEvent
 import io.github.sadami3066.sora.data.parseAttachmentBlock
+import io.github.sadami3066.sora.localmodel.LocalModelManager
 import io.github.sadami3066.sora.runtime.AgentRuntime
 import io.github.sadami3066.sora.runtime.AssistantRole
 import io.github.sadami3066.sora.runtime.CompactionOutcome
@@ -87,6 +90,7 @@ class ChatViewModel(
         ImageNormalizer.normalize(file, mime)
     },
     private val onLocalModelPersisted: ((workspaceId: String, sessionId: String, model: SessionModelSnapshot) -> Unit)? = null,
+    private val ensureLocalModelService: suspend () -> Boolean = { true },
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = mutableState.asStateFlow()
@@ -352,10 +356,13 @@ class ChatViewModel(
                 return
             }
         }
-        startTurn(
-            prompt = sessionDrafts.buildPrompt(current.quote, current.attachments, text),
-            imageRefs = sessionDrafts.imageRefs(current.attachments),
-        )
+        // 本地模型发送前先拉起本地服务（镜像 IRIDIS ensureLoaded 语义），就绪后再入队
+        val prompt = sessionDrafts.buildPrompt(current.quote, current.attachments, text)
+        val imageRefs = sessionDrafts.imageRefs(current.attachments)
+        viewModelScope.launch {
+            if (!ensureLocalServiceForDefaultModel()) return@launch
+            startTurn(prompt = prompt, imageRefs = imageRefs)
+        }
     }
 
     fun steerNow() {
@@ -535,6 +542,29 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * 发送前确保默认模型为本地模型时本地服务已运行（镜像 IRIDIS ensureLoaded 语义）。
+     * 服务就绪返回 true；拉起超时（XHT-USE-0303）时把错误呈现给对话并返回 false。
+     */
+    private suspend fun ensureLocalServiceForDefaultModel(): Boolean {
+        val providerId = mutableState.value.providerId.ifBlank {
+            runCatching { modelConfigStore.read().providerId }.getOrDefault("")
+        }
+        if (providerId != LocalModelManager.LOCAL_PROVIDER_ID) return true
+        if (LocalModelManager.serverRunning.value) return true
+        val started = ensureLocalModelService()
+        if (!started) {
+            AppLog.error(
+                LogEvent.Module.SYS,
+                "XHT-USE-0303",
+                "本地模型服务启动超时",
+                mapOf("服务商" to providerId),
+            )
+            mutableState.update { it.copy(error = uiStrings.localServiceTimeout) }
+        }
+        return started
+    }
+
     private fun startTurn(
         prompt: String,
         titleSeed: String = prompt,
@@ -601,6 +631,7 @@ class ChatViewModel(
                     }
                     return@launch
                 }
+                if (!ensureLocalServiceForDefaultModel()) return@launch
                 startTurn(
                     prompt = sessionDrafts.buildPrompt(current.quote, current.attachments, expansion.prompt),
                     titleSeed = args.trim().ifBlank { expansion.name },
@@ -641,6 +672,7 @@ class ChatViewModel(
                         append(body)
                     }
                 }
+                if (!ensureLocalServiceForDefaultModel()) return@launch
                 startTurn(
                     prompt = sessionDrafts.buildPrompt(current.quote, current.attachments, prompt),
                     titleSeed = mentions.text.trim().ifBlank { expansions.firstOrNull()?.name.orEmpty() },

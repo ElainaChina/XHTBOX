@@ -1,6 +1,6 @@
-# 小海兔BOX 开发计划书 v3.11
+# 小海兔BOX 开发计划书 v3.15
 
-> 版本：v3.14（出包通道唯一化：所有打包一律走快通道 `Release · APK (Fast)`，统一发版通道不再用于出包；落入 6.1 / 10.6）
+> 版本：v3.15（P0 崩溃修复批次占 0.2.5 / 206，里程碑再顺延；出包通道唯一化：所有打包一律走快通道 `Release · APK (Fast)`，统一发版通道不再用于出包；落入 6.1 / 10.6）
 > 日期：2026-12-11
 > 仓库：<https://github.com/ElainaChina/XHTBOX>
 > 本地路径：`/workspace/sora-src`（历史目录名，不代表产品名或更新源）
@@ -34,7 +34,7 @@
 | 项 | 值 |
 | --- | --- |
 | 远端仓库 | `ElainaChina/XHTBOX`（分支 `main`） |
-| 当前应用版本 | `versionName 0.2.4` / `versionCode 205`（工程体验批次：资产前缀 + 思考过滤） |
+| 当前应用版本 | `versionName 0.2.5` / `versionCode 206`（P0 崩溃修复批次） |
 | 包名 | `com.xhtbox`（不可更改） |
 | minSdk / targetSdk / compileSdk | 29 / 36 / 36 |
 | ABI | 仅 `arm64-v8a` |
@@ -166,7 +166,7 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 
 | 编号 | 事项 | 状态 |
 | --- | --- | --- |
-| F2-08 | 系统级崩溃兜底（ApplicationExitInfo / native signal / 主线程卡顿） | 未开发 |
+| F2-08 | 系统级崩溃兜底（ApplicationExitInfo / native signal / 主线程卡顿） | 已开发未验证（v0.2.5 / 206，ApplicationExitInfo 部分见 XHT-SYS-0302） |
 | F3-01 | 插件外部开发规格 | 未开发 |
 | F3-02 | 技能外部开发规格 | 未开发 |
 | F3-03 | 连接器（MCP）外部开发规格 | 未开发 |
@@ -306,15 +306,15 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 3. 定位 Bot 人设存储实现（入口 `OnboardingScreen.persistBotIdentity` → 具体 store 文件）；
 4. 各项结论回写本节（在下方补记录行）。
 
-**M1 人格包导出（v0.2.5 / 206，因 v0.2.4 / 205 被工程体验批次占用而顺延）**：
+**M1 人格包导出（v0.2.6 / 207，因 v0.2.5 / 206 被 P0 崩溃修复批次占用）**：
 
 1. `core/runtime` 新增 persona 包：`PersonaPackSchema` / `PersonaPackCodec` / `PersonaPackValidator` + jvmTest 单测（测试代码属源码改动，执行交 CI）；
 2. 导出投影按 1.11.1「导出」列实现，严格 PERSONAL 域过滤；
 3. Android 端 Bot 设置页新增「导出人格包」入口 → 生成 zip → 系统分享；新增文案同步 `values-en`；
-4. 流程：push main → CI Android 绿 → tag v0.2.5（与 versionName 逐字一致）→ 快通道出包 → 交付；
+4. 流程：push main → CI Android 绿 → tag v0.2.6（与 versionName 逐字一致）→ 快通道出包 → 交付；
 5. 验收：导出包经 culmen `validate.py` 判 PASS；包内无 secrets、无非 PERSONAL 域数据。验收范围到「结构合规」为止，不含其他运行时的接线适配。
 
-**M2 人格包导入（v0.2.6 / 207）**：
+**M2 人格包导入（v0.2.7 / 208）**：
 
 1. `PersonaPackImporter`：先校验后写入，FAIL 拒收并报告第一处错误；
 2. UI 向导：新建 Bot 或并入现有 Bot；字段级确认；写入前自动导出「当前快照」；
@@ -322,14 +322,14 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 4. 导入报告页（成功 / 跳过 / 降级清单）；文案双语；
 5. 验收：导入 culmen `examples/anai-sample` → 新 Bot 生成、记忆入档、重复项去重、secrets 未进入。
 
-**M3 成长与心情（v0.2.7 / 208）**：
+**M3 成长与心情（v0.2.8 / 209）**：
 
 1. growth slug `growth/traits` 写入与渲染（复用 `MemoryContextRenderer`，不建新表）；
 2. mood / preferences：每 Bot 轻量 KV，经既有 PersonalizationPrompt 扩展点注入会话前缀；
 3. diary 导出由当日 events 聚合渲染（不依赖尚不存在的「每日 AI 摘要」能力）；
 4. 验收：traits / mood 在对话上下文生效；导出包含 state 演化。
 
-**M4 Live2D 立绘（v0.3.0 / 208，因 1.12 语音里程碑插入顺延）**：
+**M4 Live2D 立绘（v0.3.2 / 212，因 1.12 语音里程碑插入顺延）**：
 
 1. 资产通道：模型（`.model3.json` 等）与 `live2dcubismcore.js` 经人格包 assets / 市场条目下载至应用私有目录，不入 Git 仓库；
 2. WebView 渲染：以 jingban-desktop web 渲染层为基础移植胶水页入 assets（选型一致：pixi.js 6.5.10 + pixi-live2d-display 0.4.0；逐文件移植清单见 1.11.5）；避坑：0.4.0 官方构建存在模型鼻梁黑方块缺陷，采用 petbox 公开的改造构建（MIT，见 1.11.5）或先行真机验证；
@@ -342,15 +342,16 @@ diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
 
 | 里程碑 | versionName | versionCode | 主要交付 |
 | --- | --- | --- | --- |
-| M1 | 0.2.5 | 206 | 人格包导出 + 校验器（v0.2.2 / 203 ~ v0.2.4 / 205 被验收修复版与工程批次占用） |
-| M2 | 0.2.6 | 207 | 导入向导 + 记忆摄取 |
-| M3 | 0.2.7 | 208 | growth / mood / diary |
-| M4 | 0.3.2 | 211 | Live2D 立绘（顺延，口型同步消费 M5 音频流） |
+| 修复 | 0.2.5 | 206 | P0 对话闪退（负载预算）+ 自动拉起服务 + F2-08 取证 + 内存预检 |
+| M1 | 0.2.6 | 207 | 人格包导出 + 校验器（v0.2.2 / 203 ~ v0.2.5 / 206 被验收修复版、工程批次与 P0 崩溃修复批次占用） |
+| M2 | 0.2.7 | 208 | 导入向导 + 记忆摄取 |
+| M3 | 0.2.8 | 209 | growth / mood / diary |
+| M4 | 0.3.2 | 212 | Live2D 立绘（顺延，口型同步消费 M5 音频流） |
 
 #### 1.11.4 跨里程碑约定与自检结论
 
 - 发版走既有流程：先 main CI 绿、再 tag、快通道出包；不与 F4-05 资产改名耦合，一次里程碑只解决一件事；
-- versionCode 单调递增 206 → 213（v0.2.2 / 203、v0.2.3 / 204、v0.2.4 / 205 被验收修复版与工程批次占用；1.12 语音与视觉里程碑 M5 / M6 / M7 / M8 插入后 M4 顺延），符合「下一版 ≥ 203」铁律；
+- versionCode 单调递增 206 → 214（v0.2.2 / 203、v0.2.3 / 204、v0.2.4 / 205、v0.2.5 / 206 被验收修复版、工程批次与 P0 崩溃修复批次占用；1.12 语音与视觉里程碑 M5 / M6 / M7 / M8 插入后 M4 顺延），符合「下一版 ≥ 203」铁律；
 - M1 ~ M4 均不改 plugin-api（M4 为内置实现），api-compat 无新 allowlist；无新增 JNI 入口，无新增 R8 keep；
 - 文案新增一律同步 `values-en`；本地只改源码，构建 / 测试全部交 CI；每里程碑 1 次全量 CI，失败重跑 ≤ 2 次；
 - 自检确认：M2 复用 M1 的 schema / validator，无循环依赖；M4 依赖 M1 资产通道与 M2 挂载，不依赖 M3；growth slug 在 M2 导入与 M3 运行时两侧一致；diary 生成不假设不存在的摘要能力；隐私过滤（PERSONAL 域）在导出与导入双侧生效。
@@ -444,32 +445,32 @@ LLM 回复（带情绪标记，如 [开心] 今天也见到你啦～）
 
 #### 1.12.5 里程碑任务分解
 
-**M5 TTS 引擎路由与音色档案（F5-03a，v0.2.8 / 209）**：
+**M5 TTS 引擎路由与音色档案（F5-03a，v0.2.9 / 210）**：
 
 1. 新增 `TtsEngine` 接口：`SystemTtsEngine`（包装现有 `TextSpeaker`）+ `HttpTtsEngine`（OpenAI 兼容 `/audio/speech` 协议 + GPT-SoVITS / CosyVoice 适配参数）；协议细节参考 jingban `lib/providers.mjs`（OpenAI 风格端点 + `response_format:'pcm'` + 固定音色校验，见 1.11.5）；
 2. VoiceProfile 数据模型 + 本地存储 + 档案管理 UI（新建 / 编辑 / 试听 / 绑定 Bot）；
 3. 音频回放路径（MediaPlayer / AudioTrack，宿主自行播放引擎合成音频）+ 合成缓存（键含 profileId，避免串音）；
 4. 降级链与超时；端点 / Key 设置页（本地存储不出设备）；
-5. 文案同步 `values-en`；流程：push main → CI 绿 → tag v0.2.5 → 快通道出包 → 交付；
+5. 文案同步 `values-en`；流程：push main → CI 绿 → tag v0.2.9 → 快通道出包 → 交付；
 6. 验收：配置自托管 GPT-SoVITS 端点合成成功；断网 / 错 Key 自动回落系统 TTS；每 Bot 音色独立；缓存命中零延迟。
 
-**M6 情感朗读（F5-03b，v0.2.9 / 210）**：
+**M6 情感朗读（F5-03b，v0.3.0 / 211）**：
 
 1. 会话系统提示词约定情绪标记 + 宿主解析器；
 2. `MemoryTranscriptExtractor` 清洗标签（记忆转写无残留）；
 3. 引擎情绪参数映射；系统保底 → pitch / rate 近似映射；
 4. 验收：标记正确剥离；同一角色不同情绪音色可辨；记忆链未污染。
 
-**M4 Live2D 立绘（F5-01，v0.3.2 / 211，顺延）**：口型同步直接消费 M5 音频流（WebAudio 精确口型）；系统 TTS 保底时用 speaking 状态近似口型。1.11.2 / 1.11.3 版本号已同步顺延。完整任务清单见 1.11.2。
+**M4 Live2D 立绘（F5-01，v0.3.2 / 212，顺延）**：口型同步直接消费 M5 音频流（WebAudio 精确口型）；系统 TTS 保底时用 speaking 状态近似口型。1.11.2 / 1.11.3 版本号已同步顺延。完整任务清单见 1.11.2。
 
-**M7 语音对话增强（F5-04，v0.3.3 / 212）**：
+**M7 语音对话增强（F5-04，v0.3.3 / 213）**：
 
 1. 主聊天 autoSpeak 覆盖核实与补齐；
 2. 语音终稿自动发送开关（`VoicePreferences` 扩展）；
 3. 连续对话模式：朗读结束 → 自动重听，超时退出（打断与分轮状态机参考 jingban `web/call.mjs` HandsFreeCall，见 1.11.5）；
 4. 验收：真机 hands-free 循环完整。
 
-**M8 实时视觉对话（F5-06，v0.3.4 / 213，豆包式）**：
+**M8 实时视觉对话（F5-06，v0.3.4 / 214，豆包式）**：
 
 1. 相机实时模式：复用 `CameraCaptureSheet` 相机通路做常开预览 + 节流抽帧（默认 3 秒/帧；用户发言或画面显著变化时送帧，控 token 成本）；引入 androidx CameraX（标准 gradle 依赖，非二进制 blob，计划书注记）；
 2. 帧注入对话管线：最新帧作为 vision 消息与 ASR 文字并行进入对话（要求当前模型支持图像输入，与单帧拍照同一要求）；
@@ -485,14 +486,15 @@ LLM 回复（带情绪标记，如 [开心] 今天也见到你啦～）
 | 修复 | P0-1 本地模型接线 / P0-2 日志导出取证 | 0.2.2 | 203 |
 | 修复 | 本地服务容错解析 / 服务启动默认配置（并入 v0.2.4 / 205 出包，未单独发版） | 0.2.3 | 204 |
 | 工程 | F4-05 资产前缀 / F4-09 思考过滤 | 0.2.4 | 205 |
-| M1 | F5-02a 人格包导出 | 0.2.5 | 206 |
-| M2 | F5-02b 人格包导入 | 0.2.6 | 207 |
-| M3 | F5-02c 成长与心情 | 0.2.7 | 208 |
-| M5 | F5-03a 引擎路由 + 音色档案 | 0.2.8 | 209 |
-| M6 | F5-03b 情感朗读 | 0.2.9 | 210 |
-| M4 | F5-01 Live2D 立绘 | 0.3.2 | 211 |
-| M7 | F5-04 语音对话增强 | 0.3.3 | 212 |
-| M8 | F5-06 实时视觉对话 | 0.3.4 | 213 |
+| 修复 | P0 对话闪退（负载预算）+ 自动拉起服务 + F2-08 取证 + 内存预检 | 0.2.5 | 206 |
+| M1 | F5-02a 人格包导出 | 0.2.6 | 207 |
+| M2 | F5-02b 人格包导入 | 0.2.7 | 208 |
+| M3 | F5-02c 成长与心情 | 0.2.8 | 209 |
+| M5 | F5-03a 引擎路由 + 音色档案 | 0.2.9 | 210 |
+| M6 | F5-03b 情感朗读 | 0.3.0 | 211 |
+| M4 | F5-01 Live2D 立绘 | 0.3.2 | 212 |
+| M7 | F5-04 语音对话增强 | 0.3.3 | 213 |
+| M8 | F5-06 实时视觉对话 | 0.3.4 | 214 |
 
 #### 1.12.7 跨里程碑约定与自检结论
 
@@ -1274,7 +1276,7 @@ tar -tzf XHTBOX-0.2.2-source.tar.gz | head
 
 | 类型 | 约定 |
 | --- | --- |
-| 计划书 | `docs/dev/development-plan.md`，版本 v3.13 |
+| 计划书 | `docs/dev/development-plan.md`，版本 v3.15 |
 | 环境文档 | `docs/dev/environment.md` |
 | 发版说明 | `release-notes/vX.Y.Z.md` |
 | 正式更新包 | `XHTBOX_<versionName>.apk`（更新器优先） |

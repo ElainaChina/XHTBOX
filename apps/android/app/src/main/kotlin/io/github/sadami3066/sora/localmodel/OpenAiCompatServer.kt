@@ -160,6 +160,28 @@ class OpenAiCompatServer(
                     writeJsonError(output, 400, "messages is required")
                     return
                 }
+                // P0 崩溃修复：超长 agent 负载直接送入 llama.cpp 会超出固定上下文造成
+                // native 崩溃（F2-08 未开发前无任何日志）。先按预算裁剪/拒绝。
+                val budgeted = applyPromptBudget(payload.messages)
+                if (budgeted == null) {
+                    AppLog.warn(
+                        LogEvent.Module.SYS,
+                        "XHT-SYS-0506",
+                        "对话负载超出本地上下文预算，已拒绝（不送入引擎）",
+                        mapOf("消息数" to payload.messages.size.toString()),
+                    )
+                    writeJsonError(output, 400, "prompt exceeds local model context budget")
+                    return
+                }
+                if (budgeted.size != payload.messages.size) {
+                    AppLog.info(
+                        LogEvent.Module.SYS,
+                        "XHT-SYS-0404",
+                        "对话负载超出预算，已裁剪历史消息",
+                        mapOf("原条数" to payload.messages.size.toString(), "保留条数" to budgeted.size.toString()),
+                    )
+                }
+                val trimmedPayload = payload.copy(messages = budgeted)
                 if (!engine.isReady) {
                     writeJsonError(output, 503, "local model is not loaded")
                     return
@@ -170,14 +192,43 @@ class OpenAiCompatServer(
                     mapOf("流式" to payload.stream.toString(), "消息数" to payload.messages.size.toString()),
                 )
                 if (payload.stream) {
-                    streamCompletion(output, payload, model)
+                    streamCompletion(output, trimmedPayload, model)
                 } else {
-                    completeOnce(output, payload, model)
+                    completeOnce(output, trimmedPayload, model)
                 }
             }
 
             else -> writeJsonError(output, 404, "not found")
         }
+    }
+
+    /**
+     * P0 崩溃修复：按引擎固定上下文（与 LocalModelManager 的 8192 上限一致）估算
+     * token 预算，超出时保留 system 与最新消息、从旧到新丢弃；单条（system 或最后一条
+     * 用户消息）自身超预算时返回 null，由调用方直接 400，绝不把超长 prompt 送入引擎。
+     */
+    internal fun applyPromptBudget(messages: List<LocalChatMessage>): List<LocalChatMessage>? {
+        val contextTokens = 8192
+        val budget = contextTokens - 1024 - 256 // 预留输出与模板余量
+        fun estimate(text: String): Int {
+            var cjk = 0
+            for (c in text) if (c.code > 0x2E7F) cjk++
+            return cjk + (text.length - cjk) / 4 + 8 // CJK≈1 token/字，其他≈4 字符/token，每条模板开销
+        }
+        val systemPrefix = messages.takeWhile { it.role == "system" }
+        val rest = messages.drop(systemPrefix.size)
+        val systemUsed = systemPrefix.sumOf { estimate(it.content) }
+        if (systemUsed + (rest.lastOrNull()?.let { estimate(it.content) } ?: 0) > budget) return null
+        if (systemUsed + rest.sumOf { estimate(it.content) } <= budget) return messages
+        val kept = mutableListOf<LocalChatMessage>()
+        var used = systemUsed
+        for (m in rest.reversed()) {
+            val t = estimate(m.content)
+            if (used + t > budget) continue
+            kept.add(0, m)
+            used += t
+        }
+        return systemPrefix + kept
     }
 
     /**

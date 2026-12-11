@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.sadami3066.sora.R
 import io.github.sadami3066.sora.core.AppDependencies
 import io.github.sadami3066.sora.data.SharePayload
+import io.github.sadami3066.sora.localmodel.LocalModelManager
 import io.github.sadami3066.sora.runtime.ConversationSummary
 import io.github.sadami3066.sora.conversation.ConversationStrings
 import io.github.sadami3066.sora.ui.chat.ChatViewModel
@@ -233,11 +234,13 @@ internal fun rememberShellConversationStrings(): ConversationStrings {
         insufficientSpace = stringResource(R.string.chat_error_insufficient_space),
         unsupportedImage = stringResource(R.string.chat_error_unsupported_image),
         imageFailed = stringResource(R.string.chat_error_image_failed),
+        localServiceTimeout = stringResource(R.string.chat_error_local_service_timeout),
     )
 }
 
 @Composable
 internal fun rememberShellChatViewModel(dependencies: AppDependencies, uiStrings: ConversationStrings): ChatViewModel {
+    val appContext = LocalContext.current.applicationContext
     val chatViewModel: ChatViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -252,6 +255,7 @@ internal fun rememberShellChatViewModel(dependencies: AppDependencies, uiStrings
                     dismissInterruptedRun = dependencies.host::dismissInterruptedRun,
                     resumeInterruptedRun = dependencies.host::resumeInterruptedRun,
                     draftsDir = dependencies.draftsDir,
+                    ensureLocalModelService = { LocalModelManager.ensureRunning(appContext) },
                     onLocalModelPersisted = { workspaceId, sessionId, model ->
                         dependencies.remoteTransport.emitSyncEvent(
                             kind = "model_changed",

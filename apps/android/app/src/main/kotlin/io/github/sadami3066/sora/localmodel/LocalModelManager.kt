@@ -1,5 +1,6 @@
 package io.github.sadami3066.sora.localmodel
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -14,8 +15,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 本地模型功能的进程级入口：文件、下载器、引擎与服务状态。 */
 object LocalModelManager {
@@ -131,6 +134,19 @@ object LocalModelManager {
         context.stopService(Intent(context, LocalModelService::class.java))
     }
 
+    /**
+     * 对话发送前调用：确保本地模型前台服务已运行（镜像 IRIDIS ensureLoaded 语义）。
+     * 已运行立即返回 true；否则拉起服务并等待 [serverRunning] 变为运行中，超时返回 false。
+     */
+    suspend fun ensureRunning(context: Context, timeoutMs: Long = 15_000): Boolean {
+        if (serverRunning.value) return true
+        startService(context)
+        return withTimeoutOrNull(timeoutMs) {
+            serverRunning.first { it }
+            true
+        } ?: false
+    }
+
     /** 加载当前激活模型并启动回环 HTTP 服务；重复调用幂等。 */
     suspend fun serveActive(): Result<Int> = withContext(Dispatchers.IO) {
         requireInitialized()
@@ -142,10 +158,14 @@ object LocalModelManager {
             return@withContext Result.failure(LlamaEngineException("模型文件未下载完成"))
         }
         if (loadedModelId != spec.id || !engine.isReady) {
+            val contextLength = preflightContextLength(spec)
+                ?: return@withContext Result.failure(
+                    LlamaEngineException("内存不足，无法加载模型（预检未通过）"),
+                )
             val loaded = engine.load(
                 path = store.modelFile(spec).absolutePath,
                 config = LoadConfig(
-                    contextLength = spec.contextLength.coerceAtMost(8192),
+                    contextLength = contextLength,
                     threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
                 ),
             )
@@ -190,6 +210,46 @@ object LocalModelManager {
         server = null
         serverRunning.value = false
         registrationScope.launch { removeLocalProvider() }
+    }
+
+    /**
+     * 内存预检（镜像 IRIDIS MemoryPreflight 精简版）：按「模型文件字节 ×1.4 +
+     * 上下文 token ×64KB（KV 粗估）」估算需求，可用内存不足时把上下文按
+     * 8192 → 4096 → 2048 逐级降档；降到 2048 仍不足则返回 null，走加载失败路径。
+     */
+    private fun preflightContextLength(spec: ModelCatalog.Spec): Int? {
+        val manager = appContext.getSystemService(ActivityManager::class.java)
+            ?: return spec.contextLength.coerceAtMost(8192)
+        val memoryInfo = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+        val availableBytes = memoryInfo.availMem
+        val modelFile = store.modelFile(spec)
+        val modelBytes = maxOf(modelFile.length(), spec.sizeBytes)
+        val requested = spec.contextLength.coerceAtMost(8192)
+        for (candidate in listOf(requested, 4096, 2048).distinct()) {
+            val neededBytes = (modelBytes * 1.4).toLong() + candidate * 64_000L
+            if (neededBytes <= availableBytes) {
+                if (candidate < requested) {
+                    AppLog.info(
+                        LogEvent.Module.SYS,
+                        "XHT-SYS-0405",
+                        "内存预检：上下文降档",
+                        mapOf("原值" to requested.toString(), "调整" to candidate.toString()),
+                    )
+                }
+                return candidate
+            }
+        }
+        AppLog.error(
+            LogEvent.Module.SYS,
+            "XHT-SYS-0507",
+            "内存预检未通过",
+            mapOf(
+                "模型" to spec.id,
+                "可用内存" to availableBytes.toString(),
+                "最低需求" to ((modelBytes * 1.4).toLong() + 2048 * 64_000L).toString(),
+            ),
+        )
+        return null
     }
 
     /** 删除模型时调用：若是当前模型则停服并卸载。 */

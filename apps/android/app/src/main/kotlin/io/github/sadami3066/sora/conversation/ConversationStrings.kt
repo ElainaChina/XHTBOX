@@ -55,6 +55,7 @@ data class ConversationStrings(
     val insufficientSpace: String = "Not enough storage to add this attachment",
     val unsupportedImage: String = "This image format is not supported",
     val imageFailed: String = "Could not process the image; sending it as a file",
+    val localServiceTimeout: String = "Local model service took too long to start. Try again.",
 ) {
     fun runErrorKind(raw: String?): RunErrorKind = classifyErrorKind(raw)
 
@@ -167,6 +168,7 @@ data class ConversationStrings(
             insufficientSpace = "Not enough storage to add this attachment",
             unsupportedImage = "This image format is not supported",
             imageFailed = "Could not process the image; sending it as a file",
+            localServiceTimeout = "Local model service took too long to start. Try again.",
         )
     }
 }

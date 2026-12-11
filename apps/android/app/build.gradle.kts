@@ -31,8 +31,8 @@ android {
         applicationId = "com.xhtbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 205
-        versionName = "0.2.4"
+        versionCode = 206
+        versionName = "0.2.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只出 arm64：剔除 MLKit 等捆绑库的 armeabi-v7a/x86/x86_64 原生库（体积大头）
         ndk {

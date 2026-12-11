@@ -200,6 +200,7 @@
     <string name="chat_error_insufficient_space">Not enough storage to add this attachment</string>
     <string name="chat_error_unsupported_image">This image format is not supported</string>
     <string name="chat_error_image_failed">Could not process the image; sending it as a file</string>
+    <string name="chat_error_local_service_timeout">Local model service took too long to start. Try again.</string>
     <string name="chat_error_session_missing">Session does not exist or has been deleted</string>
     <string name="chat_share_import_timeout">Share import timed out. Try again.</string>
     <string name="chat_font_size_title">Text size</string>
