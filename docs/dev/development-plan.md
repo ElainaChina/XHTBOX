@@ -1,6 +1,6 @@
-# 小海兔BOX 开发计划书 v3.1
+# 小海兔BOX 开发计划书 v3.2
 
-> 版本：v3.1（收敛更新源与术语，按工作流程组织）
+> 版本：v3.2（新增功能级溯源表，收敛更新源与术语）
 > 日期：2026-12-11
 > 仓库：<https://github.com/ElainaChina/XHTBOX>
 > 本地路径：`/workspace/sora-src`（历史目录名，不代表产品名或更新源）
@@ -24,7 +24,7 @@
 每次阶段收尾或换窗口时，交接说明的第一行必须写：
 
 ```text
-已读 v3.1 工作流程与注意事项。
+已读 v3.2 工作流程与注意事项。
 ```
 
 违反阅读要求的返工，不计入正常开发迭代，按流程事故复盘。
@@ -53,15 +53,66 @@
 - 上游许可证：Apache License 2.0。
 - 用途：仅用于代码对比、上游安全修复参考、许可证署名与后续维护，不参与运行时更新，也不指向任何上游发版渠道。
 - **运行时更新源只有一个**：本项目自有渠道（`ElainaChina/XHTBOX` Releases 的应用 OTA 与发布资产，以及自有市场 registry）。上游仓库不是本项目的更新源。
+- 逐项来源、基线 commit、上游源码路径与我方对应文件见 **1.4 功能溯源表**。
 
-### 1.4 术语与命名约定
+### 1.4 功能溯源表
+
+用途：某个功能出问题时，按本表直接打开上游同名实现逐行对比，快速判断是上游行为、移植偏差还是本项目改造引入。
+
+本表约定：
+
+- **上游 Sora**：<https://github.com/Sadami3066/Sora>，基线 tag `v0.1.0`，commit `a7f96152d61b9f8f6aee5ea4997c910549c3ce4b`（2026-11-30）。
+- **IRIDIS**：<https://github.com/WWRJ3321/IRIDIS>，对照基线 tag `v3.4.3`，commit `3d316e377792ef0e6fe9317f9b712f7b039fcb1e`（2026-12-08，2026-12-11 核对的 `main` HEAD）。
+- 来源类型：**上游移植**＝整体取自上游，仅改包名/品牌/少量适配；**二次改造**＝以上游实现为基础做了结构修改或重写；**自研**＝上游无对应实现。
+- 下表「上游仓库」列使用 `owner/repo` 简写，完整地址见上；「基线 commit」列使用短哈希。
+- 路径缩写：我方 `.../` = `apps/android/app/src/main/kotlin/io/github/sadami3066/sora`；IRIDIS 上游 `.../` = `app/src/main/java/com/iris/localai`；Sora 上游 `.../` = `apps/android/app/src/main/kotlin/io/github/sadami3066/sora`。
+
+对照命令：
+
+```bash
+# 上游 Sora：当前仓库已包含基线提交，可直接 git show
+git show a7f96152:core/runtime/src/jvmCommonMain/kotlin/io/github/sadami3066/sora/runtime/RuntimeLog.kt \
+  > /tmp/upstream-RuntimeLog.kt
+diff -u /tmp/upstream-RuntimeLog.kt \
+  apps/android/app/src/main/kotlin/io/github/sadami3066/sora/data/log/AppLog.kt
+
+# IRIDIS：按基线 commit 检出后对比
+git clone https://github.com/WWRJ3321/IRIDIS /tmp/iridis
+cd /tmp/iridis && git checkout 3d316e377792ef0e6fe9317f9b712f7b039fcb1e
+diff -u app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt \
+  /workspace/sora-src/apps/android/app/src/main/kotlin/io/github/sadami3066/sora/localmodel/LlamaEngineLite.kt
+```
+
+> 我方文件多为重命名、拆分、改包名后的结果，`diff` 只用于定位逻辑差异，不要求文件名或类名一致。
+
+| 功能/模块 | 来源类型 | 上游仓库 | 基线 commit | 上游源码路径/模块 | 我方对应文件 | 改造点摘要 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 本地模型 native 引擎 | 二次改造（移植 IRIDIS） | `WWRJ3321/IRIDIS` | `3d316e37` | `app/src/main/cpp/jni_bridge.cpp`、`app/src/main/cpp/iris_engine.cpp`、`app/src/main/cpp/CMakeLists.txt` | `apps/android/app/src/main/cpp/llama_jni.cpp`、`apps/android/app/src/main/cpp/CMakeLists.txt` | 重写 JNI 契约为 `nativeLoadModel/nativeGenerate/nativeCancel` 等，库名改 `libsora_llama.so`；包名改 `localmodel`；仅 `arm64-v8a`；`BUILD_SHARED_LIBS=OFF`，默认 `c++_static` |
+| 引擎封装/流式生成/取消 | 二次改造 | `WWRJ3321/IRIDIS` | `3d316e37` | `app/src/main/java/com/iris/localai/engine/llama/LlamaEngine.kt`、`.../LlamaNative.kt` | `.../localmodel/LlamaEngineLite.kt`、`.../LlamaNative.kt`、`.../Utf8Assembler.kt` | 单实例串行；加载/释放、聊天模板、流式回调、取消、状态与错误码；UTF-8 跨块拼接；不依赖 UI |
+| 三源下载与断点续传 | 二次改造 | `WWRJ3321/IRIDIS` | `3d316e37` | `app/src/main/java/com/iris/localai/util/io/HttpDownload.kt`、`.../data/DownloadSources.kt`、`.../data/ModelDirs.kt` | `.../localmodel/ModelDownloader.kt`、`.../LocalModelStore.kt` | 三源自动回退；`.part` + `.meta` 断点；换源丢弃旧片段；长度/SHA-256/GGUF 魔数校验；无 SHA 分支；`StateFlow` 进度 |
+| 模型清单与设备推荐 | 二次改造 | `WWRJ3321/IRIDIS` | `3d316e37` | `app/src/main/java/com/iris/localai/data/DefaultModels.kt`、`.../RecommendedCatalog.kt`、`.../DeviceRecommend.kt`、`.../ModelSort.kt` | `.../localmodel/ModelCatalog.kt`、`.../ModelFit.kt`、`.../DeviceProfile.kt` | 11 个 GGUF 清单逐条核实文件名/体积/SHA-256；内存与存储档位；推荐/热门/最新/适合本机四分类评分 |
+| 远程 GGUF 检索 | 二次改造 | `WWRJ3321/IRIDIS` | `3d316e37` | `app/src/main/java/com/iris/localai/data/GgufSearch.kt`、`.../ui/models/GgufRepoSheet.kt` | `.../localmodel/GgufRemoteSearch.kt` | HuggingFace / hf-mirror / ModelScope 检索；文件树解析；分卷合并；非 GGUF 过滤；远程 Spec 构造 |
+| 本地模型下载页 | 二次改造 | `WWRJ3321/IRIDIS` | `3d316e37` | `app/src/main/java/com/iris/localai/ui/models/DownloadModelsScreen.kt`、`.../ModelsScreen.kt`、`.../ModelConfigSheet.kt` | `apps/android/app/src/main/kotlin/io/github/sadami3066/sora/ui/localmodel/LocalModelScreen.kt`、`res/values/strings_localmodel.xml` | 搜索框 + 四分类 + 内存档位卡片 + 量化文件选择弹层；嵌入「模型设置」双 tab |
+| 内嵌 OpenAI 兼容服务 | 自研 | —（IRIDIS 无对应实现） | — | — | `.../localmodel/OpenAiCompatServer.kt`、`.../LocalModelService.kt`、`.../LocalModelManager.kt`、`.../ChatFormat.kt` | 仅绑定 `127.0.0.1`；`/health`、`/v1/models`、`/v1/chat/completions`；SSE 与非流式；可选 Bearer；前台服务持有引擎 |
+| 日志系统 | 自研（仅接入上游 RuntimeLog / CrashReporter） | `Sadami3066/Sora` | `a7f96152` | `core/runtime/src/jvmCommonMain/.../RuntimeLog.kt`、`core/runtime/src/androidMain/.../RuntimeLog.android.kt`、`app/src/main/kotlin/.../data/crash/CrashReporter.kt`、`.../CrashLogStore.kt` | `.../data/log/AppLog.kt`、`.../LogEvent.kt`、`.../LogCatalog.kt`、`.../LogPipeline.kt`、`.../Redactor.kt`、`.../JsonlFileSink.kt`、`.../Telemetry.kt`、`ui/log/LogsScreen.kt`；改造 `.../data/crash/CrashReporter.kt`、`.../CrashLogStore.kt` | 结构化事件、五级三色、JSONL 落盘、脱敏、轮转、内存环、txt+jsonl 导出、落盘兜底；上游 RuntimeLog 经 Sink 接入；崩溃报告转交本系统 |
+| 插件平台/API | 二次改造（基于上游插件平台） | `Sadami3066/Sora` | `a7f96152` | `apps/android/plugin-api/**`、`plugins/**`、`app/src/main/kotlin/.../plugin/**` | 同路径；`apps/android/plugin-api/compat/level-7.allowlist` | 移除 miniapp capability/service 与相关路由；API 移除记入 level-7 allowlist；插件签名、TOFU 与加载规则保持 |
+| 市场/registry | 二次改造 | `Sadami3066/Sora` | `a7f96152` | `app/src/main/kotlin/.../market/MarketDefaults.kt`、`.../market/MarketRepositoryImpl.kt`、`.../ui/common/market/**` | `.../market/MarketDefaults.kt`（已修改）、`apps/android/app/src/main/assets/market/registry.json`、`registry.json.sig` | 市场基址自有化；registry 换签清空；内置兜底；远程→缓存→内置加载顺序保持 |
+| 桌面端 | 上游移植 | `Sadami3066/Sora` | `a7f96152` | `apps/desktop/**` | `apps/desktop/**` | 未做功能改造，仅随仓库版本/品牌文件同步；升级或排障时先对照上游 |
+| Host | 二次改造 | `Sadami3066/Sora` | `a7f96152` | `apps/host/src/main/kotlin/io/github/sadami3066/sora/host/**` | 同路径；`TerminalAndMiniappRoutes.kt` → `TerminalRoutes.kt` | 移除 miniapp 路由与控制面字段；终端、工作区、Bot 路由保留 |
+| 更新检查/OTA | 二次改造 | `Sadami3066/Sora` | `a7f96152` | `app/src/main/kotlin/.../data/update/UpdatePolicy.kt`、`.../UpdateManager.kt` | 同路径 | `RELEASE_REPO` 改 `ElainaChina/XHTBOX`；`APK_PREFIX` 改 `XHTBOX_`；版本比较、SHA-256、包名/versionCode 校验沿用 |
+| 发版/CI | 二次改造 | `Sadami3066/Sora` | `a7f96152` | `.github/workflows/ci-android.yml`、`.github/workflows/release-android.yml`、`.github/workflows/release.yml` | 同路径；新增 `.github/workflows/release-apk.yml`、`.github/workflows/build-llama-android.yml` | 新增 APK 快通道；新增 llama.cpp native 构建；签名 staging 与版本校验；移除 miniapp 相关路径 |
+| 品牌/图标/版本 | 二次改造 | `Sadami3066/Sora` | `a7f96152` | `apps/android/app/src/main/res/values*/strings*.xml`、`res/drawable-nodpi/ic_launcher_foreground.png`、`.../ic_launcher_monochrome.png`、`.../ic_notification.png`、`assets/branding/README.md`、`core/runtime/src/jvmCommonMain/.../AgentRuntimeHost.kt` | 同路径；`apps/android/app/build.gradle.kts` | 可见文案 `Sora` → 「小海兔」；默认 bot 名称；猫头图标三层重绘；版本 `0.2.1 / 202` |
+
+功能台账与上表对应关系：F1-01→第 1 行；F1-02→第 2 行；F1-03→第 3 行；F1-04→第 4 行；F1-05→第 5 行；F1-06/F1-09→第 6 行；F1-07/F1-08→第 7 行；F2-01～F2-07→第 8 行；F4-01→第 13 行；F4-02→第 10 行；B-01～B-03→第 15 行。插件平台、桌面端、Host、发版/CI 不在 Android 功能台账内，分别对应第 9、11、12、14 行。
+
+### 1.5 术语与命名约定
 
 | 术语 | 含义与用法 |
 | --- | --- |
 | 小海兔BOX | 项目名、计划书名、证书 CN |
 | 小海兔 | 应用显示名（`app_name`），用户可见品牌 |
 | XHTBOX / xhtbox | 仓库名、包名 `com.xhtbox`、证书名与资产前缀，属技术标识 |
-| Sora（上游） | 仅出现在「来源与溯源」「许可证」中，表示上游开源项目，不表示本项目的更新源 |
+| Sora（上游） | 仅出现在「来源与溯源」（含 1.4 表）与「许可证」；历史资产名 `Sora-<version>.apk` 属待收口项（F4-05），不表示更新源 |
 | `sora-src` / `io.github.sadami3066.sora` / `~/.config/sora` / `libsora_llama.so` | 从上游继承的历史代码、路径与二进制标识，保持原样；不属于品牌文案，也不代表更新源 |
 | 自持更新源 | 本项目自有渠道：`ElainaChina/XHTBOX` Releases（OTA/发布资产）+ 自有 market registry，唯一 OTA 来源 |
 
@@ -71,7 +122,7 @@
 2. 除历史代码标识外，不再新增以 `Sora` 命名的用户可见内容或发布资产；新资产统一使用 `XHTBOX_` 前缀。
 3. 文档中提到「更新源」时，默认且仅指自持更新源；工具链 Release 必须注明「非应用更新源」。
 
-### 1.5 身份与版本铁律
+### 1.6 身份与版本铁律
 
 - **包名不可改**：`applicationId = com.xhtbox`。改包名等于换应用，老用户无法覆盖升级。
 - **签名不可换**：所有版本必须使用同一张 `xhtbox-release.p12`。换证书会让已安装用户只能卸载重装并丢失数据。
@@ -81,7 +132,7 @@
 - **JNI 包名不可改**：`com.iris.localai.engine.llama` 与现有 JNI 符号绑定，改动会导致 native 调用失败。
 - **SDK 命名空间不动**：`io.github.sadami3066.sora` 是上游继承的代码命名空间，不是品牌，也不是更新源，严禁全局替换。
 
-### 1.6 功能台账（已完成，均未验证）
+### 1.7 功能台账（已完成，均未验证）
 
 > 当前所有功能都尚未验证。本计划书只保留功能名称，不再保留详细任务清单与验收细节。
 > 验证由用户逐项提出后再进行，AI 不得自行标记「已验证」。
@@ -110,7 +161,7 @@
 | B-02 | 猫头图标 | (已开发未验证) |
 | B-03 | 版本 0.2.1 / 202 | (已开发未验证) |
 
-### 1.7 待办池（未开发）
+### 1.8 待办池（未开发）
 
 | 编号 | 事项 | 状态 |
 | --- | --- | --- |
@@ -124,7 +175,7 @@
 | F4-05 | 发布资产统一 `XHTBOX_` 前缀 | 未开发 |
 | V-01 | 已开发功能逐项真机验收 | 待用户逐项提出 |
 
-### 1.8 关键文件索引
+### 1.9 关键文件索引
 
 | 用途 | 文件 |
 | --- | --- |
@@ -377,7 +428,7 @@ git diff --check
 - 提交信息用 `type(scope): 中文摘要`，例如：
   - `feat(android): 本地模型页增加存储预检`
   - `fix(log): 修复导出空包`
-  - `docs(dev): 更新开发计划书 v3.1`
+  - `docs(dev): 更新开发计划书 v3.2`
   - `ci(android): 修正原生产物收集路径`
 - 不在提交信息里写「验证通过」「已测试」等未经验证的结论。
 
@@ -531,7 +582,7 @@ gh run cancel <run-id>     # 有新提交时取消旧运行
 # 发送文件（≤30 MB），路径必须是当前目录下的相对路径
 lark-cli im +messages-send --as user \
   --chat-id oc_9db8bde8103998897b0cadfd75b7d634 \
-  --file ./XHTBOX_签名证书与开发计划书_备份_20261211_v3.1.zip
+  --file ./XHTBOX_签名证书与开发计划书_备份_20261211_v3.2.zip
 
 # 发送文字/链接
 lark-cli im +messages-send --as user \
@@ -600,7 +651,7 @@ tar --exclude='sora-src/.git' --exclude='sora-src/build' \
 
 ```text
 XHTBOX_签名证书与开发计划书_备份_<日期>_v<计划书版本>.zip
-├── 小海兔BOX_开发计划书_v3.1.md
+├── 小海兔BOX_开发计划书_v3.2.md
 ├── v0.2.0-实施方案.md（可选，仅历史备份参考，不在仓库）
 └── 签名证书/
     ├── xhtbox-release.p12
@@ -751,7 +802,7 @@ XHTBOX_签名证书与开发计划书_备份_<日期>_v<计划书版本>.zip
 交接说明模板：
 
 ```text
-已读 v3.1 工作流程与注意事项。
+已读 v3.2 工作流程与注意事项。
 
 ## 交接说明 <日期/阶段>
 目标：
@@ -852,7 +903,7 @@ git log --oneline -5
 
 # 提交推送
 git add -A
-git commit -m "docs(dev): 更新开发计划书 v3.1"
+git commit -m "docs(dev): 更新开发计划书 v3.2"
 git push origin main
 
 # 打 tag
@@ -874,10 +925,10 @@ cd "$HOME/toolchain" && bash restore.sh
 # 飞书发送（相对路径）
 lark-cli im +messages-send --as user \
   --chat-id oc_9db8bde8103998897b0cadfd75b7d634 \
-  --file ./XHTBOX_签名证书与开发计划书_备份_20261211_v3.1.zip
+  --file ./XHTBOX_签名证书与开发计划书_备份_20261211_v3.2.zip
 
 # 留档校验
-unzip -t XHTBOX_签名证书与开发计划书_备份_20261211_v3.1.zip
+unzip -t XHTBOX_签名证书与开发计划书_备份_20261211_v3.2.zip
 tar -tzf XHTBOX-0.2.2-source.tar.gz | head
 ```
 
@@ -885,7 +936,7 @@ tar -tzf XHTBOX-0.2.2-source.tar.gz | head
 
 | 类型 | 约定 |
 | --- | --- |
-| 计划书 | `docs/dev/development-plan.md`，版本 v3.1 |
+| 计划书 | `docs/dev/development-plan.md`，版本 v3.2 |
 | 环境文档 | `docs/dev/environment.md` |
 | 发版说明 | `release-notes/vX.Y.Z.md` |
 | 正式更新包 | `XHTBOX_<versionName>.apk`（更新器优先） |

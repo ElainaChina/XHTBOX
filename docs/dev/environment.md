@@ -3,7 +3,7 @@
 Android 构建所需的可复现环境。受限网络下 Gradle/JVM 不读取
 `http_proxy` 环境变量，必须写入 `~/.gradle/gradle.properties` 的 `systemProp.*`。
 
-> 执行方式与流程约束见 [development-plan.md](development-plan.md) v3.1。
+> 执行方式与流程约束见 [development-plan.md](development-plan.md) v3.2。
 > 工具链已发布在本项目 Release（非应用更新源）tag `toolchain-0.2.0`，资产
 > `xhtbox-dev-toolchain-0.2.0-linux-x64.tar.zst`（含 `restore.sh`）；
 > 下次直接解压并执行 `restore.sh`，不要重复下载安装 JDK/SDK/NDK。
