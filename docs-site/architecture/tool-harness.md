@@ -41,7 +41,7 @@ Beside built-in tools, a session can contain:
 - **Plugin tools** — returned by `contributionsFor(host, session)` from `.ddp` plugins. `DIRECT` tools are resident; `DEFERRED` tools are searchable but not directly callable.
 - **MCP tools** — loaded from configured MCP servers and named `mcp__<server>__<tool>`.
 - **Deferred tools** — MCP/plugin tools hidden from the resident list. The model calls `tool_search` to inspect parameters and `tool_execute` to run one by name.
-- **Platform tools** — screen control, mini-app tools, browser tools, and memory dispatch, enabled by their own per-bot settings.
+- **Platform tools** — screen control, browser tools, and memory dispatch, enabled by their own per-bot settings.
 
 Tool assembly lives in `AppTools.kt` (`AppToolContext`, `appTools`) and in the host/session wiring that adds built-in tools, plugin tools, deferred tools, and platform factories.
 

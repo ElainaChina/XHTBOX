@@ -24,7 +24,7 @@ Applies to Sora 2.0.3+. Where UI wording evolves, the app screen itself is autho
 
 ## 3. Bots, Unified Settings & Workspaces
 
-- Open the drawer to manage local and remote bots — each bot has custom avatar presets (transparent 2D artworks or custom crop), description, system instructions, workspace folder, and per-bot tool policies (skills, `.ddp` plugins, connectors/MCP, screen/browser tools, mini-apps).
+- Open the drawer to manage local and remote bots — each bot has custom avatar presets (transparent 2D artworks or custom crop), description, system instructions, workspace folder, and per-bot tool policies (skills, `.ddp` plugins, connectors/MCP, screen/browser tools).
 - Both **Bot Settings** (local) and **Remote Bot Settings** (paired device) use the same clean settings layout rather than overflowing menus.
 - Choose **memory scope** per bot (`Personal`, `Work only`, or `Off`).
 
@@ -49,7 +49,7 @@ Applies to Sora 2.0.3+. Where UI wording evolves, the app screen itself is autho
   - **Normal**: bundled Alpine/`proot` Linux workspace, files, calendar, plugins.
   - **Wireless debugging (ADB)**: UI inspection, tap/scroll/type, background virtual display (auto-pauses on protected payment/password screens).
   - **Root**: native chroot shell with system root authorization.
-- **Mini-Apps & Plugins**: run agent-generated mini-apps with isolated SQLite state, or install signed `.ddp` plugins from **Sora-Market**.
+- **Plugins**: install signed `.ddp` plugins from **Sora-Market**.
 
 ## 7. Memory v3 & Timers
 

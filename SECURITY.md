@@ -37,7 +37,7 @@ Security fixes land on the latest `0.1.x` release line and on `main`. Older buil
 - **Wireless debugging (ADB)** mode: the app talks to a shell daemon over an HMAC-SHA256 challenge-response handshake with per-restart keys; the plaintext key is never sent in request headers.
 - **Root** mode: commands run in a native `chroot` / root shell with full device privileges. Treat Root mode as fully trusted local execution.
 - Tool execution is gated by four permission modes: `read_only`, `ask_commands`, `workspace_auto`, and `full_auto`. Destructive command patterns, writes outside the workspace root, and (when the mode requires it) shell execution are surfaced to the user for explicit approval; session grants never auto-approve destructive commands.
-- File tools, workspace transfer handlers, and mini-app viewers enforce canonical path boundaries, including symlink resolution that rejects escapes from the workspace root.
+- File tools and workspace transfer handlers enforce canonical path boundaries, including symlink resolution that rejects escapes from the workspace root.
 - Android release builds are minified with R8; shrinking and keep rules are reviewed as part of the release gate, and debug builds are never distributed.
 
 ### Desktop and Web

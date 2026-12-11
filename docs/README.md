@@ -4,7 +4,7 @@ Docs are organized by role so users, plugin authors, and core contributors each 
 
 ## For Users
 
-- [Getting Started](user/getting-started.md) — Android installation, Desktop & Built-in Browser, Orch multi-device mode, Memory v3, system access tiers, Linux, mini-apps, and FAQ.
+- [Getting Started](user/getting-started.md) — Android installation, Desktop & Built-in Browser, Orch multi-device mode, Memory v3, system access tiers, Linux, and FAQ.
 - [Self-Hosting Relay](user/self-hosting-relay.md) — Deploying `apps/relay` with Docker, Node.js 24, or systemd (`sora-relay.service`), TLS certificates, pairing links, and multi-device sync.
 
 ## For Plugin Authors

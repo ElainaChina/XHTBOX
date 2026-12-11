@@ -60,7 +60,7 @@ flowchart TD
 | `:core:runtime` | KMP (`JvmCommon` + `Android`) | Agent loop, JSONL history ops, Orch task store/pool, Memory v3 SQLite/FTS5, skills, MCP, compaction |
 | `:core:relay` | KMP (`JvmCommon` + `Android`) | CA-pinned Relay WSS transport, remote bot/session hosting, remote worker gateway, `UnifiedSuperRuntime` |
 | `:apps:host` | Kotlin JVM · Ktor · Clikt | Local HTTP/SSE server for Desktop/Web UI, `sora` CLI, worktree & checkpoint management, `DesktopBrowserTools` |
-| `:apps:android:app` | Android (`io.github.sadami3066.sora`) | Jetpack Compose client, Fluid Nebula Aura overlay, ADB/virtual screen engine, mini-apps, `.ddp` loader |
+| `:apps:android:app` | Android (`io.github.sadami3066.sora`) | Jetpack Compose client, Fluid Nebula Aura overlay, ADB/virtual screen engine, `.ddp` loader |
 | `:apps:android:shell` | Android Library | Bundled Alpine Linux / `proot` execution environment and Root chroot support |
 | `:apps:android:design` | Android / Published (`1.1.0`) | Shared typography, light/dark themes, icons, and components (`Design` & Sora palette) |
 | `:apps:android:plugin-api` | Android / Published (`2.0.2`) | Binary-stable host-to-plugin ABI (API level 7, host UI API level 3) |
